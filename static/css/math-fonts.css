@@ -1,0 +1,26 @@
+/* 题库、选题栏和试题详情共用随软件分发的数学字体。 */
+@font-face {
+    font-family: "Noto Sans Math";
+    src: url("../lib/noto-math/NotoSansMath-Regular.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+}
+
+.katex {
+    --formula-font: "Noto Sans Math", KaTeX_Main, "Microsoft YaHei", sans-serif;
+    font-family: var(--formula-font);
+    font-size: 1em;
+}
+
+/* 将试卷字体限制在纸面内，左栏、题目编辑器和原卷库继续使用题库字体。 */
+#a4PaperPreviewSheet .katex {
+    --formula-font: var(--paper-math-font, "Cambria Math"), "Noto Sans Math",
+        KaTeX_Main, var(--paper-body-font, SimSun), serif;
+}
+
+/* KaTeX 在这些节点上指定了独立字族。保留各自的正斜体和字重，
+   伸缩括号、大型算符及特殊字母表继续使用与排版度量配套的专用字形。 */
+.katex :is(.mainrm, .textrm, .mathnormal, .mathit, .mathrm, .mathbf, .boldsymbol) {
+    font-family: var(--formula-font);
+}

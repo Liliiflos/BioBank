@@ -1,0 +1,469 @@
+.bio-workspace {
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    overflow: auto;
+}
+.bio-workspace-heading {
+    padding: 1.5rem clamp(1rem, 3vw, 2.5rem) 1rem;
+}
+.bio-workspace h1 {
+    font-size: 1.4rem;
+    line-height: 1.4;
+    font-weight: 700;
+}
+.bio-workspace h2 {
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.45;
+}
+.bio-workspace h3 {
+    font-size: .9rem;
+    font-weight: 650;
+}
+.bio-workspace p {
+    font-size: .875rem;
+}
+.bio-workspace-heading p {
+    margin-top: .3rem;
+}
+.bio-workspace-content {
+    display: grid;
+    gap: .85rem;
+    padding: .5rem clamp(1rem, 3vw, 2.5rem) 2rem;
+}
+.bio-box {
+    padding: 1rem 1.2rem;
+    border-radius: 1rem;
+}
+.bio-box > * + * {
+    margin-top: .75rem;
+}
+.bio-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .45rem;
+}
+.bio-actions > :is(button, a) {
+    display: inline-flex;
+    min-height: 2.15rem;
+    align-items: center;
+    padding: .25rem .65rem;
+    font-size: .78rem;
+    border-radius: .5rem;
+}
+.bio-actions > :disabled {
+    opacity: .55;
+    cursor: default;
+}
+.bio-question-index {
+    list-style: disc;
+    padding-left: 1.5rem;
+    font-size: .875rem;
+}
+.bio-question-index li + li {
+    margin-top: .35rem;
+}
+/* The selection list and the active paper can be checked side by side. */
+#appContentShell .bio-import-grid {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 1100px;
+    align-items: start;
+}
+#appContentShell .bio-import-grid.has-preview { max-width: 1560px; }
+.bio-import-grid .bio-box { min-width: 0; overflow-wrap: anywhere; }
+#appContentShell #bioImportForm.has-files { padding: clamp(16px, 2vw, 24px); }
+#appContentShell #bioImportForm.has-files .study-drop {
+    min-height: 72px; margin: 16px 0; padding: 12px; gap: 4px; font-size: 14px;
+}
+#bioImportForm.has-files :is(.study-import-steps, .study-drop i),
+#bioImportForm [hidden], #bioImportStatus:empty { display: none; }
+#bioImportForm :is(input, progress) { accent-color: var(--study-primary); }
+#bioImportForm input:disabled { cursor: default; }
+#bioImportForm input[type=checkbox] { width: 16px; height: 16px; cursor: pointer; }
+#bioImportForm button:disabled:not(.bio-import-name) { opacity: .55; cursor: default; }
+#bioImportForm .bio-batch-heading, #bioImportForm .bio-batch-heading label, .bio-import-tools {
+    display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+}
+#bioImportForm .bio-batch-heading { font-size: 13px; }
+#bioImportForm .bio-batch-heading label { color: var(--study-muted); gap: 6px; }
+#bioImportForm .bio-batch-heading strong { margin-right: auto; }
+#bioImportClear, #bioImportForm .bio-import-link, #bioImportPreview .bio-import-open {
+    padding: 4px; font-size: 13px; color: var(--study-accent);
+}
+#bioImportClear:enabled:hover, .bio-import-link:enabled:hover, #bioImportPreview .bio-import-open:hover {
+    text-decoration: underline; text-underline-offset: 3px;
+}
+#bioImportRows {
+    margin-top: 10px; border: 1px solid var(--study-line); border-radius: 10px;
+    max-height: clamp(240px, 40vh, 540px); overflow: auto; overscroll-behavior: contain;
+}
+#bioImportRows li {
+    padding: 10px 12px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center; gap: 10px;
+}
+#bioImportRows li + li { border-top: 1px solid var(--study-line); }
+#bioImportRows li.is-current { background: var(--study-gentle); box-shadow: inset 3px 0 var(--study-mark); }
+#bioImportRows .bio-import-name {
+    min-width: 0; display: grid; gap: 3px; text-align: left; font-size: 14px;
+    color: var(--study-ink); overflow-wrap: anywhere; border-radius: 4px;
+}
+#bioImportRows .bio-import-name:disabled { cursor: default; opacity: 1; }
+#bioImportRows .bio-import-name:enabled:hover strong { color: var(--study-accent); }
+#bioImportRows .bio-import-name strong { font-weight: 600; }
+#bioImportRows .bio-import-name small { color: var(--study-muted); font-size: 12px; line-height: 1.6; }
+#bioImportRows .bio-import-tag {
+    justify-self: start; padding: 3px 8px; border-radius: 6px; color: var(--study-muted);
+    background: var(--study-canvas); white-space: nowrap; font-size: 12px;
+}
+#bioImportRows li:is([data-state=ready],[data-state=checking],[data-state=saving]) .bio-import-tag {
+    background: var(--study-gentle); color: var(--study-accent);
+}
+#bioImportRows li[data-state=added] .bio-import-tag { background: #0596691a; color: #056149; }
+.dark #bioImportRows li[data-state=added] .bio-import-tag { color: #77e5b5; }
+#bioImportRows li:is([data-state=error],[data-state=invalid],[data-state=conflict]) .bio-import-tag {
+    background: #e45a4017; color: #af341d;
+}
+.dark #bioImportRows li:is([data-state=error],[data-state=invalid],[data-state=conflict]) .bio-import-tag {
+    color: #ffad9d;
+}
+#bioImportStatus { font-size: 13px; color: var(--study-muted); }
+#bioImportProgress { width: 100%; height: 8px; }
+#bioImportPreview .bio-question-index { max-height: 65vh; overflow: auto; line-height: 1.7; }
+#bioImportPreview .bio-question-index li::marker { color: var(--study-mark); }
+#bioImportPreview > p { color: var(--study-muted); }
+#bioImportPreview .bio-import-open { padding-inline: 0; }
+@media (min-width: 1110px) {
+    #appContentShell .bio-import-grid.has-preview { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+    #bioImportRows li { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 9px; }
+    #bioImportRows .bio-import-name { grid-column: 2/-1; }
+    #bioImportRows .bio-import-tag { grid-column: 2; }
+    #bioImportRows .bio-import-tools { gap: 4px; }
+    #appContentShell #bioImportForm .bio-actions button { padding: 8px 12px; font-size: 13px; }
+}
+.bio-paper-search {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: .65rem;
+}
+.bio-paper-search > * {
+    margin-top: 0;
+}
+.bio-paper-search label,
+.bio-filter-fields label {
+    display: grid;
+    gap: .25rem;
+    min-width: 0;
+    font-size: .75rem;
+}
+.bio-paper-search .glass-input,
+.bio-paper-search button {
+    min-height: 2.1rem;
+    padding: .25rem .65rem;
+}
+.bio-originals-grid {
+    display: grid;
+    align-items: start;
+    grid-template-columns: minmax(13rem, 1fr) minmax(0, 2.35fr);
+    gap: .85rem;
+}
+.bio-paper-list {
+    display: grid;
+    gap: .45rem;
+}
+.bio-paper-result {
+    padding: .6rem .75rem;
+    text-align: left;
+    font-size: .86rem;
+    font-weight: 600;
+    border-radius: .7rem;
+}
+.bio-paper-result small {
+    display: block;
+    margin-top: .35rem;
+    font-size: .72rem;
+    font-weight: 400;
+}
+.bio-original-questions {
+    display: grid;
+    gap: 1rem;
+}
+.bio-original-question {
+    display: grid;
+    min-width: 0;
+    gap: .65rem;
+    padding: .85rem 0;
+    border-top: 1px solid rgb(148 163 184 / .35);
+    overflow-wrap: anywhere;
+}
+.bio-original-question > button {
+    width: fit-content;
+    font-size: .8rem;
+    padding: .25rem .65rem;
+}
+.bio-original-question .katex-display {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+.bio-original-question img {
+    max-width: 100%;
+    height: auto;
+}
+.bio-original-answer {
+    padding: .55rem .8rem;
+    background: rgb(148 163 184 / .12);
+    border-radius: .5rem;
+}
+.bio-original-answer summary {
+    width: fit-content;
+    cursor: pointer;
+    font-size: .8rem;
+    font-weight: 600;
+}
+.bio-filter-fields {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: .5rem;
+}
+.bio-filter-fields :is(input, select, button) {
+    width: 100%;
+    min-width: 0;
+    min-height: 2.1rem;
+    padding: .25rem .55rem;
+    font-size: .75rem;
+}
+.bio-taxonomy-source {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: .72rem;
+    opacity: .8;
+    overflow-wrap: anywhere;
+}
+#bioTopicEditor > * + * {
+    margin-top: .6rem;
+}
+.bio-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: .17rem .46rem;
+    font-size: .68rem;
+    font-weight: 600;
+    border-radius: 1rem;
+    background: rgb(148 163 184 / .2);
+}
+.bio-visual-badge {
+    background: rgb(13 148 136 / .17);
+}
+.bio-topic-review-badge {
+    background: rgb(245 158 11 / .18);
+}
+.bio-actions > .bio-duplicate-badge {
+    min-height: 1.72rem;
+    padding: .16rem .48rem;
+    color: inherit;
+    background: rgb(245 158 11 / .16);
+    border: 1px solid rgb(245 158 11 / .42);
+    border-radius: 1rem;
+    font-size: .7rem;
+    font-weight: 650;
+}
+.bio-actions > .bio-group-badge {
+    min-height: 1.72rem;
+    padding: .16rem .48rem;
+    border-radius: 1rem;
+    font-size: .7rem;
+    font-weight: 650;
+}
+.bio-workspace-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .75rem;
+}
+.bio-workspace-toolbar .glass-btn {
+    min-height: 2.2rem;
+    padding: .3rem .7rem;
+    border-radius: .65rem;
+    font-size: .8rem;
+}
+.bio-workspace-status:empty {
+    display: none;
+}
+.bio-stat-overview {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    gap: .75rem;
+}
+.bio-stat-overview dt,
+.bio-stat-breakdown dt {
+    font-size: .82rem;
+    font-weight: 550;
+}
+.bio-stat-overview dd {
+    font-size: 1.5rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.bio-stat-panels {
+    display: grid;
+    grid-template-columns: minmax(11rem, 1fr) minmax(0, 1.45fr);
+    align-items: start;
+    gap: .85rem;
+}
+.bio-stat-breakdown > div {
+    display: flex;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: .5rem 0;
+    border-bottom: 1px solid rgb(148 163 184 / .28);
+}
+.bio-stat-breakdown dd {
+    font-size: .85rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+.bio-duplicate-dialog {
+    width: min(48rem, calc(100% - 1.5rem));
+    max-height: min(46rem, calc(100dvh - 1.5rem));
+    padding: 1rem clamp(.85rem, 3vw, 1.4rem);
+    margin: auto;
+    color: inherit;
+    border-radius: 1rem;
+    overflow: auto;
+}
+.bio-duplicate-dialog::backdrop {
+    background: rgb(15 23 42 / .52);
+}
+#bioDuplicateDialog {
+    width:min(76rem,calc(100% - 1rem)); max-height:94dvh; background:var(--study-panel)!important;
+    color:var(--study-ink); border:1px solid var(--study-line)!important;
+    --review-accent:#93460c; --review-tint:#fff0d4; --review-mark:#ffdf9f;
+}
+.dark #bioDuplicateDialog { --review-accent:#ffd499; --review-tint:#443324; --review-mark:#795017 }
+#bioDuplicateDialog[open] { display:flex; flex-direction:column; gap:10px }
+#bioDuplicateStatus:empty { display:none }
+#bioDuplicateResults,.bio-compare { display:flex; flex-direction:column; gap:10px; min-height:0 }
+#bioDuplicateResults:empty { display:none }
+.bio-compare-tools { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:8px }
+.bio-compare-tools select,.bio-compare-tools button,.bio-compare-evidence button {
+    border-radius:8px; padding:7px 12px; font-size:13px; min-height:34px;
+    border:1px solid var(--study-line); color:var(--study-ink); background:var(--study-canvas)
+}
+.bio-compare-tools button:disabled { opacity:.5; cursor:default }
+.bio-compare-tools .glass-btn-primary { background:var(--study-primary); color:white; font-weight:600 }
+.bio-compare-evidence { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+.bio-compare-evidence strong { color:var(--study-accent); font-size:15px; margin-right:6px }
+.bio-compare-evidence span { padding:4px 8px; font-size:12px; font-weight:550; border-radius:6px; background:var(--study-gentle); color:var(--study-accent) }
+.bio-compare-evidence span.is-change { color:var(--review-accent); background:var(--review-tint) }
+.bio-compare-evidence button { margin-left:auto; min-height:28px; padding:4px 9px; font-size:12px }
+.bio-compare-grid {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1px;
+    border:1px solid var(--study-line); border-radius:10px; overflow:auto; overscroll-behavior:contain;
+    overflow-wrap:anywhere; background:var(--study-line); align-items:stretch; min-height:100px;
+}
+.bio-compare-grid > header { position:sticky; top:0; z-index:2; background:var(--study-canvas); padding:11px 15px }
+.bio-compare-grid > header h3 { font-size:14px; font-weight:650 }
+.bio-compare-grid > header div { color:var(--study-muted); font-size:12px; margin-top:4px }
+.bio-compare-grid > section { display:flex; align-items:flex-start; background:var(--study-panel); gap:10px; padding:12px 15px; min-width:0 }
+.bio-compare-letter { font-size:13px; font-weight:600; min-width:24px; text-align:center;
+    line-height:24px; background:var(--study-gentle); color:var(--study-accent); border-radius:6px }
+.is-moved .bio-compare-letter { color:var(--review-accent); background:var(--review-tint) }
+#bioDuplicateDialog .preview-box { background:transparent!important; min-width:0; width:100%; font-size:15px; line-height:1.73; overflow-x:auto }
+#bioDuplicateDialog .preview-box mark { color:inherit; background:var(--review-mark); border-radius:2px }
+#bioDuplicateDialog .preview-box img { max-width:100%!important; height:auto; margin-inline:auto }
+#bioDuplicateDialog .preview-box table { font-size:13px }
+@media(max-width:680px) {
+    #bioDuplicateDialog { padding:9px; max-height:97dvh }
+    .bio-compare-tools { grid-template-columns:auto minmax(0,1fr) auto }
+    .bio-compare-tools .glass-btn-primary { grid-column:1/-1 }
+    .bio-compare-tools select,.bio-compare-tools button { padding:5px 8px }
+    .bio-compare-grid > section,.bio-compare-grid > header { padding:8px; gap:4px }
+    #bioDuplicateDialog .preview-box { font-size:13px }
+    .bio-compare-letter { min-width:16px; line-height:20px; font-size:12px }
+    .bio-compare-evidence { max-height:20dvh; overflow:auto }
+}
+.bio-duplicate-dialog h2 {
+    font-size: 1.125rem;
+    font-weight: 700;
+}
+.bio-duplicate-item {
+    min-width: 0;
+    margin-top: .85rem;
+    padding: .75rem;
+    border: 1px solid rgb(148 163 184 / .35);
+    border-radius: .65rem;
+    overflow-wrap: anywhere;
+}
+.bio-duplicate-item h3,
+.bio-difficulty-detail summary {
+    font-size: .83rem;
+    font-weight: 650;
+}
+.bio-duplicate-meta,
+.bio-duplicate-signals,
+.bio-duplicate-dialog > [role="status"] {
+    font-size: .78rem;
+    margin: .4rem 0;
+}
+.bio-duplicate-signals {
+    padding-left: 1.15rem;
+    list-style: disc;
+}
+.bio-duplicate-item button {
+    margin-top: .65rem;
+    padding: .35rem .6rem;
+    border-radius: .5rem;
+    font-size: .78rem;
+}
+.bio-difficulty-detail {
+    padding: .65rem .8rem;
+    background: rgb(148 163 184 / .14);
+    border-radius: .55rem;
+}
+.bio-difficulty-detail summary {
+    cursor: pointer;
+}
+.bio-difficulty-detail :is(label,[data-axis]) {
+    display:grid; grid-template-columns: 6rem 1fr; gap:5px 10px;
+    font-size:13px; align-items:center; margin-top:10px
+}
+.bio-difficulty-detail :is(input,select,textarea) {
+    padding:5px 8px; width:100%; border-radius:7px; font-size:13px; min-width:0
+}
+.bio-difficulty-detail :is(small,textarea) {grid-column: 1/-1}
+.bio-difficulty-detail small {font-size:12px;color:var(--study-muted)}
+#previewSection[data-empty-results] .bank-preview-content {display:none}
+#previewSection[data-empty-results]::after {
+    content:'调整筛选条件后可在这里查看题目'; margin:auto; padding:24px;
+    color:var(--study-muted); font-size:14px
+}
+.bio-difficulty-detail p,
+.bio-difficulty-criteria {
+    margin-top: .45rem;
+    font-size: .78rem;
+}
+.bio-difficulty-criteria dt {
+    font-weight: 650;
+}
+.bio-difficulty-criteria dd + dt {
+    margin-top: .45rem;
+}
+@media (max-width: 720px) {
+    .bio-originals-grid { grid-template-columns: minmax(0, 1fr); }
+    .bio-stat-panels { grid-template-columns: minmax(0, 1fr); }
+    .bio-original-question .choices-grid {
+        --choices-columns: 1 !important;
+    }
+    .bio-original-question .choices-grid .choices-content {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+}

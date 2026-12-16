@@ -1,0 +1,221 @@
+/* Student directory, results history and awards */
+#rosterView {
+    --rp-orange: #b96b16; --rp-red:#a94247;
+    --rp-shadow: 0 3px 9px rgb(35 67 50 / .035);
+    color:var(--camp-ink); font-size:14px; font-variant-numeric:tabular-nums; line-height:1.55;
+    container: roster / inline-size;
+}
+.dark #rosterView {--rp-orange:#f4b263;--rp-red:#ff9598;}
+#rosterView :where(button,input,select,textarea){font:inherit;color:inherit;line-height:1.45;}
+#rosterView .rp-wrap {padding:22px;min-width:0;width:100%;animation:rp-in .22s ease-out;}
+#rosterView :is(.rp-box,.rp-dialog) {
+    background:var(--camp-surface);color:var(--camp-ink);border:1px solid var(--camp-edge);
+    box-shadow:var(--rp-shadow);border-radius:17px;min-width:0;
+}
+#rosterView .rp-box {padding:19px;margin-top:17px;}
+#rosterView :is(.rp-heading,.rp-actions,.rp-identity,.rp-filters,footer,.rp-medals,.rp-legend) {
+    display:flex;gap:10px;flex-wrap:wrap;align-items:center;
+}
+#rosterView .rp-heading {justify-content:space-between;}
+#rosterView .rp-spacer {flex:1;}
+#rosterView :is(.rp-heading,.rp-person) :where(h2,h3,h4) {margin:0;font-weight:700;line-height:1.5;color:var(--camp-ink);}
+#rosterView h2 {font-size:22px;}
+#rosterView h3 {font-size:17px;}
+#rosterView .rp-btn {
+    appearance:none; background:var(--camp-surface);border:1px solid var(--camp-edge);
+    color:var(--camp-ink);border-radius:10px;cursor:pointer;min-height:36px;max-width:100%;
+    font-size:14px;font-weight:550;display:inline-flex;gap:7px;align-items:center;justify-content:center;
+    padding:7px 13px;white-space:nowrap;text-align:center;
+    transition:background-color .16s,border-color .16s,transform .17s ease,color .17s;
+}
+#rosterView .rp-btn i {font-size:13px;}
+#rosterView .rp-btn:hover:enabled {color:var(--camp-accent);border-color:var(--camp-accent);background:var(--camp-soft);transform:translateY(-1px);}
+#rosterView .rp-btn:active:enabled {transform:scale(.97);}
+#rosterView .rp-btn:disabled {opacity:.42;cursor:default;}
+#rosterView :is(input,select,textarea,button):focus-visible {outline:2px solid var(--camp-accent);outline-offset:2px;}
+#rosterView .rp-btn.rp-main {background:var(--camp-accent);border-color:var(--camp-accent);color:var(--camp-surface);}
+#rosterView .rp-btn.rp-main:hover {background:var(--camp-accent);color:var(--camp-surface);filter:brightness(1.08);}
+#rosterView :is(.rp-btn.rp-danger, .rp-btn.rp-plain, .rp-btn.rp-link, .rp-btn.rp-sort) {border-color:transparent;min-height:28px;background:transparent;padding:3px 6px;}
+#rosterView .rp-btn.rp-link {font-weight:600;color:var(--camp-accent);white-space:normal;word-break:break-word;text-align:left;}
+#rosterView .rp-btn.rp-sort {color:var(--camp-muted);flex-direction:row-reverse;}
+#rosterView .rp-btn.rp-danger {color:var(--rp-red);}
+#rosterView .rp-btn.rp-plain {color:var(--camp-muted);}
+#rosterView .rp-switch {display:inline-flex;gap:3px;flex-wrap:wrap;background:color-mix(in srgb,var(--camp-edge) 48%,var(--camp-bg));padding:4px;border-radius:13px;}
+#rosterView .rp-switch .rp-btn {background:transparent;border-color:transparent;min-height:32px;padding:6px 13px;color:var(--camp-muted);}
+#rosterView .rp-switch .rp-btn.is-picked {color:var(--camp-accent);background:var(--camp-surface);box-shadow:0 1px 4px rgb(0 0 0 / .09);font-weight:700;}
+#rosterView :is(input:not([type=checkbox],[type=file]),select,textarea) {
+    background:var(--camp-surface);border-radius:9px;outline-offset:1px;min-width:0;max-width:100%;
+    border:1px solid var(--camp-edge);height:37px;padding:7px 10px;color:var(--camp-ink);font-size:14px;
+}
+#rosterView select {appearance:auto;padding-right:5px;max-width:min(100%,240px);}
+#rosterView select option {background:var(--camp-surface);color:var(--camp-ink);}
+#rosterView input[type=checkbox]{width:16px;height:16px;accent-color:var(--camp-accent);cursor:pointer;vertical-align:middle;}
+#rosterView textarea {height:auto;min-height:115px;resize:vertical;}
+#rosterView .rp-search {display:flex;align-items:center;gap:9px;border:1px solid var(--camp-edge);padding-left:12px;border-radius:9px;color:var(--camp-muted);flex:1 1 210px;max-width:360px;}
+#rosterView .rp-search input[type=search] {border:0;height:35px;width:100%;padding-left:0;outline:none;}
+#rosterView .rp-search:focus-within {border-color:var(--camp-accent);}
+#rosterView .rp-kpis {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0;}
+#rosterView .rp-kpi {display:grid;grid-template-columns:36px 1fr;gap:0 11px;align-items:center;background:var(--camp-bg);
+    padding:14px 16px;border-radius:14px;transition:background-color .2s;}
+#rosterView .rp-person .rp-kpi {background:var(--camp-surface);border:1px solid var(--camp-edge);}
+#rosterView .rp-kpi i {grid-row:1/3;display:grid;place-items:center;width:36px;height:36px;font-size:17px;background:var(--camp-soft);color:var(--camp-accent);border-radius:12px;}
+#rosterView .rp-kpi:last-child i {color:var(--rp-orange);background:color-mix(in srgb,var(--rp-orange) 13%,transparent);}
+#rosterView .rp-kpi span {color:var(--camp-muted);font-size:13px;font-weight:500;}
+#rosterView .rp-kpi b {font-weight:700;font-size:23px;line-height:1.28;}
+#rosterView .rp-actions {background:var(--camp-soft);border-radius:12px;padding:9px 14px;margin-bottom:12px;animation:rp-in .17s ease-out;}
+#rosterView .rp-actions b {color:var(--camp-accent);}
+#rosterView .rp-table {width:100%;max-height:max(390px,65vh);overflow:auto;border:1px solid var(--camp-edge);border-radius:12px;scrollbar-width:thin;}
+#rosterView .rp-table table {border-collapse:separate;border-spacing:0;min-width:100%;font-size:14px;color:var(--camp-ink);text-align:left;}
+#rosterView .rp-table :is(td,th){height:44px;padding:7px 10px;white-space:nowrap;vertical-align:middle;border-bottom:1px solid var(--camp-edge);text-align:left;}
+#rosterView .rp-table tr:last-child td {border-bottom:0;}
+#rosterView .rp-table th {position:sticky;top:0;z-index:2;background:var(--camp-bg);color:var(--camp-muted);font-weight:600;font-size:13px;}
+#rosterView .rp-table tbody tr {transition:background .16s;}
+#rosterView .rp-table tbody tr:hover,#rosterView .rp-table tbody tr.rp-selected {background:var(--camp-soft);}
+#rosterView .rp-table td .rp-link {max-width:320px;}
+#rosterView .rp-table table tr>:first-child {padding-left:15px;}
+#rosterView .rp-table table tr>:last-child {padding-right:15px;}
+#rosterView .rp-table .rp-sort {font-size:13px;padding:0;gap:5px;}
+#rosterView .rp-pill {border-radius:7px;display:inline-block;background:var(--camp-bg);color:var(--camp-muted);padding:3px 8px;vertical-align:middle;font-size:13px;font-weight:550;}
+#rosterView .rp-ok {background:var(--camp-soft);color:var(--camp-accent);}
+#rosterView .rp-warn {background:color-mix(in srgb,var(--rp-orange) 14%,transparent);color:var(--rp-orange);}
+#rosterView .rp-dim {color:var(--camp-muted);}
+#rosterView .rp-matrix table :is(th,td) {padding:5px;}
+#rosterView .rp-matrix td:first-child {position:sticky;left:0;background:var(--camp-surface);z-index:1;}
+#rosterView .rp-matrix th:first-child {left:0;z-index:3;}
+#rosterView .rp-tile {width:100%;min-height:33px;border-radius:7px;transition:transform .15s;}
+#rosterView .rp-tile:hover{transform:scale(1.08);outline:1px solid var(--camp-accent);}
+#rosterView .rp-medals {margin-bottom:14px;}
+#rosterView .rp-medal i,#rosterView .rp-award-list i {color:var(--rp-orange);}
+#rosterView .rp-medal b {color:var(--camp-accent);}
+#rosterView .rp-empty {padding:55px 22px;display:flex;align-items:center;justify-content:center;gap:10px;color:var(--camp-muted);}
+#rosterView footer {padding-top:16px;justify-content:flex-end;}
+#rosterView footer span {margin-right:auto;color:var(--camp-muted);}
+#rosterView .rp-identity {margin:18px 0;}
+#rosterView .rp-avatar {display:grid;place-items:center;width:54px;height:54px;font-weight:700;font-size:24px;color:var(--camp-accent);background:var(--camp-soft);border-radius:18px;}
+#rosterView .rp-columns {display:grid;gap:16px;grid-template-columns:minmax(0,2.4fr) minmax(245px,1fr);}
+#rosterView .rp-columns .rp-box {margin-top:0;}
+#rosterView .rp-chart {overflow:auto;margin:13px auto 0;scrollbar-width:thin;}
+#rosterView .rp-chart svg {display:block;width:100%;max-height:300px;min-height:195px;}
+#rosterView .rp-chart text {font:12px system-ui;fill:var(--camp-muted);}
+#rosterView .rp-chart polyline {fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;}
+#rosterView .rp-line {stroke:var(--camp-accent);stroke-dasharray:1;animation:rp-draw .65s ease-out;}
+#rosterView .rp-average {stroke:var(--camp-muted);stroke-dasharray:4 6;opacity:.7;}
+#rosterView .rp-grid {stroke:var(--camp-edge);}
+#rosterView .rp-chart g {cursor:pointer;}
+#rosterView .rp-chart circle {stroke:var(--camp-surface);stroke-width:1.5;fill:var(--camp-accent);transition:r .17s;}
+
+#rosterView .rp-legend {color:var(--camp-muted);margin-top:10px;font-size:13px;}
+#rosterView .rp-legend span::before {content:"";display:inline-block;width:17px;vertical-align:middle;margin-right:7px;border-bottom:2px solid var(--camp-accent);}
+#rosterView .rp-legend span+span::before {border-bottom:2px dashed var(--camp-muted);}
+#rosterView .rp-award-list {max-height:275px;overflow:auto;}
+#rosterView .rp-award-list div {display:flex;gap:10px;align-items:baseline;border-top:1px solid var(--camp-edge);padding:13px 0;}
+#rosterView .rp-award-list div:first-child {border:0;}
+#rosterView .rp-person .rp-table {margin-top:12px;}
+#rosterView .rp-topics {max-height:300px;}
+
+#rosterView .rp-note {position:fixed;right:28px;bottom:28px;background:var(--camp-ink);color:var(--camp-surface);z-index:100;padding:12px 18px;border-radius:11px;animation:rp-in .17s;box-shadow:var(--rp-shadow);}
+#rosterView .rp-dialog {position:fixed;inset:0;margin:auto;padding:0;width:min(750px,96vw);max-height:min(94dvh,920px);box-shadow:0 24px 90px rgb(0 0 0 / .2);animation:rp-in .18s;}
+#rosterView .rp-dialog::backdrop {background:rgb(16 29 34 / .42);backdrop-filter:blur(3px);}
+#rosterView .rp-dialog form {padding:20px 23px;display:flex;flex-direction:column;max-height:min(93dvh,910px);}
+#rosterView .rp-content {overflow:auto;min-height:0;margin-top:13px;padding:5px 4px 12px;scrollbar-width:thin;}
+#rosterView .rp-dialog label {display:flex;flex-direction:column;gap:5px;font-size:14px;color:var(--camp-muted);}
+#rosterView .rp-dialog label.rp-inline {flex-direction:row;align-items:center;}
+#rosterView .rp-dialog :is(input,select,textarea) {width:100%;max-width:100%;color:var(--camp-ink);}
+#rosterView .rp-dialog input[type=checkbox] {width:16px;}
+#rosterView .rp-fields,#rosterView .rp-entry {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin:4px 0 15px;}
+#rosterView .rp-entry {grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end;gap:9px;}
+#rosterView .rp-entry .rp-btn {margin-bottom:4px;}
+#rosterView .rp-dialog details {padding:10px 0;}
+#rosterView .rp-dialog summary {cursor:pointer;color:var(--camp-accent);font-weight:600;}
+#rosterView .rp-dialog details[open] .rp-fields {margin-top:13px;}
+#rosterView .rp-content .rp-heading {border-top:1px solid var(--camp-edge);padding:12px 0 8px;}
+#rosterView .rp-dialog .rp-file {margin:16px 0;padding:18px;border-radius:11px;background:var(--camp-bg);}
+#rosterView .rp-export {display:grid;gap:13px;}
+#rosterView .rp-error {color:var(--rp-red);word-break:break-all;}
+#rosterView .rp-preview {margin-top:14px;color:var(--camp-accent);}
+@keyframes rp-in {from {opacity:0;transform:translateY(6px)} to {opacity:1;transform:none}}
+@keyframes rp-draw {from {stroke-dashoffset:1} to {stroke-dashoffset:0}}
+@container roster (max-width:850px){
+    #rosterView .rp-wrap {padding:14px;}
+    #rosterView .rp-columns {grid-template-columns:minmax(0,1fr);}
+    #rosterView .rp-kpis {gap:8px;}
+    #rosterView .rp-kpi {grid-template-columns:1fr;padding:10px 14px;}
+    #rosterView .rp-kpi i {display:none;}
+    #rosterView .rp-btn {font-size:13px;padding:7px 10px;}
+    #rosterView .rp-box {padding:13px;}
+    #rosterView .rp-switch .rp-btn {padding:6px 9px;}
+}
+@container roster (max-width:590px){
+    #rosterView .rp-kpis {grid-template-columns:repeat(2,minmax(0,1fr));}
+    #rosterView .rp-person .rp-heading, #rosterView .rp-identity, #rosterView .rp-wrap>.rp-heading {justify-content:flex-start;}
+    #rosterView .rp-search {min-width:100%;max-width:100%;}
+    #rosterView .rp-switch {width:100%;}
+    #rosterView .rp-switch .rp-btn {flex:1;font-size:13px;padding:5px;}
+    #rosterView .rp-heading .rp-spacer {display:none;}
+    #rosterView .rp-wrap {padding:10px;}
+    #rosterView .rp-filters {gap:6px;}
+    #rosterView .rp-filters select {max-width:46%;flex:1 1 130px;}
+    #rosterView .rp-fields,#rosterView .rp-entry {grid-template-columns:repeat(2,minmax(0,1fr));}
+    #rosterView .rp-dialog form {padding:14px;}
+}
+@media(prefers-reduced-motion:reduce){#rosterView *{animation:none!important;transition:none!important;}}
+
+#rosterView .rp-series {display:flex;align-items:center;gap:11px;flex-wrap:wrap;}
+#rosterView .rp-series span {display:inline-flex;align-items:center;gap:6px;}
+#rosterView .rp-series span::before {content:"";display:block;width:10px;height:10px;border-radius:50%;background:var(--color);}
+#rosterView .rp-data-note {margin:15px 0;color:var(--camp-muted);font-size:14px;}
+#rosterView .rp-dialog .rp-table {max-height:56vh;}
+#rosterView .rp-dialog .rp-chart svg {max-height:400px;}
+
+#rosterView .rp-chart .rp-peers {stroke:var(--rp-orange);stroke-width:1.8;opacity:.8;}
+#rosterView .rp-legend span:nth-child(3)::before {border-bottom:2px solid var(--rp-orange);}
+
+
+#rosterView :is(.rp-line-switch, .rp-highlight) {display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-top:11px;}
+#rosterView .rp-line-switch .rp-btn {flex:0 1 auto;border-radius:18px;font-size:13px;min-height:30px;padding:4px 10px;gap:7px;}
+#rosterView .rp-line-switch i {width:9px;height:9px;border-radius:50%;display:inline-block;}
+#rosterView .rp-line-switch .rp-btn:not(.rp-on) {color:var(--camp-muted);}
+#rosterView .rp-line-switch .rp-btn:not(.rp-on) i {opacity:.4;}
+#rosterView .rp-line-switch .rp-on {background:var(--camp-soft);border-color:color-mix(in srgb,var(--camp-accent) 40%,var(--camp-edge));}
+#rosterView .rp-highlight {font-size:14px;color:var(--camp-muted);}
+#rosterView .rp-highlight b {color:var(--camp-ink);font-weight:600;}
+#rosterView .rp-fold {border-top:1px solid var(--camp-edge);margin-top:15px;padding:12px 0 0;}
+#rosterView .rp-fold summary {cursor:pointer;font-weight:600;color:var(--camp-accent);}
+#rosterView .rp-pick-count {color:var(--camp-muted);margin:13px 0 7px;}
+#rosterView .rp-exams {overflow:auto;max-height:55vh;}
+#rosterView .rp-exams label {display:grid;align-items:center;grid-template-columns:20px 86px 1fr minmax(0,110px);border-bottom:1px solid var(--camp-edge);padding:9px;gap:12px;cursor:pointer;word-break:break-word;}
+#rosterView .rp-exams label:hover {background:var(--camp-soft);}
+#rosterView .rp-exams b {font-weight:550;color:var(--camp-ink);}
+#rosterView .rp-density {max-height:60vh;overflow:auto;}
+#rosterView .rp-density svg {max-height:none;min-height:0;min-width:760px;width:100%;height:auto;}
+#rosterView .rp-density text {font-size:13px;}
+#rosterView .rp-density polygon {fill:color-mix(in srgb,var(--camp-accent) 22%,transparent);stroke:var(--camp-accent);stroke-width:1.3px;transition:fill .18s;}
+#rosterView .rp-density g:is(:hover,:focus) polygon {fill:color-mix(in srgb,var(--camp-accent) 50%,transparent);}
+#rosterView .rp-density .rp-mean {stroke:var(--rp-orange);stroke-width:2.3;}
+#rosterView .rp-prize {white-space:normal;line-height:1.85;min-width:180px;}
+#rosterView .rp-prize+.rp-prize {border-top:1px solid var(--camp-edge);}
+#rosterView .rp-wrap>.rp-heading .rp-switch {max-width:100%;}
+@container roster (max-width:610px){
+    #rosterView .rp-exams label {grid-template-columns:18px 77px 1fr;gap:6px;}
+    #rosterView .rp-exams label span {grid-column:3;}
+}
+
+
+#rosterView .rp-wrapped {white-space:normal;overflow-wrap:anywhere;max-width:270px;min-width:50px;width:max-content;}
+#rosterView .rp-column-choice {display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:10px;margin-bottom:14px;}
+#rosterView .rp-column-choice label {padding:10px;cursor:pointer;border:1px solid var(--camp-edge);border-radius:10px;color:var(--camp-ink);}
+#rosterView .rp-column-choice label:has(input:checked) {background:var(--camp-soft);border-color:var(--camp-accent);}
+#rosterView .rp-contact {margin-top:14px;border-top:1px solid var(--camp-edge);padding-top:14px;}
+#rosterView .rp-contact dl>div {display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:6px 0;}
+#rosterView .rp-contact dt {color:var(--camp-muted);}
+#rosterView .rp-contact dd {margin:0;overflow-wrap:anywhere;}
+
+
+#rosterView .rp-chosen {background:var(--camp-soft);color:var(--camp-accent);border-color:var(--camp-accent);}
+#rosterView .rp-grade-tabs {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:9px;margin-bottom:12px;}
+#rosterView .rp-grade-grid {display:grid;gap:8px;}
+#rosterView .rp-grade-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;}
+#rosterView .rp-grade-options label.rp-inline {border:1px solid var(--camp-edge);border-radius:10px;cursor:pointer;padding:8px;gap:8px;overflow-wrap:anywhere;color:var(--camp-ink);}
+#rosterView .rp-grade-options label:has(input:checked) {background:var(--camp-soft);border-color:var(--camp-accent);}
+#rosterView .rp-grade-count {font-weight:600;color:var(--camp-accent);margin-top:14px;}
+

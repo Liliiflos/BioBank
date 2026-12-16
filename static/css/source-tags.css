@@ -1,0 +1,153 @@
+.bank-meta-panel .bio-source-fields {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1.65fr .92fr .85fr;
+    gap: .65rem;
+}
+.bio-source-fields > div { min-width: 0; }
+.bio-source-fields :is(input, select) { min-width: 0; width: 100%; }
+.bio-source-fields label:is([for="editSource"], [for="editSourceYear"], [for="editOriginalNumber"])::after {
+    content: ' *';
+    color: #b86a35;
+}
+.bio-badge:is(.bio-source-badge, .bio-year-badge, .bio-number-badge) {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    border: 1px solid rgb(101 127 121 / .19);
+    border-radius: .4rem;
+    padding: .18rem .46rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.35;
+    background: rgb(112 136 131 / .07);
+    color: #4d635f;
+}
+.bio-badge.bio-league-source {
+    color: #146753;
+    background: #e7f4ec;
+    border-color: #cbe5d9;
+    font-weight: 600;
+}
+.dark .bio-badge:is(.bio-source-badge, .bio-year-badge, .bio-number-badge) {
+    color: #c9d8d6;
+    background: rgb(134 167 162 / .12);
+    border-color: rgb(184 211 206 / .18);
+}
+.dark .bio-badge.bio-league-source {
+    color: #99e2c6;
+    background: rgb(54 177 135 / .15);
+    border-color: rgb(104 194 164 / .22);
+}
+#editorSection .bio-source-fields { container-type: inline-size; }
+#editorSection [hidden]:has(> #paperFooterSource) { display: none; }
+@media (max-width: 850px) {
+    .bank-meta-panel .bio-source-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .bio-source-fields > div:has(#editSource) { grid-column: 1 / -1; }
+}
+
+/* Archive search adapts to the panel width beside the application navigation. */
+#originalsWorkspaceSection { container-name: archive; container-type: inline-size; }
+#appContentShell #bioPapersForm {
+    --period-min: 120px;
+    display: grid;
+    align-items: end;
+    grid-template-columns: minmax(145px,1.65fr) minmax(119px,1fr) minmax(var(--period-min),1fr) minmax(130px,1fr) auto;
+    padding: 13px 16px;
+    gap: 12px;
+    color: var(--study-ink);
+    background: var(--study-panel);
+}
+#appContentShell #bioPapersForm.archive-interval { --period-min: 231px; }
+#bioPapersForm > * { min-width: 0; }
+#bioPapersForm :is(label, .archive-years, .archive-title-search) {
+    display: grid;
+    gap: 5px;
+    color: var(--study-muted);
+    font-size: 12px;
+    line-height: 18px;
+}
+#bioPapersForm :is(input,select,button) {
+    height: 36px;
+    min-height: 0;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0 10px;
+    border-radius: 8px;
+    color: var(--study-ink);
+    font-size: 13px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+#bioPapersForm [hidden] { display: none; }
+#bioPapersForm :is(input,select) {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--study-line);
+    background: var(--study-canvas);
+    text-overflow: ellipsis;
+}
+#bioPapersForm :is(input,select,button):focus-visible {
+    outline: 2px solid var(--study-accent);
+    outline-offset: 2px;
+}
+#bioPapersForm button { color: var(--study-accent); white-space: nowrap; }
+#bioPapersForm button:enabled:hover { background-color: var(--study-gentle); }
+#bioPapersForm .archive-title-search > div { position: relative; min-width: 0; }
+#bioPapersForm .archive-title-search input { padding-left: 34px; }
+#bioPapersForm .archive-title-search input::placeholder { color: var(--study-muted); }
+#bioPapersForm .archive-title-search button {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 31px;
+    height: 32px;
+    padding: 0;
+    color: var(--study-muted);
+}
+#bioPapersForm .archive-period-bar,
+#bioPapersInterval:not([hidden]), #bioPapersForm .archive-filter-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+#bioPapersInterval > select { flex: 1; }
+#bioPapersForm #bioPapersPeriod {
+    padding: 0 4px;
+    height: 18px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 4px;
+}
+#bioPapersForm #bioAnalyzeFilteredPapers {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 116px;
+    background: var(--study-accent);
+    color: var(--study-panel);
+    font-weight: 600;
+    gap: 7px;
+}
+#bioPapersForm #bioAnalyzeFilteredPapers:enabled:hover { filter: brightness(.91); }
+#bioPapersForm #bioAnalyzeFilteredPapers:disabled { opacity: .52; cursor: default; }
+#originalsWorkspaceSection #bioPapersStatus {
+    color: var(--study-muted);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+@container archive (max-width: 965px) {
+    #appContentShell #bioPapersForm { grid-template-columns: minmax(0,1.25fr) minmax(115px,1fr) minmax(var(--period-min),1fr); }
+    #bioPapersForm .archive-filter-actions { grid-column: 2 / -1; justify-content: flex-end; }
+}
+@container archive (max-width: 635px) {
+    #appContentShell #bioPapersForm { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; padding: 12px; }
+    #bioPapersForm.archive-interval .archive-years, #bioPapersForm .archive-filter-actions { grid-column: 1 / -1; }
+    #bioPapersForm.archive-interval > label:last-of-type { grid-column: 1 / -1; }
+    #bioPapersForm #bioAnalyzeFilteredPapers { flex: 1; }
+}
+@container archive (max-width: 345px) {
+    #appContentShell #bioPapersForm { grid-template-columns: minmax(0,1fr); }
+    #bioPapersForm :is(input,select) { padding-inline: 5px; }
+}

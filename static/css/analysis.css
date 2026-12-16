@@ -1,0 +1,133 @@
+/* Quantitative colour uses the active theme. Category colours stay ordered across papers. */
+.analysis-shell {
+    --an-color-0:var(--viz-0); --an-color-1:var(--viz-2); --an-color-2:var(--viz-1);
+    --an-color-3:var(--viz-3); --an-color-4:var(--viz-5); --an-color-5:var(--viz-4);
+    container: report / inline-size;
+}
+.analysis-shell button:focus-visible { outline:2px solid var(--study-accent); outline-offset:-2px }
+#anSelected { max-height:112px; overflow:auto; scrollbar-width:thin }
+#anSelected .an-chip { max-width:240px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+#anDimensions { margin-bottom:12px }
+#anKpis,#anGraphs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; margin-bottom:14px }
+#anKpis .an-kpi {
+    text-align:left; border:1px solid var(--study-line); background:var(--study-panel);
+    border-radius:var(--study-radius); padding:14px 16px; color:var(--study-ink);
+}
+#anKpis .an-kpi:enabled:hover { border-color:var(--study-mark) }
+.an-kpi strong { font-size:clamp(17px,1.9cqi,24px); line-height:1.25; font-weight:650; white-space:nowrap }
+.an-kpi span { color:var(--study-muted); font-size:12px; white-space:nowrap }
+.an-kpi span:first-child { display:block; font-size:13px; margin-bottom:9px }
+.an-kpi i { color:var(--study-accent); margin-right:6px }
+.an-kpi span:last-child { margin-left:8px }
+#anGraphs { grid-template-columns:repeat(2,minmax(0,1fr)) }
+#anGraphs h2,#anFocus,.an-rank strong,.an-point span,.an-key span,.an-point-readout {
+    white-space:nowrap; text-overflow:ellipsis; overflow:hidden
+}
+#anGraphs .an-scope { min-height:36px; margin-bottom:13px }
+#anGraphs h2,#anTableTitle { font-size:16px; font-weight:650 }
+#anFocus { width:44%; min-width:0; padding-block:5px; font-size:13px }
+#anRanking,#anFocusGraph { height:248px; position:relative }
+#anRanking { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
+.an-rank {
+    width:100%; border-radius:7px; display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) 70px 53px;
+    align-items:center; gap:9px; font-size:13px; text-align:right; min-height:35px; padding:6px 8px;
+}
+.an-rank strong { text-align:left; font-weight:550; color:var(--study-ink) }
+.an-rank span:nth-child(2) { height:8px; position:relative; background:var(--study-canvas); border-radius:10px }
+.an-rank span:nth-child(2)::after {
+    content:''; display:block; border-radius:inherit; width:var(--size); height:100%;
+    background:var(--study-mark); opacity:.65;
+}
+.an-rank b,.an-key b { color:var(--study-muted); font-weight:500 }
+.an-rank:hover,.an-key:hover { background:var(--study-canvas) }
+.an-rank[aria-pressed=true] { background:var(--study-gentle); box-shadow:inset 3px 0 var(--study-mark) }
+.an-rank[aria-pressed=true] :is(strong,b) { color:var(--study-accent) }
+.an-rank[aria-pressed=true] span:nth-child(2)::after { opacity:1 }
+.an-empty { height:100%; display:grid; place-items:center; text-align:center; color:var(--study-muted) }
+.an-tabs { display:flex; padding:3px; gap:2px; background:var(--study-canvas); border-radius:9px; width:fit-content; flex:none }
+.an-tabs button { font-size:13px; padding:6px 12px; color:var(--study-muted); border-radius:7px; font-weight:550 }
+.an-tabs button:hover { color:var(--study-ink) }
+.an-tabs button[aria-pressed=true] { color:var(--study-accent); background:var(--study-panel); box-shadow:0 1px 4px #00183618 }
+#anDimensions { margin:14px 0 8px; max-width:100%; flex-wrap:wrap }
+.an-change { display:flex; justify-content:space-between; gap:6px; font-size:13px; color:var(--study-muted) }
+.an-change strong { color:var(--study-accent); font-weight:600 }
+.an-plot-scroll { overflow-x:auto; height:199px; scrollbar-width:thin }
+.an-plot {
+    display:flex; position:relative; height:121px; margin:33px 0 30px;
+    background:linear-gradient(to bottom,var(--study-line) 1px, transparent 1px) 0 0/100% 25%;
+    border-bottom:1px solid var(--study-line);
+}
+.an-plot svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1; overflow:visible }
+.an-plot path { stroke:var(--study-mark); stroke-width:2.3; stroke-linejoin:round; fill:none }
+.an-point { flex:1 1 0; min-width:0; position:relative; color:var(--study-ink); font-size:12px }
+.an-point:is(:hover,:focus-visible) { background:var(--study-gentle) }
+.an-point[aria-disabled=true] { cursor:default }
+.an-point::before { content:''; width:11px; height:11px; border:3px solid var(--study-mark); border-radius:50%;
+    background:var(--study-panel); position:absolute; left:50%; top:var(--y); transform:translate(-50%,-50%); z-index:2 }
+.an-gap::before { display:none }
+.an-point span,.an-point strong { position:absolute; width:100%; text-align:center; padding:0 3px; left:0 }
+.an-point strong { top:calc(var(--y) - 26px); font-weight:600; z-index:3;
+    text-shadow:0 0 4px var(--study-panel),0 0 2px var(--study-panel) }
+.an-point span { top:calc(100% + 7px); color:var(--study-muted) }
+.an-compact-plot { margin-inline:23px }
+.an-compact-plot .an-point span,.an-compact-plot .an-point strong {
+    width:52px; left:50%; transform:translateX(-50%); pointer-events:none; white-space:nowrap;
+}
+.an-compact-plot .an-point::before { width:8px; height:8px; border-width:2px }
+.an-compact-plot .an-point:is(:hover,:focus-visible)::before { width:12px; height:12px; background:var(--study-mark) }
+.an-point-readout { text-align:center; font-size:12px; background:var(--study-canvas); border-radius:6px; padding:5px }
+.an-donut { height:100%; display:grid; grid-template-columns:minmax(106px,.82fr) minmax(175px,1fr); align-items:center; gap:6% }
+.an-ring {
+    width:100%; max-width:185px; aspect-ratio:1; border-radius:50%; margin:auto;
+    display:grid; place-content:center; position:relative; isolation:isolate;
+}
+.an-ring::before { content:''; position:absolute; inset:13%; border-radius:50%; background:var(--study-panel); z-index:-1 }
+.an-ring:hover::before { inset:15% }
+.an-ring strong { font-size:clamp(18px,2.2cqi,28px); font-weight:650 }
+.an-ring span { color:var(--study-muted); font-size:13px }
+.an-legend { overflow:auto; max-height:100%; min-width:0 }
+.an-key { display:grid; grid-template-columns:10px minmax(0,1fr) auto 49px; gap:6px; width:100%; align-items:center;
+          text-align:right; font-size:13px; border-radius:7px; padding:8px 4px }
+.an-key::before { content:''; width:10px; height:10px; border-radius:3px; background:var(--mark) }
+.an-key span { text-align:left }
+.an-row-title { font-weight:600; text-align:left }
+.an-row-title:hover { color:var(--study-accent); text-decoration:underline }
+#anTable tbody td { background:color-mix(in srgb,var(--study-mark) var(--an-heat,0%),var(--study-panel)) }
+#anTable tbody td:has(.an-bar:enabled:hover) { box-shadow:inset 0 0 0 1px var(--study-mark) }
+#anTable .an-bar span { color:var(--study-ink) }
+#anTable .an-bar:after { height:3px; background:linear-gradient(to right,var(--study-mark) var(--coverage),transparent var(--coverage)) }
+#anTable .an-down { color:var(--viz-1) }
+#anPaperFacts { margin-top:14px }
+#anPaperFacts summary { font-weight:600; cursor:pointer }
+#anPaperFacts .an-totals { margin:14px 0 0 }
+@container report (max-width:935px) {
+    #anGraphs { grid-template-columns:1fr }
+    #anKpis { gap:6px }
+    #anKpis .an-kpi { padding:10px }
+    .an-kpi span:last-child { display:block; margin:0 }
+    .an-donut { max-width:510px; margin:auto }
+}
+@container report (max-width:620px) {
+    #anKpis { grid-template-columns:repeat(6,minmax(0,1fr)) }
+    #anKpis .an-kpi { grid-column:span 2 }
+    #anKpis .an-kpi:nth-child(-n+2) { grid-column:span 3 }
+    .an-kpi i { display:none }
+    .an-kpi span:first-child { font-size:12px }
+    .an-tabs button { padding:6px 8px }
+    .an-rank { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 56px 44px; gap:5px; font-size:12px }
+    .an-table-panel .an-scope { flex-wrap:wrap }
+    .an-ring strong { font-size:16px }
+    .an-key { font-size:12px }
+}
+@container report (max-width:390px) {
+    .an-compact-plot { margin-inline:19px }
+    .an-point { font-size:10px }
+    .an-point span,.an-point strong { padding-inline:0 }
+    .an-compact-plot .an-point::before { width:6px; height:6px }
+    .an-donut { grid-template-columns:1fr; gap:6px; height:auto }
+    #anFocusGraph:has(.an-donut) { height:auto }
+    .an-ring { width:116px }
+    #anGraphs .an-scope { flex-wrap:wrap }
+    .an-change { font-size:12px }
+    .an-point-readout { font-size:11px }
+}

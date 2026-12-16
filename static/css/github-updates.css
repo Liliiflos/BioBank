@@ -1,0 +1,33 @@
+#githubUpdates { container-type:inline-size; overflow-wrap:anywhere }
+#githubUpdates .gh-source {
+    display:flex; align-items:baseline; flex-wrap:wrap; gap:5px 22px;
+    color:var(--camp-muted); margin-bottom:14px;
+}
+#githubUpdateRepo { color:var(--camp-ink); user-select:text; font-weight:600 }
+#githubUpdates .gh-product {
+    display:grid; align-items:center; grid-template-columns:72px minmax(0,1fr) minmax(0,1fr) auto;
+    border-top:1px solid var(--camp-edge); padding:15px 0; gap:10px 20px;
+}
+#githubUpdates h3 { font-size:16px; font-weight:650 }
+#githubUpdates dt { font-size:13px; color:var(--camp-muted) }
+#githubUpdates dd { margin:3px 0 0; user-select:text; font-weight:550 }
+#githubUpdates .gh-product button { min-width:100px; justify-self:end }
+#githubUpdates .gh-product button:enabled { background:var(--camp-soft); color:var(--camp-accent); font-weight:600 }
+#githubUpdates .gh-product details { grid-column:2 / -1 }
+#githubUpdates summary { width:fit-content; color:var(--camp-accent); cursor:pointer }
+#githubUpdates .gh-help { padding-top:14px; border-top:1px solid var(--camp-edge) }
+#githubUpdates details p { user-select:text; white-space:pre-wrap; margin-top:8px; color:var(--camp-muted); line-height:1.65 }
+#githubUpdates code { color:var(--camp-ink); background:var(--camp-bg); border-radius:4px; padding:2px 4px }
+#githubUpdates :is(button,summary):focus-visible { outline:2px solid var(--study-mark); outline-offset:3px }
+#githubUpdateStatus:not(:empty) { margin:2px 0 14px; color:var(--camp-accent); user-select:text }
+#githubUpdateStatus.gh-error:not(:empty), #githubUpdatePlan .gh-replace { color:var(--camp-alert) }
+#githubUpdatePlan { margin-bottom:15px; line-height:1.7 }
+#githubUpdatePlan strong { font-size:16px; color:var(--camp-ink) }
+#githubUpdatePlan .gh-replace { margin-top:6px; font-weight:550 }
+#githubUpdatePlan progress { display:block; width:100%; accent-color:var(--camp-cta); margin-top:10px }
+@container (max-width:640px) {
+    #githubUpdates .gh-product { grid-template-columns:1fr 1fr; gap:12px }
+    #githubUpdates .gh-product button { grid-area:1 / 2; padding:7px 10px }
+    #githubUpdates .gh-product details { grid-column:1 / -1 }
+    #githubUpdates .gh-source { flex-direction:column }
+}

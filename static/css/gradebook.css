@@ -1,0 +1,114 @@
+/* Gradebook controls and charts share the main theme in both colour modes. */
+#resultsView :is(input[type="checkbox"], .gb-grid input[type="checkbox"]) {
+    appearance:auto; display:inline-block; width:16px; height:16px; min-width:16px;
+    vertical-align:middle; cursor:pointer; accent-color:var(--camp-cta); padding:0;
+}
+#resultsView .gb-list-filters > input[type=search] {flex:1 1 220px}
+#resultsView .gb-list-filters select {flex:1 0 auto;max-width:180px}
+#resultsView .gb-period,#resultsView #gbBatch,.gb-rank-actions,#gbChosen,.gb-editor-filters,.gb-confirm {
+    display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+}
+#resultsView #gbBatch {background:var(--camp-soft);padding:10px 18px}
+#gbBatch strong {color:var(--camp-accent);margin-right:6px}
+#resultsView .gb-period {flex-basis:100%}
+.gb-rank-actions {padding:12px 18px 14px}
+#gbChosen {margin-right:auto;min-height:32px;color:var(--camp-muted)}
+#gbChosen b {font-weight:600;color:var(--camp-ink)}
+.gb-plots {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:12px;padding:0 18px 4px;
+}
+.gb-plots article {
+    min-width:0;display:flex;flex-direction:column;
+    border-radius:13px;padding:13px 16px;border:1px solid var(--camp-edge);
+    background:linear-gradient(161deg,var(--camp-surface) 40%,color-mix(in srgb,var(--camp-soft) 42%,var(--camp-surface)));
+}
+#resultsView .gb-plots h3 {font-weight:625;font-size:15px;line-height:24px}
+.gb-plots .gb-block {margin-bottom:6px;min-height:28px}
+#resultsView #gbBins {padding:3px 8px;font-size:13px}
+.gb-plot {
+    display:block;width:100%;max-height:190px;margin:auto 0;overflow:visible;
+    font:14px/1.35 "Microsoft YaHei UI",sans-serif;
+}
+.gb-plot text {text-anchor:middle;fill:var(--camp-muted);pointer-events:none}
+.gb-plot [data-bin],.gb-plot circle {cursor:pointer;outline:none}
+.gb-column {
+    fill:var(--camp-accent);opacity:.82;transform-origin:center bottom;transform-box:fill-box;
+    transition:fill .18s,opacity .18s;
+}
+.gb-plot [data-bin]:is(:hover,:focus-visible) .gb-column {opacity:1;fill:var(--study-mark)}
+.gb-plot [data-bin]:focus-visible rect:first-child {stroke:var(--camp-accent)}
+.gb-plot circle:hover {opacity:1;stroke:var(--camp-accent);stroke-width:3px}
+#gbBrush {fill:var(--camp-accent);fill-opacity:.12;stroke:var(--camp-accent);stroke-dasharray:3 3}
+#gbHistogram {touch-action:pan-y;user-select:none}
+.gb-measures {
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;
+    align-content:space-evenly;flex:1;min-height:136px;
+}
+.gb-measures dt {font-size:13px;color:var(--camp-muted);white-space:nowrap}
+.gb-measures dd {margin:5px 0 0;font-size:clamp(16px,1.34vw,20px);font-weight:625}
+.gb-measures div:nth-child(6) dd {color:var(--camp-accent)}
+.gb-measures div:last-child dd {color:var(--camp-alert)}
+.gb-editor-filters {padding:0 0 15px}
+.gb-editor-filters label {display:flex;gap:7px;align-items:center}
+#gbChanges {margin-left:auto;color:var(--camp-accent);font-weight:600}
+#resultsView #gbDialog.gb-wide {width:min(980px,94vw)}
+#gbDialog .gb-grid {max-height:52dvh}
+#resultsView #gbDialog td input {padding:5px 9px}
+#resultsView #gbDialog input[data-idx],#resultsView #gbDialog input[type=number] {max-width:140px}
+#resultsView #gbDialog input.changed {background:var(--camp-soft);border-color:var(--study-mark)}
+#resultsView .gb-meta-edit td:first-child input {min-width:220px;width:100%}
+#resultsView .gb-meta-edit td:nth-child(2) input {min-width:144px}
+#resultsView #gbFast {display:block;width:100%;margin-bottom:12px;resize:vertical;tab-size:14}
+.gb-dialog-actions #gbProblem {overflow-wrap:anywhere}
+.gb-mark-inputs {display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px 15px;margin-top:18px}
+#gbGridContent td {padding:7px 11px}
+#gbRanks td,.gb-meta-edit td,#gbList td {padding:9px 11px}
+#gbList td:nth-child(3) button {max-width:32ch;white-space:normal;text-align:left}
+#gbList td:nth-child(3) {white-space:normal;min-width:164px}
+#gbList td:nth-child(3) button.gb-btn.link {display:inline}
+#gbList .gb-paper-ref {min-width:10em;max-width:21em;white-space:normal;overflow-wrap:anywhere}
+#gbList .gb-paper-ref .gb-btn.link {white-space:normal;padding:0}
+#gbList .gb-paper-ref small {display:block;color:var(--camp-muted);font-size:12px;letter-spacing:.04em;margin-top:2px}
+#gbList td:last-child,#gbRanks td:last-child {display:table-cell}
+@media (max-width:650px) {
+  #gbList .gb-grid tr {grid-template-columns:auto minmax(0,1fr) auto;gap:7px 12px}
+  #gbList .gb-grid td {min-width:0;padding:0}
+  #gbList .gb-grid td:nth-child(1) {grid-area:1/1}
+  #gbList .gb-grid td:nth-child(2) {grid-area:1/2}
+  #gbList .gb-grid td:nth-child(3) {grid-area:2/1/3/-1;font-size:14px}
+  #gbList .gb-grid td:nth-child(4) {grid-area:3/1/4/-1}
+  #gbList .gb-grid td:nth-child(4)::after {content:none}
+  #gbList .gb-grid td:nth-child(5) {grid-area:1/3}
+  #gbList .gb-grid td:nth-child(5)::after {content:" 人"}
+  #gbList .gb-grid td:nth-child(6) {grid-area:4/1/5/3}
+  #gbList .gb-grid td:nth-child(7) {grid-area:4/3;text-align:right}
+  #gbList .gb-grid td:nth-child(8) {grid-area:5/1/6/-1;text-align:right}
+  #gbList .gb-paper-ref {max-width:100%}
+}
+.gb-confirm {margin-top:13px}
+@media (max-width:1100px) {
+  .gb-measures {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .gb-measures div {display:flex;gap:6px;align-items:baseline;justify-content:space-between}
+  .gb-measures dd {font-size:15px}
+  .gb-plots {gap:9px;padding:0 12px}
+}
+@media (max-width:950px) {
+  .gb-plots {grid-template-columns:minmax(0,1fr)}
+  .gb-measures {grid-template-columns:repeat(4,minmax(0,1fr))}
+  .gb-measures div {display:block}
+  .gb-plots article {padding:12px}
+}
+@media (max-width:600px) {
+  .gb-measures {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .gb-measures div {display:flex}
+  .gb-rank-actions {padding:11px}
+  #gbChosen {flex:1 0 100%}
+  .gb-plot {font-size:17px}
+  #resultsView .gb-list-filters select {max-width:100%;flex:1 1 42%}
+}
+@media (prefers-reduced-motion:no-preference) {
+    #gbBody .gb-column {animation:gbRise .36s ease-out}
+    @keyframes gbRise {from{transform:scaleY(.06);opacity:.4}}
+}
+

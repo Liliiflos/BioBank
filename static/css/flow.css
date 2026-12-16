@@ -1,0 +1,182 @@
+/* Free nested lists can pass motion up the page. Stop elastic displacement
+   at the workspace boundary, including panes in fixed-height split views. */
+html,body,#appNavigation,#workspaceDropdownMenu,#appContentShell,#appContentShell>main,
+#appContentShell main :is(.bio-workspace,.records-workspace,.bank-workspace,.paper-studio) {
+  overscroll-behavior-y:none;
+}
+#appContentShell main :is(.bio-workspace,.records-workspace,.bank-workspace,.paper-studio) :where(*):not(dialog *,[role=dialog] *){overscroll-behavior-y:auto!important}
+#appContentShell main :is(#questionsList,#previewSection,#editorSection,#paperQuestionStream,#a4PaperPreviewSheet,#savedPapersListContainer){
+  overscroll-behavior-y:none!important;
+}
+#appContentShell .camp-return[hidden],#appContentShell .bio-import-grid[hidden]{display:none!important}
+#appContentShell #themeDropdownMenu {
+  left:auto; right:0; transform-origin:top right;
+  max-height:calc(100dvh - 78px); overflow-y:auto; overscroll-behavior-y:none;
+}
+#bioPapersForm .ph-source-citation {
+  grid-column:1/-1; min-width:0; overflow-wrap:anywhere;
+  color:var(--ph-ink); font-size:13px; line-height:1.55;
+}
+#appContentShell .bank-filter-condition:is([data-tooltip^="选中来源"],[data-tooltip^="排除来源"]) {
+  max-width:min(48rem,calc(100vw - 48px),100%); height:auto; text-align:left;
+}
+#appContentShell .bank-filter-condition:is([data-tooltip^="选中来源"],[data-tooltip^="排除来源"]) .bank-filter-condition-text {
+  white-space:normal; overflow-wrap:anywhere;
+}
+#appNavigation #appNavPaper .app-nav-badge::before { content:none; }
+@media(min-width:769px) and (max-width:1439px) {
+  #appNavigation #appNavPaper:has(.app-nav-badge:not(.hidden)) { gap:7px; padding-right:5px; white-space:nowrap; }
+  #appNavigation #appNavPaper:has(.app-nav-badge:not(.hidden)) > i { margin-right:5px; }
+  #appNavigation #appNavPaper .app-nav-badge { padding-inline:3px; font-variant-numeric:tabular-nums; }
+}
+#appContentShell :is(.bio-workspace,.records-workspace){scrollbar-gutter:stable}
+#appContentShell :is(#exportWorkspaceSection,#settingsWorkspaceSection){padding:var(--study-padding);color:var(--camp-ink);background:var(--camp-bg)}
+#appContentShell #exportWorkspaceSection{padding-bottom:0;scroll-padding-bottom:84px}
+#exportView{padding-bottom:var(--study-padding)}
+body[data-workspace=export] #appContentShell header .ex-header{display:none}
+#exportView,#dataLocationView{max-width:1320px;min-width:0;margin:0 auto;display:flex;flex-direction:column;gap:18px;font-size:14px;line-height:1.5;color:var(--camp-ink);font-variant-numeric:tabular-nums}
+#exportView [hidden],#dataLocationView [hidden]{display:none!important}
+#exportView #otNav{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding-bottom:13px;border-bottom:1px solid var(--camp-edge)}
+#exportView #otNav .ot-btn{font-size:14px;gap:9px;min-height:39px;padding:9px 15px;border-radius:10px}
+#exportView #otNav .ot-btn[aria-pressed=true]{background:var(--camp-cta);color:white;border-color:transparent}
+#exportView #otMain,#exportView #bankTransfer,#exportView footer,#dataLocationView .storage-card{
+  box-sizing:border-box;min-width:0;width:100%;padding:clamp(15px,2vw,26px);background:var(--camp-surface);border:1px solid var(--camp-edge);border-radius:16px;box-shadow:var(--camp-shadow)
+}
+#exportView #otMain{container-type:inline-size}
+#exportView #otMain>*{animation:ot-in .2s ease-out}
+#exportView footer{position:sticky;z-index:6;bottom:0;padding:13px 21px;box-shadow:0 3px 13px #1635480a}
+#exportView footer:has(#otStatus:empty):has(#otActions:empty){display:none}
+#exportView .ot-options .ot-btn{flex:0 1 auto;padding-inline:16px}
+#exportView .ot-options .ot-btn.active{background:var(--camp-soft);border-color:var(--study-mark);color:var(--camp-accent)}
+#exportView .ot-file{padding-top:20px;border-top:1px solid var(--camp-edge)}
+#exportView .ot-file input{max-width:540px}
+#exportView .ot-btn:focus-visible{outline:2px solid var(--study-mark)}
+#exportView #otPicker{grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr))}
+#exportView #otPicker .ot-check{flex-wrap:wrap}
+#exportView #bankTransfer .mb-transfer-list{max-height:none;overflow:visible}
+#exportView #bankTransfer .mb-transfer-footer{
+  position:sticky;bottom:0;z-index:5;background:var(--camp-surface);border-top:1px solid var(--camp-edge);padding:10px 0;
+  box-shadow:0 -6px 12px -10px var(--camp-muted)
+}
+#exportView #bankTransfer .mb-transfer-pane-header{
+  position:static;justify-content:space-between;padding:0 0 14px;background:var(--camp-surface);border-color:var(--camp-edge)
+}
+#exportView #bankTransfer .mb-transfer-pane-header button{min-height:36px;color:var(--camp-accent)}
+#exportView #bankTransfer[data-confirm-import=true] .mb-transfer-pane-header::after{
+  content:"请前往导入中心确认重复分享包";flex-basis:100%;color:var(--camp-alert)
+}
+#exportView #bankTransfer .mb-transfer-filter-row{grid-template-columns:minmax(0,1fr)}
+#exportView #bankTransfer .mb-transfer-search{gap:14px}
+#exportView #bankTransfer :is(.glass-btn,.mb-transfer-input-label,.mb-transfer-count,.mb-transfer-question-number,.mb-transfer-question-source,.mb-transfer-question-detail>summary,#libraryExportBtn){
+  font-size:13px
+}
+#exportView #bankTransfer :is(.mb-transfer-question-excerpt,.mb-transfer-question-preview){font-size:14px}
+#exportView #bankTransfer :is(.glass-btn,.mb-transfer-search input){min-height:38px}
+#exportView #bankTransfer .mb-transfer-question{padding-block:10px}
+#exportView #bankTransfer .mb-transfer-question.is-selected{background:var(--camp-soft)}
+#exportView #bankTransfer .mb-transfer-question-check input{min-height:18px}
+#exportView #bankTransfer #libraryTransferStatus{margin-top:2px;flex:1 0 100%;max-height:22vh;overflow:auto}
+#exportView #bankTransfer #libraryTransferStatus[data-state=success]:not(.hidden){
+  display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 10px;background:var(--camp-soft);border:0
+}
+#exportView #bankTransfer #libraryTransferStatus[data-state=success] #libraryTransferTaskInfo{display:none}
+#exportView #bankTransfer #libraryTransferStatus[data-state=success] #libraryTransferMessage{color:var(--camp-accent)}
+#exportView #bankTransfer #libraryTransferStatus .mb-transfer-task-actions{margin:0}
+#exportView #bankTransfer #libraryTransferDownload{min-height:30px;padding:4px 8px;font-weight:550;color:var(--camp-accent)}
+#shareImportGrid #libraryImportPanel{background:var(--camp-surface);border:1px solid var(--camp-edge);box-shadow:var(--camp-shadow);padding:clamp(16px,2vw,28px)}
+#shareImportGrid :is(.mb-transfer-import-heading i,.mb-transfer-file-picker label){color:var(--camp-accent)}
+#shareImportGrid :is(.mb-transfer-file-picker,.mb-transfer-import-help,#libraryImportBtn){font-size:14px}
+#shareImportGrid #libraryImportFile{font-size:14px;color:var(--camp-ink)}
+#shareImportGrid #libraryImportFile::file-selector-button{margin-right:12px;padding:7px 12px;border-radius:8px;color:var(--camp-accent);background:var(--camp-surface);border:1px solid var(--camp-edge);cursor:pointer}
+#shareImportGrid #libraryImportPanel > *{margin-top:0}
+#shareImportGrid [hidden]{display:none!important}
+@container (min-width:880px){#exportView .ot-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+#dataLocationView{max-width:1050px;margin-left:0}
+#dataLocationView .storage-heading,#dataLocationView .storage-actions,#dataLocationView .storage-path{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#dataLocationView .storage-heading{justify-content:space-between;margin-bottom:18px}
+#dataLocationView h2{font-size:18px;font-weight:650;display:flex;gap:11px;align-items:center}
+#dataLocationView i{color:var(--camp-accent)}
+#storageState{color:var(--camp-accent);background:var(--camp-soft);border-radius:9px;padding:6px 10px}
+#dataLocationView .storage-current{padding:18px 20px;background:var(--camp-soft);border:1px solid var(--camp-edge);border-radius:12px}
+#dataLocationView .storage-current-label{display:flex;gap:9px;align-items:center;color:var(--camp-accent);font-weight:600}
+#activePath,#storageBackupPath{overflow-wrap:anywhere;user-select:text;line-height:1.55;margin-top:6px}
+#activePath{font-size:clamp(16px,1.35vw,20px);font-weight:650}
+#storageBackupPath{color:var(--camp-muted,var(--camp-ink))}
+#dataLocationView .storage-files{padding-bottom:16px;border-bottom:1px solid var(--camp-edge)}
+#dataLocationView .storage-files summary{cursor:pointer;color:var(--camp-accent);width:fit-content}
+#dataLocationView .storage-files dl{display:grid;grid-template-columns:auto 1fr;gap:7px 22px;overflow-wrap:anywhere;margin:12px 0 0}
+#dataLocationView .storage-files dt{font-weight:600;user-select:text}
+#dataLocationView .storage-files dd{margin:0;color:var(--camp-muted,var(--camp-ink))}
+@media(max-width:650px){
+    #dataLocationView .storage-files dl{grid-template-columns:1fr;gap:3px}
+    #dataLocationView .storage-files dd{margin-bottom:6px}
+    #dataLocationView .storage-current{padding:14px}
+}
+#dataLocationView button,#dataLocationView input{padding:10px 15px;font-size:14px;border-radius:9px;background:var(--camp-surface);color:var(--camp-ink);border:1px solid var(--camp-edge);transition:background .15s}
+#dataLocationView button:hover{background:var(--camp-soft);border-color:var(--study-mark)}
+#dataLocationView button.primary{background:var(--camp-cta);color:white;border-color:transparent}
+#dataLocationView input{flex:1;min-width:min(100%,280px);max-width:100%}
+#dataLocationView button:disabled{opacity:.6}
+#locationStatus:not(:empty){color:var(--camp-alert);padding-top:12px}
+#dataLocationView .storage-check{padding:18px;border-radius:12px;background:var(--camp-bg);overflow-wrap:anywhere}
+#dataLocationView .storage-actions{margin-top:15px}
+#dataLocationView .storage-counts{display:flex;gap:12px 24px;flex-wrap:wrap;margin:12px 0}
+#dataLocationView .storage-check strong{display:block;margin-bottom:8px}
+@media(max-width:768px){
+ #appContentShell :is(#exportWorkspaceSection,#settingsWorkspaceSection){padding:12px 10px 80px}
+ #exportView{gap:12px}
+ #appContentShell #exportWorkspaceSection{padding-bottom:0;scroll-padding-bottom:150px}
+ #exportView #otNav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding-bottom:8px}
+ #exportView #otNav .ot-btn,#exportView .ot-options .ot-btn{padding:7px 9px;font-size:13px;gap:5px;flex:auto}
+ #exportView #otNav .ot-btn{min-height:38px;justify-content:center;padding-inline:4px}
+ #exportView footer{padding:10px}
+ #exportView #otMain,#exportView #bankTransfer{padding:12px}
+ #exportView #bankTransfer .mb-transfer-selection-tools .glass-btn{padding-inline:5px;font-size:12px}
+ #exportView #bankTransfer .mb-transfer-pager{justify-content:center}
+ #exportView #bankTransfer .mb-transfer-question{padding-block:5px}
+ #exportView #bankTransfer .mb-transfer-toolbar{gap:7px}
+ #exportView #bankTransfer .mb-transfer-view-tabs .glass-btn{min-height:34px;padding:5px 7px}
+ #exportView #bankTransfer .mb-transfer-count{font-size:12px}
+ #shareImportGrid #libraryImportBtn{width:100%}
+ #exportView #otStatus{font-size:12px}
+ #campForward{display:none}
+}
+@media(max-width:460px){
+ #appContentShell #headerUtilityActions > .studio-cart{font-size:0;gap:0;padding-inline:7px}
+ #appContentShell #headerUtilityActions > .studio-cart i{font-size:14px}
+ #appContentShell #headerUtilityActions > .studio-cart b:not(.hidden){margin-left:4px}
+ #appContentShell #headerUtilityActions{gap:5px}
+ #appContentShell > header #workspaceDropdownContainer{white-space:nowrap}
+}
+@media(max-width:365px){#exportView #otNav .ot-btn i{display:none}}
+@media(prefers-reduced-motion:reduce){#exportView #otMain>*{animation:none}}
+
+#dataLocationView .storage-label{display:block;margin:18px 0 9px;font-weight:600}
+#dataLocationView .storage-help,#dataLocationView .storage-guide,#locationStatus.is-info{color:var(--camp-muted,var(--camp-ink));line-height:1.75}
+#dataLocationView .storage-help{margin:9px 0 18px}
+#dataLocationView .storage-guide{margin-top:18px;border-top:1px solid var(--camp-edge);padding-top:16px;display:flex;align-items:baseline;gap:10px}
+#dataLocationView .storage-dir{overflow-wrap:anywhere;margin-bottom:8px;font-size:15px;color:var(--camp-accent)}
+#dataLocationView .storage-path :focus-visible{outline:2px solid var(--study-mark);outline-offset:2px}
+#dataLocationView .storage-check{scroll-margin:20px}
+#dataLocationView .storage-check .storage-counts b{color:var(--camp-accent)}
+
+#exportView #bankTransfer :is(.mb-transfer-question-number,.mb-transfer-question-detail>summary,.mb-transfer-more[open]>summary){color:var(--viz-accent)}
+
+#settingsThemes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:10px}
+#dataLocationView #settingsThemes button{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:12px 8px}
+#settingsThemes button::before{content:"";width:16px;height:16px;border-radius:50%;background:var(--swatch);outline:1px solid var(--camp-edge);outline-offset:2px}
+#dataLocationView button[aria-pressed=true]{color:var(--viz-accent);font-weight:650;border-color:var(--study-mark);background:var(--study-gentle)}
+@media(max-width:460px){
+ #appContentShell #headerUtilityActions>.studio-cart{position:relative;min-width:44px}
+ #appContentShell #headerUtilityActions>.studio-cart b:not(.hidden){position:absolute;top:-3px;right:-4px;font-size:10px;margin:0;padding:0 3px;line-height:15px}
+ #exportView #bankTransfer .mb-transfer-question-excerpt{max-height:8.4em;mask-image:linear-gradient(black 81%,transparent);padding-bottom:1.4em}
+}
+@media(max-width:400px){
+ #appContentShell header .ex-header{display:none}
+ #appContentShell #headerUtilityActions{gap:3px}
+ #appContentShell>header.glass-panel{gap:4px}
+}
+@media(max-width:339px){
+ #appContentShell #workspaceDropdownBtn::before{content:"☰";font-size:16px}
+ #appContentShell #workspaceDropdownBtn>div{display:none}
+}

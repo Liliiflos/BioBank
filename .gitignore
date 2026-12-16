@@ -1,0 +1,15 @@
+/.system_generated/
+/data_backup/
+/static/uploads/
+/static/test_uploads/
+/python/
+/venv/
+.env
+*.db*
+*.dpapi
+*.pem
+*.key
+__pycache__/
+*.pyc
+/preferences.json
+/RELEASE-MANIFEST.json

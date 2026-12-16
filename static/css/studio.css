@@ -1,0 +1,353 @@
+/* A common palette and spacing scale for BioBank study views. */
+:root {
+    --study-canvas:#f4f6f9; --study-panel:#fff; --study-ink:#1b2637; --study-muted:#627084;
+    --study-line:#dfe5ec; --study-mark:rgb(var(--brand-500-rgb)); --study-accent:rgb(var(--brand-700-rgb));
+    --study-gentle:rgba(var(--brand-500-rgb),.09); --study-primary:rgb(var(--brand-600-rgb));
+    --study-padding:clamp(16px,2.1vw,40px); --study-radius:13px; color-scheme:light;
+}
+:root.dark {
+    --study-canvas:#11151b; --study-panel:#1b212b; --study-ink:#ecf0f7; --study-muted:#aab6c6;
+    --study-line:#303945; --study-mark:rgb(var(--brand-500-rgb));
+    --study-accent:rgb(var(--brand-200-rgb));
+    --study-gentle:color-mix(in srgb,var(--study-mark) 14%,var(--study-panel)); color-scheme:dark;
+}
+:root.theme-amber:not(.dark) { --study-primary:#a85506 }
+:root.dark #appNavigation .app-nav-item[aria-current=page] {box-shadow:inset 3px 0 var(--study-mark)}
+:root.dark #appContentShell :is(.glass-tab-item.active,.pagination-btn.active,.question-editor-step.active) {
+    color:var(--study-accent)!important; background:var(--study-gentle)!important;
+    border-color:var(--study-mark)!important
+}
+:root.dark :is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) :is(input,textarea,select):focus-visible {
+    border-color:var(--study-mark)!important; outline:2px solid var(--study-gentle); outline-offset:1px
+}
+:root.dark #themeDropdownMenu .glass-dropdown-item[aria-pressed=true] {
+    color:var(--study-accent)!important; background:var(--study-gentle)!important
+}
+:root.dark #themeDropdownMenu .glass-dropdown-item[aria-pressed=true] i {color:var(--study-mark)!important}
+:root.dark #currentThemeDot {background-color:var(--study-mark)!important}
+:root.dark :is(#autoPaperDialog,#paperChoiceDialog) .glass-btn-primary {background:var(--study-primary);color:white}
+:root.dark :is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .glass-btn-primary:enabled:hover {
+    background:rgb(var(--brand-700-rgb))!important
+}
+#appContentShell,#appNavigation { color:var(--study-ink); font-family:Inter,"Microsoft YaHei UI","PingFang SC",sans-serif }
+#appContentShell { background:var(--study-canvas) }
+#appContentShell > main { min-height:0 }
+#appContentShell > header.glass-panel {
+    background:var(--study-panel); border:0; border-bottom:1px solid var(--study-line);
+    box-shadow:none; padding:0 var(--study-padding); height:55px!important
+}
+#studioPageTitle { font-size:16px; font-weight:650; letter-spacing:.02em }
+#appNavigation { background:var(--study-panel); box-shadow:none; border-color:var(--study-line) }
+#appNavigation .app-nav-logo { background:transparent; box-shadow:none; border-radius:0 }
+#appNavigation .biobank-emblem, #appLogoMark .biobank-emblem { display:block; object-fit:contain }
+.dark .biobank-emblem { filter:invert(1) }
+#appNavigation .app-nav-brand { border:0 }
+#appNavigation .app-nav-brand strong { font-size:20px; color:var(--study-ink) }
+#appNavigation .app-nav-brand small { color:var(--study-muted); font-size:11px; font-weight:500 }
+#appNavigation .app-nav-section-label { margin-top:12px; font-size:11px; color:var(--study-muted); font-weight:500 }
+#appNavigation .app-nav-item { border:0; color:var(--study-muted); font-weight:550; box-shadow:none; border-radius:9px }
+#appNavigation .app-nav-item>i { color:inherit; font-size:15px }
+#appNavigation .app-nav-item:hover { color:var(--study-accent); background:var(--study-canvas) }
+#appNavigation .app-nav-item[aria-current=page] { color:var(--study-accent); background:var(--study-gentle); font-weight:700 }
+#appNavigation .app-nav-danger:hover { color:#c85639 }
+#appContentShell #headerUtilityActions { gap:9px }
+#appContentShell #headerUtilityActions > * { margin:0 }
+#appContentShell #headerUtilityActions > .studio-cart {
+    background:var(--study-gentle); color:var(--study-accent); padding:7px 13px; font-size:13px;
+    font-weight:650; border-radius:9px; display:inline-flex; align-items:center; gap:7px; white-space:nowrap
+}
+.studio-cart b { color:white; border-radius:20px; background:var(--study-primary); min-width:20px; font-size:12px; padding:0 4px }
+#appContentShell :is(.glass-btn,.glass-input,.glass-btn-primary) { border-radius:9px; box-shadow:none }
+#appContentShell .glass-btn-primary { background:var(--study-primary); color:white; border-color:transparent }
+#appContentShell .glass-btn-primary:hover { background:rgb(var(--brand-700-rgb)) }
+#appContentShell .glass-btn-primary:active { transform:translateY(1px) }
+#appContentShell :is(.glass-panel,.glass-card,.paper-card) { box-shadow:none; border-color:var(--study-line) }
+#appContentShell :is(.bank-library-panel,.bank-detail-panel,.bank-management-header,.paper-config-panel,.paper-questions-panel,.paper-preview-panel,.bio-box,.records-panel) {
+    border:1px solid var(--study-line); background:var(--study-panel); box-shadow:none; border-radius:var(--study-radius)
+}
+#appContentShell .bio-workspace-content { padding:var(--study-padding); max-width:1620px; margin:auto; gap:16px }
+#appContentShell .bio-box { padding:20px }
+#appContentShell .bio-box h2 { font-size:16px }
+#appContentShell .bio-box p { line-height:1.7 }
+#appContentShell .bio-paper-list { gap:10px }
+#appContentShell :is(.bio-paper-list button,.bio-paper-item,.bio-paper-detail) { border-radius:12px; border-color:var(--study-line) }
+#appContentShell .bank-question-list { padding:12px!important }
+#appContentShell .bank-question-list>div { border-radius:12px; box-shadow:none }
+#appContentShell .bank-list-toolbar,#appContentShell .bank-preview-toolbar { padding:8px 14px!important }
+#appContentShell .bank-list-toolbar { gap:8px; flex-wrap:wrap }
+#appContentShell .bank-list-toolbar > div { margin-right:auto }
+#appContentShell .cart-batch-button:not([hidden]) {
+    display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:30px;
+    padding:4px 10px; border:1px solid var(--study-line); border-radius:8px; white-space:nowrap;
+    color:var(--study-accent); background:var(--study-gentle); font-size:12px; font-weight:600;
+}
+#appContentShell .cart-batch-button:enabled:hover { border-color:var(--study-mark) }
+#appContentShell .cart-batch-button:disabled { opacity:.55; cursor:default }
+#appContentShell .cart-batch-button[aria-busy=true] { cursor:progress }
+#appContentShell #paperCollapseAnswersBtn:disabled { display:none }
+@media (max-width:420px) {
+    #appContentShell .cart-batch-button:not([hidden]) { padding:4px 6px; gap:4px }
+}
+#appContentShell .bank-document-body { padding:18px 22px!important }
+#appContentShell :is(.bank-list-toolbar,.bank-preview-toolbar,.paper-config-panel,.bank-management-header) { background:var(--study-panel) }
+#appContentShell .bank-preview-content .paper-card { background:var(--study-panel) }
+#appContentShell .records-workspace { background:var(--study-canvas) }
+#appContentShell .records-workspace article { border-radius:12px; box-shadow:none; border-color:var(--study-line) }
+#appContentShell .bio-workspace h2 { color:var(--study-ink); font-weight:650; font-size:17px }
+:is(.studio-panel,.home-metrics button,.an-totals article) { background:var(--study-panel); border:1px solid var(--study-line); border-radius:var(--study-radius) }
+.studio-panel { padding:20px 22px; min-width:0 }
+.home-shell,.analysis-shell { max-width:1520px; margin:0 auto; padding:var(--study-padding); font-size:14px; font-variant-numeric:tabular-nums }
+.home-shell { display:grid; gap:18px; grid-template-columns:minmax(0,1fr) }
+.home-heading,.home-progress { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap }
+#appContentShell .home-heading h1 { font-size:25px; font-weight:680; color:var(--study-ink) }
+.home-heading p,.home-progress p { margin-top:5px; color:var(--study-muted); font-size:13px }
+.home-heading button { padding:9px 16px; font-size:14px; font-weight:600; border-radius:9px; background:var(--study-panel); color:var(--study-ink); border:1px solid var(--study-line) }
+.home-heading button i { margin-right:5px }
+.home-heading button+button { margin-left:8px; color:white; background:var(--study-primary); border-color:transparent }
+.home-heading button:hover { border-color:var(--study-mark); filter:brightness(.96) }
+.home-progress { padding:17px 22px }
+.home-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px }
+.home-metrics button { display:flex; align-items:center; text-align:left; gap:16px; padding:17px clamp(16px,1.6vw,28px); transition:border-color .15s }
+.home-metrics button:hover { border-color:var(--study-mark) }
+.home-metrics button i { width:44px; height:44px; display:grid; place-content:center; font-size:18px; background:var(--study-gentle); color:var(--study-accent); border-radius:13px }
+.home-metrics button:nth-child(2) i { background:var(--study-canvas); color:var(--study-muted) }
+.home-metrics button:nth-child(3) i { background:var(--study-canvas); color:var(--study-muted) }
+.home-metrics button:nth-child(4) i { background:var(--study-canvas); color:var(--study-muted) }
+.home-metrics span { color:var(--study-muted); font-size:13px }
+.home-metrics strong { display:block; margin-top:4px; font-size:26px; line-height:1.2; color:var(--study-ink); font-weight:650 }
+.home-panels { display:grid; gap:18px; grid-template-columns:1.4fr 1fr }
+.home-panels .studio-panel>div:first-child,.analysis-title,.an-summary,.an-scope,.study-dialog header { display:flex; align-items:center; justify-content:space-between; gap:10px }
+.home-panels small { color:var(--study-muted); font-size:12px }
+.home-panels .studio-panel>div:first-child { margin-bottom:14px }
+#homeSubjects { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:6% }
+#homeSubjects button { display:grid; grid-template-columns:5.3em 1fr 2.1em; align-items:center; gap:10px; font-size:13px; text-align:left; padding:11px 0 }
+#homeSubjects span:nth-child(2) { height:7px; border-radius:10px; background:var(--study-canvas); overflow:hidden }
+#homeSubjects span:nth-child(2)::before { content:""; display:block; height:100%; border-radius:10px; width:var(--portion); background:var(--study-mark) }
+#homeSubjects strong { text-align:right; font-weight:600 }
+#homeList article { display:flex; gap:16px; align-items:center; font-size:13px; padding:11px 0 }
+#homeList article + article { border-top:1px solid var(--study-line) }
+#homeList article button:first-child { display:flex; gap:10px; align-items:center; flex:1; min-width:0; text-align:left }
+#homeList article b { color:var(--study-muted); font-size:12px; padding:4px 7px; background:var(--study-canvas); border-radius:6px }
+#homeList article span,.an-totals article span,#anAvailable span { white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+#homeList button:hover,#homeSubjects button:hover { color:var(--study-accent) }
+.studio-link,.bio-usage { color:var(--study-accent); font-size:13px; font-weight:600; white-space:nowrap }
+.studio-link:hover,.bio-usage:hover { text-decoration:underline; text-underline-offset:3px }
+.bio-usage { padding:3px 9px; border-radius:8px; font-size:12px; background:var(--study-gentle) }
+.studio-link i { font-size:11px; margin-left:4px }
+.analysis-shell [hidden] { display:none!important }
+.analysis-shell button:disabled { opacity:.57; cursor:default }
+.analysis-title { margin-bottom:15px }
+.analysis-shell :is(select,input:not([type=checkbox]),.studio-button,.an-actions button) {
+    border:1px solid var(--study-line); border-radius:9px; padding:8px 12px; background:var(--study-panel);
+    color:var(--study-ink); font-size:13px; min-width:0; min-height:38px
+}
+.analysis-shell :is(.studio-button,.an-actions .studio-primary) { color:white; background:var(--study-primary); border-color:var(--study-primary); font-weight:600 }
+.analysis-shell .studio-button i { margin-right:5px }
+.analysis-chooser { padding:16px 20px }
+#anSelected,.an-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px }
+#anSelected:empty { margin:0 }
+.an-chip { font-size:13px; padding:5px 10px; background:var(--study-gentle); color:var(--study-accent); border-radius:8px; overflow-wrap:anywhere }
+.an-chip:hover { box-shadow:inset 0 0 0 1px var(--study-accent) }
+#anPicker { margin-top:14px; border-top:1px solid var(--study-line) }
+#anSearch { flex:1 1 200px }
+#anAvailable { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr)); gap:8px 16px; max-height:280px; overflow:auto }
+#anAvailable h3 { grid-column:1/-1; margin-top:14px }
+#anAvailable label { display:flex; gap:8px; align-items:center; cursor:pointer; min-width:0; font-size:13px; padding:5px; border-radius:6px }
+#anAvailable label:hover { background:var(--study-canvas) }
+#anAvailable input { accent-color:var(--study-accent) }
+#anAvailable small { margin-left:auto; white-space:nowrap; color:var(--study-muted) }
+#anStatus:not(:empty) { margin-top:24px; text-align:center; color:var(--study-muted) }
+.an-toolbar { display:flex; gap:12px; align-items:flex-end; margin:16px 0; flex-wrap:wrap }
+.an-toolbar label { min-width:120px; flex:1; color:var(--study-muted); font-size:12px }
+.an-toolbar select { display:block; margin-top:6px; width:100% }
+.an-toolbar #anKeyword { flex:1.35 1 140px }
+.an-totals { display:flex; overflow:auto; gap:12px; margin-bottom:16px }
+.an-totals article { display:grid; gap:4px; flex:auto; min-width:160px; padding:14px 16px }
+.an-totals article span,.an-totals small,#anHelp { color:var(--study-muted); font-size:12px }
+.an-totals strong { font-size:17px; font-weight:650 }
+#anHelp { margin:5px 0 12px; line-height:1.7 }
+.an-table-scroll { max-height:65vh; overflow:auto; border-radius:10px; border:1px solid var(--study-line) }
+#anTable { width:100%; font-size:13px; border-collapse:separate; border-spacing:0 }
+#anTable :is(td,th) { padding:8px 12px; text-align:left; background:var(--study-panel); border-bottom:1px solid var(--study-line); vertical-align:middle }
+#anTable thead th { background:var(--study-canvas); font-weight:600; color:var(--study-muted); position:sticky; top:0; z-index:2; min-width:90px; max-width:230px; overflow-wrap:anywhere }
+#anTable th:first-child { position:sticky; left:0; min-width:145px; max-width:270px; overflow-wrap:anywhere; z-index:1 }
+#anTable thead th:first-child { z-index:3 }
+#anTable th strong { font-weight:600 }
+#anTable th small { display:block; color:var(--study-muted); font-weight:400 }
+#anTable td { min-width:118px; font-variant-numeric:tabular-nums }
+#anTable .an-up { color:var(--study-accent); font-weight:650 }
+#anTable .an-down { color:#c47842; font-weight:650 }
+.an-bar { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px; width:100%; align-items:center; font-size:13px }
+.an-bar span { color:var(--study-muted); font-size:12px }
+.an-bar:after { content:""; flex-basis:100%; height:5px; border-radius:5px; background:linear-gradient(to right,var(--study-mark) var(--coverage),var(--study-canvas) var(--coverage)) }
+.an-bar:enabled:hover strong { text-decoration:underline; color:var(--study-accent) }
+.study-dialog { position:fixed; margin:auto; width:min(680px,94vw); max-height:77vh; border-radius:16px; color:var(--study-ink); background:var(--study-panel); padding:22px; box-shadow:0 20px 90px #041b2540 }
+.study-dialog::backdrop { background:#0c212761; backdrop-filter:blur(3px) }
+.study-dialog h2 { font-size:19px; font-weight:650 }
+.study-dialog p { color:var(--study-muted); margin:6px 0 16px; font-size:13px }
+.study-dialog article { display:flex; gap:12px; align-items:center; padding:13px 0; border-top:1px solid var(--study-line); font-size:14px; flex-wrap:wrap; overflow-wrap:anywhere }
+.study-dialog article span { flex:1; color:var(--study-muted); min-width:130px; font-size:13px }
+@media(min-width:769px) {
+    #appNavigation { width:clamp(168px,14.5vw,224px); flex-basis:clamp(168px,14.5vw,224px); padding:20px 14px 14px; overflow-y:auto }
+    #appNavigation .app-nav-item { font-size:14px; min-height:41px; padding:10px 14px; gap:12px }
+    #appNavigation .app-nav-primary,#appNavigation .app-nav-utilities { gap:4px }
+    #appContentShell #headerUtilityActions #darkModeBtn { display:flex!important }
+    #appContentShell #headerUtilityActions #settingsOpenBtn { display:none!important }
+    #appContentShell .bank-management-header,#appContentShell .paper-config-panel { padding:7px 12px }
+}
+@media(min-width:769px) and (max-height:760px) {
+    #appNavigation { padding-top:14px; gap:4px }
+    #appNavigation .app-nav-item { min-height:34px; padding:7px 12px }
+    #appNavigation .app-nav-section-label { margin-top:5px }
+    #appNavigation .app-nav-spacer { min-height:0 }
+}
+@media(max-width:1120px) {
+    .home-panels { grid-template-columns:minmax(0,1fr) }
+    .home-metrics { gap:10px }
+    .home-metrics button { gap:10px; padding:14px }
+    .home-metrics button i { width:34px; height:34px; font-size:15px }
+}
+@media(max-width:768px) {
+    #appNavImport,#appNavRecords,#studioPageTitle { display:none!important }
+    #appContentShell > header #appLogoMark { display:flex!important; width:30px; height:30px }
+    #appContentShell > header #workspaceDropdownContainer { margin-left:0 }
+    #appContentShell > header #workspaceDropdownContainer { display:block!important }
+    #appNavigation #appNavPrimary { display:grid!important; grid-template-columns:repeat(5,minmax(0,1fr)) }
+    #appNavigation .app-nav-item { font-size:11px; padding:4px 0; gap:4px }
+    #appContentShell > header.glass-panel { padding:0 12px }
+    #appContentShell #headerUtilityActions > .studio-cart { width:auto!important; padding:6px 9px; gap:4px; font-size:12px }
+    .home-metrics { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .home-heading { gap:10px }
+    .home-heading button { font-size:13px; padding:8px 12px }
+    .home-heading p { font-size:12px }
+    .home-shell,.analysis-shell { padding:12px; gap:12px }
+    .studio-panel,#appContentShell .bio-box { padding:14px }
+    #homeSubjects button { padding:9px 0 }
+    .an-toolbar { gap:9px }
+    #anTable th:first-child { min-width:95px; max-width:128px }
+    #anTable :is(td,th) { padding:7px 8px }
+}
+@media(max-width:530px) {
+    #homeSubjects { grid-template-columns:minmax(0,1fr) }
+    #homeList article { gap:9px }
+    .an-toolbar label { flex-basis:42% }
+    #appContentShell .home-heading h1 { font-size:21px }
+}
+
+:is(#appContentShell,#editorSection) img.mb-physical-width { max-width:100%!important; max-height:none!important; height:auto!important }
+.editor-width-field { display:grid; grid-template-columns:1fr auto; gap:8px; padding:10px 4px 4px; align-items:center }
+.editor-width-field label { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between }
+.editor-width-field input[type=number] { width:75px; background:var(--study-canvas); color:var(--study-ink); border:1px solid var(--study-line); padding:4px; border-radius:5px }
+.editor-width-field input[type=range] { width:100%; accent-color:var(--study-primary) }
+.editor-width-field button { background:var(--study-primary); color:white; padding:5px 12px; border-radius:6px }
+/* Shared inline filters keep the result list and the active conditions visible. */
+#appContentShell :is(#bankFilterFields,#paperAdvancedFilters) {
+    position:relative; inset:auto; width:100%; margin-top:8px; z-index:3; max-height:min(335px,41vh);
+    border:1px solid var(--study-line); border-radius:12px; background:var(--study-panel); box-shadow:none; color:var(--study-ink)
+}
+#appContentShell :is(#bankFilterFields,#paperAdvancedFilters) [hidden],
+#appContentShell #filterSourceContainer { display:none!important }
+#appContentShell .question-filter-popover-heading { padding:7px 14px; gap:8px; flex-wrap:wrap; border-color:var(--study-line) }
+.question-filter-popover-heading h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+#appContentShell .question-filter-popover-heading .question-filter-action { padding:4px 7px; min-height:30px; color:var(--study-muted); font-size:13px; width:auto }
+.facet-tabs { display:flex; align-items:center; gap:5px; margin-right:auto }
+#appContentShell .facet-tab,#appContentShell .facet-modes button {
+    min-height:32px; padding:5px 13px; border:1px solid transparent; color:var(--study-muted); font-weight:550;
+    border-radius:7px; background:transparent; font-size:13px; width:auto; white-space:nowrap; box-shadow:none
+}
+#appContentShell .facet-tabs button[aria-pressed=true],#appContentShell .facet-modes button[aria-pressed=true],
+#appContentShell .bank-filter-toggle[aria-expanded=true],#appContentShell #togglePaperFilterBtn[aria-expanded=true] {
+    background:var(--study-gentle)!important; color:var(--study-accent)!important; font-weight:650
+}
+#appContentShell .facet-tab:hover,#appContentShell .facet-modes button:hover { color:var(--study-accent); background:var(--study-canvas) }
+#appContentShell .question-filter-scroll.workspace-filter-grid { display:block; padding:12px 16px 15px; background:var(--study-panel) }
+#appContentShell .question-scope-filters,#appContentShell .question-scope-filters .bio-filter-fields { display:contents }
+#appContentShell .facet-group { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); align-items:end; gap:12px }
+#appContentShell .question-filter-popover .facet-group label { display:flex; flex-direction:column; margin:0; gap:5px; font-size:12px; color:var(--study-muted); font-weight:500 }
+#appContentShell .question-filter-popover .facet-group :is(select,input) {
+    width:100%; padding:6px 10px; height:37px; min-height:37px; font-size:13px; font-weight:500; border:1px solid var(--study-line);
+    background:var(--study-canvas)!important; color:var(--study-ink)!important; border-radius:8px; box-shadow:none;
+}
+#appContentShell .question-filter-popover .facet-group select { appearance:auto; padding-right:2px }
+#appContentShell :is(.facet-group,.analysis-shell,.bio-paper-search) :is(select,input):focus { outline:2px solid var(--study-mark); outline-offset:1px }
+.facet-group select:disabled { opacity:.55 }
+#appContentShell .facet-group.facet-provenance { grid-template-columns:minmax(130px,1fr) minmax(120px,.85fr) minmax(0,3.15fr) }
+#appContentShell .facet-year-fields { display:flex; align-items:flex-end; gap:12px; flex-wrap:wrap }
+.facet-year-fields label { flex:1; min-width:100px }
+.facet-modes { display:flex; gap:2px; height:37px; align-items:center }
+#appContentShell .facet-modes button { background:var(--study-canvas); padding:5px 9px; font-size:12px }
+#appContentShell .facet-modes button:disabled { opacity:.5 }
+.facet-group :is(.bio-taxonomy-source,.facet-error) { grid-column:1/-1; font-size:13px; color:var(--study-muted); overflow-wrap:anywhere }
+#appContentShell .question-filter-popover .bank-keyword-filters { border:0; margin:0; padding:0 }
+#appContentShell .bank-keyword-heading p { display:block; color:var(--study-muted) }
+#appContentShell .bank-filter-conditions { overflow:auto; scrollbar-width:thin; gap:6px }
+#appContentShell .bank-filter-condition:not(.is-exclusion) { color:var(--study-accent); background:var(--study-gentle); border:1px solid var(--study-line); font-size:12px; min-height:28px; border-radius:7px; white-space:nowrap }
+#appContentShell .bank-has-filter-summary .bank-filter-toolbar { padding:2px 0; border:0; background:transparent }
+#appContentShell .bank-controls { overflow:visible; border:0; background:transparent }
+#appContentShell :is(#sidebarSection,#previewSection,.bank-preview-toolbar,.bank-document-body,.bank-preview-content,.bank-preview-content .paper-card,.bank-management-header,.records-list-panel,.records-filters,.saved-paper-card,.bio-box,.bio-paper-result) {
+    background:var(--study-panel)!important; color:var(--study-ink); border-color:var(--study-line)!important; box-shadow:none
+}
+#appContentShell #questionsList { background:var(--study-canvas)!important; display:flex; flex-direction:column; gap:10px }
+#appContentShell #questionsList .bank-question-card { background:var(--study-panel)!important; border:1px solid var(--study-line)!important; margin:0!important; flex:none; box-shadow:none!important }
+#appContentShell #questionsList .bank-question-card:is(:hover,.active) { border-color:var(--study-mark)!important }
+#appContentShell #questionsList .bank-question-card.active { box-shadow:inset 3px 0 0 var(--study-mark)!important }
+#appContentShell .bank-question-card .bank-question-meta { display:none }
+#appContentShell .bank-question-card .bank-question-excerpt { color:var(--study-ink)!important; font-size:14px; line-height:1.65 }
+#appContentShell .bank-question-card .bio-usage { font-size:12px; padding:3px 8px; min-height:24px }
+#appContentShell :is(.bank-management-header,.records-filters,.bio-paper-search,.bio-box,.analysis-shell) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select,.glass-btn) { background:var(--study-canvas)!important; color:var(--study-ink)!important; border-color:var(--study-line)!important }
+#appContentShell :is(.glass-btn-primary,.studio-primary,.studio-button) { background:var(--study-primary)!important; color:white!important; border-color:transparent!important }
+#appContentShell #bioPapersList .bio-paper-result:is([aria-current=true],:hover,:focus-visible) { border-color:var(--study-mark)!important; color:var(--study-accent)!important; background:var(--study-gentle)!important }
+.saved-paper-load { background:var(--study-primary); color:white }
+.saved-paper-load:is(:hover,:focus-visible) { background:rgb(var(--brand-700-rgb)) }
+#appContentShell .bio-league-source { background:var(--study-gentle); color:var(--study-accent); border-color:var(--study-line) }
+#appContentShell .bio-box h2 { color:var(--study-ink) }
+#appContentShell #statsCalendarGrid>div { background:var(--study-canvas); border-color:transparent; color:var(--study-muted); box-shadow:none }
+#appContentShell #statsCalendarGrid>div:empty { background:transparent }
+#appContentShell #statsCalendarGrid>div span { color:inherit; font-size:12px; background:transparent }
+#appContentShell #statsCalendarGrid>div[data-count]:not([data-count="0"]) { color:var(--study-accent); background:var(--study-gentle) }
+#appContentShell #statsCalendarGrid>div[data-today] { outline:1px solid var(--study-mark); outline-offset:-2px }
+#appContentShell #statsWorkspaceSection>header { position:static!important; width:auto!important; height:auto!important; margin:0!important; padding:var(--study-padding) var(--study-padding) 0!important; clip:auto!important; display:flex; align-items:center; justify-content:space-between }
+#statsRefreshBtn { padding:7px 15px; font-size:13px }
+#appContentShell #bioImportForm { padding:clamp(20px,3vw,38px) }
+.study-import-head { display:flex; gap:15px; align-items:center }
+.study-import-head>span { display:grid; place-items:center; width:46px; height:46px; flex:none; font-size:19px; border-radius:13px; background:var(--study-gentle); color:var(--study-accent) }
+.study-import-head p { color:var(--study-muted); margin-top:3px; font-size:13px }
+#appContentShell .study-drop { min-height:200px; margin:24px 0; cursor:pointer; border-radius:12px; border:1.5px dashed var(--study-line); background:var(--study-canvas); display:flex; justify-content:center; align-items:center; flex-direction:column; position:relative; gap:8px; overflow-wrap:anywhere; text-align:center; padding:16px }
+#appContentShell .study-drop:is(:focus-within,:hover,.is-over) { background:var(--study-gentle); border-color:var(--study-accent) }
+.study-drop i { color:var(--study-accent); font-size:30px; margin-bottom:8px }
+.study-drop small,.study-import-steps { color:var(--study-muted); font-size:13px }
+.study-drop input { opacity:0; width:1px; height:1px; position:absolute; left:50%; bottom:22px }
+.study-import-steps { display:flex; gap:24px; flex-wrap:wrap; list-style:none; counter-reset:step }
+.study-import-steps li:before { counter-increment:step; content:counter(step); margin-right:7px; padding:2px 6px; background:var(--study-gentle); border-radius:5px; color:var(--study-accent); font-weight:700 }
+#bioImportForm .bio-actions { margin-top:22px; gap:12px }
+#bioImportForm .bio-actions button { padding:8px 18px; font-size:14px }
+.an-spark { height:28px; display:flex; align-items:flex-end; justify-content:flex-start; gap:3px; border-bottom:1px solid var(--study-line) }
+.an-spark span { flex:1; max-width:14px; background:var(--study-mark); opacity:.72; border-radius:3px 3px 0 0 }
+.an-spark span:last-child { opacity:1 }
+@media(max-width:1210px) {
+    #appContentShell .facet-group { grid-template-columns:repeat(3,minmax(0,1fr)) }
+    #appContentShell .facet-group.facet-provenance { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .facet-year-fields { grid-column:1/-1 }
+}
+@media(max-width:960px) {
+    #appContentShell :is(#bankFilterFields,#paperAdvancedFilters) { position:absolute; inset:calc(100% + 3px) 0 auto; max-height:min(60vh,var(--question-filter-available-height,60vh)); box-shadow:0 9px 24px #11203522 }
+    #appContentShell .question-filter-popover-heading { padding:7px 9px; gap:2px }
+    #appContentShell .facet-tabs { gap:2px; overflow:auto; scrollbar-width:thin }
+    #appContentShell .facet-tab { padding:6px 8px; font-size:12px }
+}
+@media(max-width:620px) {
+    #appContentShell .facet-group { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px }
+    #appContentShell .facet-tabs { flex:1 0 100%; justify-content:space-between }
+    #appContentShell .facet-tab { padding:6px; font-size:12px }
+    .question-filter-popover-heading h2 { display:none }
+    .question-filter-popover-heading { justify-content:flex-end }
+    #appContentShell .facet-modes { width:100% }
+    .study-import-steps { gap:12px }
+    #appContentShell .question-filter-scroll.workspace-filter-grid { padding:10px }
+    #appContentShell .facet-year-fields { gap:8px }
+    #appContentShell .bank-document-body { padding:12px!important }
+}
+
+#appContentShell .bio-taxonomy-source:not([hidden]) { display:grid; gap:5px; padding:10px 12px; background:var(--study-canvas); color:var(--study-muted); font-size:13px; line-height:1.6; border-radius:9px; opacity:1 }
+#appContentShell .bio-taxonomy-source strong { color:var(--study-accent) }
+@media(min-width:1211px){ #appContentShell .facet-group.facet-knowledge { grid-template-columns:1fr 1fr 1.3fr 1.5fr .95fr } }

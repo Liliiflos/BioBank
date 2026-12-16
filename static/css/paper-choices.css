@@ -1,0 +1,59 @@
+#paperQuestionStream .paper-resource-actions .paper-choice-action { min-width:auto }
+.paper-canvas-toolbar:focus-within { opacity:1 }
+.paper-canvas-toolbar .paper-choice-tool { font-size:12px; line-height:1.3; padding:4px 6px; border-radius:5px; white-space:nowrap }
+.paper-canvas-toolbar .paper-choice-tool:hover { color:var(--study-accent); background:var(--study-gentle) }
+#paperChoiceDialog {
+    width:min(1100px,96vw); height:min(805px,92dvh); max-width:96vw; max-height:96dvh;
+    margin:auto; border:1px solid var(--study-line); padding:0; background:var(--study-panel);
+    color:var(--study-ink); font-size:14px; border-radius:16px; box-shadow:0 16px 64px #0f172a35;
+    overflow:hidden;
+}
+#paperChoiceDialog[open] { display:grid; grid-template-rows:auto auto minmax(0,1fr) auto }
+#paperChoiceDialog::backdrop { background:#0c192a75 }
+#paperChoiceDialog :is(header,footer,.pc-tools) { display:flex; align-items:center; gap:12px; padding:14px 20px }
+#paperChoiceDialog header { justify-content:space-between; padding-bottom:0 }
+#pcTitle { margin:0; font-size:19px; font-weight:650 }
+#pcCurrent, #pcStatus, #pcPreview .pc-source { color:var(--study-muted); font-size:13px }
+#paperChoiceDialog :is(.pc-tools,footer) { flex-wrap:wrap; gap:8px }
+#paperChoiceDialog :is(.pc-tools select, .pc-tools input[type="search"],footer button,#pcClose) {
+    border:1px solid var(--study-line); border-radius:8px; background:var(--study-panel);
+    color:var(--study-ink); height:36px; padding-inline:12px
+}
+#pcFilter { flex:1; min-width:min(240px,100%) }
+#pcSources {flex:1 0 100%; min-width:0; max-height:18vh; overflow:auto}
+#paperChoiceDialog .pc-tools label { display:flex; align-items:center; gap:6px; cursor:pointer }
+#paperChoiceDialog footer { border-top:1px solid var(--study-line) }
+#pcStatus { margin-right:auto; flex:1 }
+#paperChoiceDialog #pcApply { background:var(--study-primary); color:white; border-color:transparent }
+#pcApply:disabled { opacity:.5; cursor:default }
+#paperChoiceDialog .pc-body {
+    display:grid; grid-template-columns:minmax(275px,36%) minmax(0,1fr);
+    min-height:0; border-top:1px solid var(--study-line)
+}
+#pcList, #pcPreview { overflow:auto; overscroll-behavior:contain; min-height:0 }
+#pcList { border-right:1px solid var(--study-line); background:var(--study-canvas) }
+#pcList button {
+    display:grid; gap:4px; width:100%; padding:14px 15px; text-align:left; line-height:1.55; font-size:13px;
+    border-bottom:1px solid var(--study-line); border-left:3px solid transparent; color:inherit;
+    overflow-wrap:anywhere
+}
+#pcList button:hover { background:var(--study-panel) }
+#pcList button[aria-pressed=true] { background:var(--study-gentle); border-left-color:var(--study-mark) }
+#pcList button:focus-visible { outline:2px solid var(--study-accent); outline-offset:-3px }
+#pcList strong { color:var(--study-accent) }
+#pcList small { font-size:12px; color:var(--study-muted) }
+#pcList span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+#pcPreview { padding:20px; line-height:1.7 }
+#pcPreview .preview-box { font-size:15px; color:inherit; line-height:1.7; background:transparent }
+#pcPreview .preview-box img { max-width:100% }
+#pcPreview .pc-topics { display:flex; gap:6px; flex-wrap:wrap; margin-block:10px 16px }
+#pcPreview .pc-topics span { padding:3px 8px; border-radius:6px; font-size:12px; background:var(--study-canvas) }
+#pcPreview .pc-topics .pc-shared { background:var(--study-gentle); color:var(--study-accent) }
+#pcPreview :is(h3,.pc-note) { color:var(--study-accent); font-size:13px; margin-block:8px }
+@media (max-width:720px) {
+    #paperChoiceDialog .pc-body { grid-template-columns:1fr; grid-template-rows:35% 65% }
+    #paperChoiceDialog :is(header,footer,.pc-tools), #pcPreview { padding:10px 12px }
+    #pcList { border-right:0; border-bottom:1px solid var(--study-line) }
+    #pcCurrent, #pcStatus { font-size:12px }
+    #pcFilter { flex-basis:100% }
+}

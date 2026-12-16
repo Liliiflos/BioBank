@@ -1,0 +1,94 @@
+#appContentShell header .ex-header{
+  display:inline-flex;align-items:center;gap:7px;padding:7px 12px;font-size:14px;font-weight:600;
+  color:var(--camp-accent);border:1px solid var(--camp-edge);border-radius:9px;white-space:nowrap;
+  background:var(--camp-surface);transition:background .17s;
+}
+#appContentShell header .ex-header:hover{background:var(--camp-soft)}
+#exportView footer,#exportView .ot-lead,#exportView .ot-block>div:first-child,#exportView .ot-snaps>div{
+  display:flex;justify-content:space-between;align-items:center;gap:12px
+}
+#exportView footer{flex:none;padding:14px 22px}
+#exportView footer{border-top:1px solid var(--camp-edge)}
+#exportView h2,#exportView h3{font-weight:700;line-height:1.45;font-size:19px;overflow-wrap:anywhere;margin:0}
+#exportView h2 i{margin-right:7px;color:var(--camp-accent)}
+#exportView h3{font-size:18px;margin-bottom:3px}
+#exportView #otActions,#exportView .ot-options,#exportView .ot-tools,#exportView .ot-filter,#exportView .ot-file{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#exportView #otActions{flex-shrink:0}
+#exportView .ot-btn,#exportView input:not([type=checkbox]),#exportView select{
+  background:var(--camp-surface);color:var(--camp-ink);font:inherit;line-height:1.45;
+  padding:8px 13px;border-radius:9px;border:1px solid var(--camp-edge);min-width:0;max-width:100%
+}
+#exportView .ot-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;font-weight:550;cursor:pointer;transition:background .15s,color .15s,border-color .15s,transform .15s}
+#exportView .ot-btn:hover:not(:disabled),#exportView .ot-btn.active{background:var(--camp-soft);color:var(--camp-accent);border-color:var(--study-mark)}
+#exportView .ot-btn:active:not(:disabled){transform:scale(.97)}
+#exportView .ot-btn:disabled{cursor:default;opacity:.55}
+#exportView :is(button,input,select,summary):focus-visible{outline:2px solid var(--study-mark);outline-offset:2px}
+#exportView .ot-btn.plain{padding:3px 6px;font-size:13px;color:var(--camp-accent)}
+#exportView nav .ot-btn{justify-content:flex-start;padding:10px;gap:9px}
+#exportView nav .ot-btn i{width:16px;text-align:center}
+#exportView nav .ot-btn[aria-pressed=true]{color:var(--camp-accent);background:var(--camp-surface);border-color:var(--camp-edge);box-shadow:0 2px 5px #032a3b08}
+#exportView .ot-btn.primary,#exportView .ot-btn.danger{color:white;background:var(--camp-cta);border-color:transparent;padding-inline:20px}
+#exportView .ot-btn.danger{background:#a73336}
+#exportView .ot-btn:is(.primary,.danger):hover:not(:disabled){background:var(--camp-cta);color:white;filter:brightness(1.12);border-color:transparent}
+#exportView .ot-btn.danger:hover:not(:disabled){background:#a73336}
+#exportView .ot-options,#exportView .ot-tools{margin:20px 0 22px}
+#exportView .ot-options .ot-btn{flex:auto}
+#exportView .ot-lead>:last-child{flex:none}
+#exportView .ot-block{margin-top:17px}
+#exportView .ot-block>div:first-child{margin-bottom:8px;min-height:28px}
+#exportView .ot-cards,#exportView .ot-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#exportView .ot-check{display:flex;align-items:center;gap:10px;cursor:pointer;padding:11px 12px;border:1px solid var(--camp-edge);border-radius:10px;transition:background .15s,border-color .15s}
+#exportView .ot-check span{overflow-wrap:anywhere}
+#exportView .ot-check:hover{border-color:var(--study-mark)}
+#exportView .ot-check:has(:checked){background:color-mix(in srgb,var(--camp-soft) 54%,var(--camp-surface))}
+#exportView .ot-check input{appearance:auto;accent-color:var(--camp-cta);width:16px;height:16px;flex:none}
+#exportView .ot-check .ot-meta{margin-left:auto;flex:none}
+#exportView .ot-file{margin-top:24px;gap:14px;color:var(--camp-muted)}
+#exportView .ot-meta,#exportView #otStatus,#exportView .ot-loading{color:var(--camp-muted);font-size:13px}
+#exportView #otStatus{overflow-wrap:anywhere;max-height:80px;overflow:auto}
+#exportView .ot-loading{padding:30px 0;text-align:center}
+#exportView .ot-file input,#exportView .ot-filter input{flex:1}
+#exportView .ot-filter{position:sticky;top:0;background:var(--camp-surface);padding:15px 0}
+#exportView #otPicker{display:grid;gap:6px}
+#exportView .ot-tiles{margin-top:20px;gap:14px}
+#exportView .ot-tiles button{padding:24px 14px;flex-direction:column;gap:10px}
+#exportView .ot-tiles i{font-size:26px;color:var(--camp-accent)}
+#exportView .ot-snaps,#exportView .ot-audit{border:1px solid var(--camp-edge);border-radius:12px;padding:0 12px}
+#exportView .ot-snaps{max-height:205px;overflow:auto}
+#exportView .ot-snaps>.ot-meta{display:block;padding:14px}
+#exportView .ot-snaps>div,#exportView .ot-audit details{padding:10px 0;border-bottom:1px solid var(--camp-edge)}
+#exportView .ot-snaps>div:last-child,#exportView .ot-audit details:last-child{border-bottom:0}
+#exportView .ot-audit summary{cursor:pointer}
+#exportView .ot-audit summary b{float:right;color:var(--camp-accent)}
+#exportView .ot-audit summary b.needs{color:var(--camp-alert)}
+#exportView .ot-audit details>div{display:flex;flex-wrap:wrap;gap:5px;max-height:205px;overflow:auto}
+#exportView .ot-alert{margin:22px 0;padding:18px;line-height:2.2;background:var(--camp-soft);border-radius:10px}
+.ot-stage{position:fixed!important;left:-30000px!important;top:0;display:block!important;pointer-events:none;width:1100px!important;max-height:none!important;overflow:visible!important}
+.ot-stage,.ot-stage *{animation:none!important;transition:none!important}
+@keyframes ot-in{from{transform:translateY(5px);opacity:.3}to{transform:translateY(0);opacity:1}}
+@media(max-width:768px){
+  #appNavigation #appNavInsights{display:none!important}
+  #appContentShell header .ex-header span{display:none}
+  #appContentShell header .ex-header{padding:8px}
+  #exportView footer{padding:10px 12px}
+  #exportView nav .ot-btn{padding:7px}
+  #exportView .ot-cards,#exportView .ot-tiles{grid-template-columns:minmax(0,1fr)}
+  #exportView .ot-options .ot-btn{padding:7px 10px}
+  #exportView .ot-lead{align-items:flex-start;flex-wrap:wrap}
+  #exportView .ot-filter{top:0}
+  #exportView .ot-check .ot-meta{flex-shrink:1}
+  #exportView .ot-btn{padding:7px 9px}
+  #exportView .ot-btn.primary{padding-inline:12px}
+}
+@media(prefers-reduced-motion:reduce){#exportView,#exportView *{animation:none!important;transition:none!important}}
+#exportView span.ot-check {cursor:default;color:var(--camp-accent)}
+@media(min-width:769px){
+  body:is([data-workspace=insights],[data-workspace=roster],[data-workspace=results],[data-workspace=analysis]) #appContentShell header .ex-header{display:none}
+}
+@media(max-height:805px) and (min-width:769px){
+  #appNavigation .app-nav-item{min-height:32px;padding-block:6px}
+  #appNavigation .app-nav-section-label{margin-top:3px}
+  #appNavigation .app-nav-brand{padding-bottom:6px}
+}
+#exportView nav .ot-btn{flex:none}
+

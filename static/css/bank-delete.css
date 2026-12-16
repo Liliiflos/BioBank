@@ -1,0 +1,110 @@
+/* Selection marks are separate from the active question's detail highlight. */
+:root { --bank-danger:#b42338; --bank-danger-soft:#fff1f2 }
+:root.dark { --bank-danger:#fda4af; --bank-danger-soft:#452630 }
+#bankPageSelection[hidden], #bankSelectionBar[hidden], #bankSelectionBar [hidden],
+#deleteQuestionFromPreviewBtn[hidden], #bankDeleteDialog [hidden], #bankDeleteDialog:not([open]) { display:none!important }
+#bankPageSelection, .bank-card-select, #bankDeleteArchiveOption {
+    display:inline-flex; align-items:center; gap:7px; cursor:pointer; color:var(--study-ink);
+    font-size:12px; font-weight:600; min-height:30px;
+}
+#bankPageSelection input, .bank-card-select input, #bankDeleteArchiveOption input {
+    width:16px; height:16px; flex-shrink:0; margin:0; cursor:pointer; accent-color:var(--study-primary);
+}
+#bankPageSelection:has(:disabled), .bank-card-select:has(:disabled) { opacity:.6 }
+.bank-card-select { padding:3px 4px; min-height:24px; margin-left:-3px }
+#appContentShell #questionsList .bank-question-card.bank-checked {
+    border-color:var(--study-mark)!important;
+    background:color-mix(in srgb,var(--study-mark) 6%,var(--study-panel))!important;
+}
+#bankSelectionBar {
+    flex:0 0 auto; display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; padding:6px 14px;
+    color:var(--study-accent); background:var(--study-gentle); border-bottom:1px solid var(--study-line); font-size:12px;
+}
+#bankSelectedCount { margin-right:auto; font-variant-numeric:tabular-nums }
+#bankSelectionBar button, #appContentShell button.bank-remove, #bankDeleteDialog button {
+    display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:31px; padding:5px 9px;
+    border:1px solid transparent; border-radius:8px; font-weight:600; font-size:12px;
+    white-space:nowrap; line-height:1.35; cursor:pointer;
+}
+#bankSelectResults { color:var(--study-accent) }
+#bankClearSelected { color:var(--study-muted) }
+#bankSelectionBar button:hover:enabled { background:var(--study-panel) }
+#appContentShell button.bank-remove, #appContentShell #bioPaperDetail button.bank-remove {
+    color:var(--bank-danger)!important; background:var(--bank-danger-soft)!important;
+    border-color:color-mix(in srgb,var(--bank-danger) 24%,transparent)!important;
+}
+#appContentShell button.bank-remove-one {
+    min-height:26px; min-width:26px; padding:4px; color:var(--study-muted)!important;
+    background:transparent!important; border-color:transparent!important;
+}
+#appContentShell button.bank-remove:is(:hover,:focus-visible):enabled,
+#appContentShell #bioPaperDetail button.bank-remove:is(:hover,:focus-visible):enabled,
+#bankDeleteDialog #bankDeleteConfirm {
+    background:#b42338!important; color:white!important; border-color:transparent!important;
+}
+#deleteQuestionFromPreviewBtn { margin-left:auto; margin-right:8px }
+#bankDeleteDialog {
+    width:min(480px,94vw); max-height:min(85dvh,720px); margin:auto; padding:0;
+    border:1px solid var(--study-line); border-radius:16px; overflow:hidden;
+    color:var(--study-ink); background:var(--study-panel); box-shadow:0 22px 75px #0003;
+}
+#bankDeleteDialog[open] { display:flex; flex-direction:column }
+#bankDeleteDialog::backdrop { background:#0b122274 }
+#bankDeleteDialog header, #bankDeleteDialog footer { display:flex; align-items:center; gap:10px; padding:16px 20px }
+#bankDeleteDialog header { border-bottom:1px solid var(--study-line) }
+#bankDeleteDialog header i { color:var(--bank-danger); background:var(--bank-danger-soft); border-radius:9px; padding:10px }
+#bankDeleteDialog h2 { font-size:16px; font-weight:700 }
+#bankDeleteDialog .bank-delete-body { padding:16px 20px; overflow:auto; overscroll-behavior:contain }
+#bankDeleteArchiveOption { font-size:14px; padding:0 0 10px }
+#bankDeleteSummary { display:grid; gap:8px; font-size:14px; line-height:1.65; overflow-wrap:anywhere }
+#bankDeleteSummary ul { font-size:12px; background:var(--study-canvas); padding:6px 12px; border-radius:9px }
+#bankDeleteSummary li { display:flex; gap:10px; padding:5px 0; justify-content:space-between }
+#bankDeleteSummary li+li { border-top:1px solid var(--study-line) }
+#bankDeleteSummary li span:last-child { white-space:nowrap; color:var(--study-muted) }
+#bankDeleteSummary small { color:var(--study-muted); font-size:12px; padding-top:4px }
+#bankDeleteDialog footer { justify-content:flex-end; border-top:1px solid var(--study-line) }
+#bankDeleteDialog button { min-height:36px; padding:7px 15px; font-size:13px; border-color:var(--study-line); color:var(--study-ink) }
+#bankDeleteRetry { margin-top:10px }
+#bankDeleteDialog button:hover:enabled { background:var(--study-canvas) }
+#bankDeleteDialog #bankDeleteConfirm:hover:enabled { background:#971b30!important }
+#bankDeleteDialog button:disabled, #bankSelectionBar button:disabled { opacity:.52; cursor:wait }
+
+/* The active detail and the independent archive selection use distinct controls. */
+.archive-batch-tools, #archiveSelectionBar {
+    display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px; color:var(--study-ink);
+    font-size:13px; font-variant-numeric:tabular-nums;
+}
+.archive-batch-tools {
+    position:sticky; top:0; z-index:4; margin-block:-6px; padding:6px 0;
+    background:var(--study-canvas);
+}
+.archive-batch-tools:has(#archiveSelectionBar:not([hidden])) #bioPapersStatus,
+#archiveSelectionBar[hidden] { display:none!important }
+#archiveSelectionBar { flex:1 1 auto; color:var(--study-accent); gap:5px 8px }
+#archiveSelectedCount { margin-right:auto }
+#archiveSelectionBar button {
+    min-height:31px; font-size:12px; font-weight:600; color:var(--study-accent);
+    padding:5px 9px; border-radius:8px; background:var(--study-gentle);
+}
+#archiveSelectionBar button:hover:enabled { box-shadow:inset 0 0 0 1px currentColor }
+#archiveSelectionBar button:disabled { opacity:.55 }
+#archiveSelectionBar #archiveClearSelected { background:transparent; color:var(--study-muted) }
+.archive-check {
+    display:inline-flex; align-items:center; justify-content:center; gap:7px;
+    min-height:31px; color:var(--study-ink); font-weight:600; cursor:pointer;
+}
+.archive-check input { width:16px; height:16px; margin:0; cursor:pointer; accent-color:var(--study-primary) }
+.archive-check:has(:disabled) { opacity:.55 }
+.archive-row { display:grid; grid-template-columns:24px minmax(0,1fr); gap:5px }
+#bioPapersList { min-width:0; grid-template-columns:minmax(0,1fr) }
+#bioPapersList .bio-paper-result { min-width:0; white-space:normal; overflow-wrap:anywhere }
+#appContentShell #bioPapersList .archive-checked .bio-paper-result {
+    border-color:var(--study-mark)!important; box-shadow:inset 3px 0 var(--study-mark);
+}
+#bankDeleteSummary summary { cursor:pointer; font-weight:600; color:var(--study-accent) }
+#bankDeleteSummary details ul { margin-top:6px; max-height:24dvh; overflow:auto }
+@container archive (max-width:640px) {
+    #archiveSelectionBar { flex-basis:100%; gap:4px }
+    #archiveSelectedCount { flex-basis:100% }
+    #archiveSelectionBar button { padding-inline:6px }
+}

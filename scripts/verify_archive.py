@@ -1,0 +1,97 @@
+"""Run python -B -m scripts.verify_archive [--print] on a temporary bank."""
+import argparse
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+
+
+def verify(work, print_files=False):
+    from mathbank import paths
+    paths.DATABASE_FILE = paths.DATABASE_PATH = work / "archive.db"
+    paths.SYSTEM_GENERATED_DIR = work / "runtime"
+    paths.LOCAL_CONTENT_SOURCES_PATH = work / "sources.json"
+    paths.UPLOADS_DIR = work / "uploads"
+    paths.UPLOADS_DIR.mkdir()
+
+    from mathbank import database as db
+    from mathbank.bio_archive import classify
+    from mathbank.bio_api import create_bio_router, import_package, read_paper_package
+    from mathbank.bio_taxonomy import taxonomy
+    from scripts.verify_bio_selection import trial_package
+
+    check = TestCase()
+    check.assertEqual(Path(db.engine.url.database), paths.DATABASE_FILE)
+    check.assertEqual(classify({"A": 80, "B": 20}, {})["paper_kind"], "single")
+    check.assertEqual(classify({"A": 79, "B": 21}, {})["paper_kind"], "module")
+    check.assertEqual(classify(dict(enumerate([38, 20, 10, 10, 10, 10, 2])), {})["paper_kind"], "module")
+    check.assertEqual(classify(dict(enumerate([37, 20, 10, 10, 10, 10, 3])), {})["paper_kind"], "comprehensive")
+    unknown = classify({}, {"unrated": 3})
+    check.assertEqual(unknown["paper_kind"], "unknown")
+    check.assertIsNone(unknown["difficulty_coefficient"])
+    check.assertEqual(classify({}, dict(easy=2, hard=1, expert=1, unrated=1))["difficulty_coefficient"], .406)
+    topic_ids = [d["topics"][0]["id"] for d in taxonomy()["disciplines"]]
+    check.assertEqual(len(topic_ids), 12)
+    router = create_bio_router(uploads_dir=paths.UPLOADS_DIR, uploads_prefix="static/uploads",
+                               index_question=None, schedule_export=None)
+    api = {route.path: route.endpoint for route in router.routes}
+    try:
+        db.Base.metadata.create_all(db.engine)
+        with db.SessionLocal() as session:
+            def query(**kwargs):
+                return api["/api/bio/papers"](db=session, **dict(
+                    {"bio_source": None, "bio_exclude_source": None, "metrics": True}, **kwargs))
+
+            def add(data):
+                package = read_paper_package(json.dumps(data).encode())
+                import_package(session, package, paths.UPLOADS_DIR, "static/uploads", lambda *args: None)
+                return package.paper["id"]
+
+            check.assertEqual(query()["sources"], [])
+            first = add(trial_package("a", "校本"))
+            second = add(trial_package("b", "校本专题"))
+            third = add(trial_package("c", "乙校"))
+            report = query(bio_source=["校本"])
+            check.assertEqual([p["id"] for p in report["papers"]], [first])
+            check.assertEqual(report["source_counts"], {"校本": 1, "校本专题": 1, "乙校": 1})
+            check.assertSetEqual(set(report["sources"]), set(report["source_counts"]))
+            check.assertEqual(query(bio_exclude_source=["校本"])["matched"], 2)
+            check.assertEqual(query(paper_kind="single")["matched"], 3)
+            for pid, count in [(second, 1), (third, 6)]:
+                for index, topic in enumerate(topic_ids[:count], 2):
+                    row = db.Question(content="测试题", difficulty="hard")
+                    row.bio_origin = db.BioQuestionOrigin(paper_id=pid, position=index, number=str(index))
+                    row.bio_topics.append(db.BioQuestionTopic(topic_id=topic, role="primary", position=0))
+                    session.add(row)
+                session.get(db.BioSourcePaper, pid).expected_count = count + 1
+            session.commit()
+            report = query(sort="difficulty_desc")
+            check.assertEqual([p["id"] for p in report["papers"]], [third, second, first])
+            check.assertEqual(query(paper_kind="comprehensive")["matched"], 1)
+            narrow = query(paper_kind="module", item_difficulty="hard", coefficient_min=.458, coefficient_max=.458)
+            check.assertEqual(narrow["matched"], 1)
+            paper = narrow["papers"][0]
+            check.assertEqual((paper["id"], paper["rated_count"], len(paper["matching_ids"])), (second, 2, 1))
+            check.assertEqual(paper["difficulty_coefficient"], .458)
+            print("来源筛选、原卷分类、题目与整卷难度筛选、排序及边界值通过")
+            if print_files:
+                import pymupdf
+                for answers in (False, True):
+                    response = api["/api/bio/papers/{paper_id}/word"](first, answers=answers, db=session)
+                    check.assertTrue(response.body.startswith(b"PK"))
+                    pdf = api["/api/bio/papers/{paper_id}/pdf"](first, answers=answers, db=session)
+                    check.assertEqual(pdf.media_type, "application/pdf")
+                    with pymupdf.open(stream=pdf.body, filetype="pdf") as doc:
+                        text = "".join("".join(page.get_text().split()) for page in doc)
+                        check.assertIn("单题格式校验", text)
+                        check.assertEqual("参考答案与解析" in text, answers)
+                print("原卷题面、解析的 Word 与 PDF 导出通过")
+    finally:
+        db.engine.dispose()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--print", action="store_true", help="Exercise real local Pandoc and Office conversion.")
+    with TemporaryDirectory(prefix="biobank-archive-") as folder:
+        verify(Path(folder), parser.parse_args().print)

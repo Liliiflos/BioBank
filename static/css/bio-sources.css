@@ -1,0 +1,301 @@
+/* Source tags shared by the bank, archives, substitution and automatic paper dialogs. */
+.bio-origin-filter {
+    --exclude-color:#a13d1a;
+    --exclude-bg:#fff0e6;
+    display:flex; align-items:center; flex-wrap:wrap; gap:7px 14px; min-width:0;
+    font-size:13px; line-height:1.45; color:var(--study-ink);
+}
+.dark .bio-origin-filter { --exclude-color:#ffc9a5; --exclude-bg:#492d23 }
+.bio-origin-filter [hidden] { display:none!important }
+.bio-origin-filter .origin-heading {
+    display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; min-width:0;
+}
+.bio-origin-filter strong { font-size:13px; font-weight:600 }
+.bio-origin-filter :is(.origin-summary,.origin-empty) { color:var(--study-muted); font-size:12px }
+.bio-origin-filter .origin-summary { color:var(--study-accent); font-weight:550; font-variant-numeric:tabular-nums }
+.bio-origin-filter .origin-options {
+    display:flex; align-items:center; gap:6px; flex-wrap:wrap; max-width:100%; min-width:0;
+    max-height:132px; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin;
+}
+.bio-origin-filter .origin-tag {
+    display:inline-flex; flex:0 0 auto; max-width:100%; min-width:0; border:1px solid var(--study-line);
+    border-radius:8px; background:var(--study-panel); overflow:hidden;
+}
+.bio-origin-filter .origin-tag:has([aria-pressed=true]) { border-color:var(--study-mark) }
+.bio-origin-filter .origin-tag:has(.origin-exclude[aria-pressed=true]) { border-color:var(--exclude-color) }
+:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter button {
+    display:inline-flex; align-items:center; justify-content:center; min-height:28px; height:auto; width:auto;
+    border:0; border-radius:0; margin:0; padding:4px 10px; line-height:1.4; font-size:13px; font-weight:500;
+    background:transparent; box-shadow:none; color:var(--study-ink); min-width:0; transition:background .12s;
+}
+:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter .origin-reset {
+    color:var(--study-accent); font-size:12px; min-height:24px; border-radius:5px; padding:1px 5px;
+}
+.bio-origin-filter .origin-reset:disabled { opacity:.45; cursor:default }
+:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter .origin-include {
+    white-space:normal; overflow-wrap:anywhere; text-align:left;
+}
+:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter .origin-exclude {
+    flex:none; padding-inline:9px; border-left:1px solid var(--study-line); color:var(--study-muted); font-size:12px;
+}
+:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter button:enabled:hover {
+    background:var(--study-gentle); color:var(--study-accent)
+}
+:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter .origin-include[aria-pressed=true] {
+    background:var(--study-primary); color:white; font-weight:600;
+}
+.bio-origin-filter button[aria-pressed=true]::before { content:'✓'; margin-right:4px; font-weight:650 }
+:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter .origin-exclude:is([aria-pressed=true],:hover) {
+    color:var(--exclude-color); background:var(--exclude-bg); font-weight:600;
+}
+:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter button:focus-visible {
+    outline:2px solid var(--study-mark); outline-offset:-2px;
+}
+.bio-origin-filter:has(.origin-search:not([hidden])) .origin-options { flex-basis:100% }
+:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter .origin-search {
+    flex:1; width:auto; min-width:135px; max-width:245px; font-size:12px; min-height:30px; height:30px;
+}
+#appContentShell .facet-group.facet-provenance { grid-template-columns:minmax(130px,1fr) minmax(0,3.5fr) }
+.facet-origins { grid-column:1/-1; min-width:0 }
+#appContentShell #bioPapersForm { grid-template-columns:minmax(140px,1.65fr) minmax(var(--period-min),1fr) minmax(130px,1fr) auto }
+#bioPapersSource { display:grid; gap:5px; color:var(--study-muted); font-size:12px; line-height:18px; }
+@container archive (max-width:965px) {
+    #appContentShell #bioPapersForm { grid-template-columns:minmax(130px,1fr) minmax(var(--period-min),1fr) }
+    #bioPapersForm .archive-filter-actions { grid-column:auto; justify-content:flex-end }
+}
+@container archive (max-width:635px) {
+    #appContentShell #bioPapersForm { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    #bioPapersForm .archive-filter-actions, #bioPapersForm.archive-interval .archive-title-search { grid-column:1/-1 }
+}
+@container archive (max-width:345px) {
+    #appContentShell #bioPapersForm { grid-template-columns:minmax(0,1fr) }
+}
+@media (max-width:850px) {
+    #appContentShell .facet-group.facet-provenance { grid-template-columns:minmax(0,1fr) }
+}
+.bio-origin-presets { display:flex; gap:5px; flex-wrap:wrap; margin-top:5px }
+#editorSection .bio-origin-preset {
+    min-height:25px; height:auto; width:auto; padding:3px 8px; border:1px solid var(--study-line);
+    border-radius:6px; background:var(--study-panel); color:var(--study-muted); font-size:12px; white-space:nowrap;
+}
+#editorSection .bio-origin-preset:is([aria-pressed=true],:hover), .bio-badge.bio-author-source, .dark .bio-badge.bio-author-source {
+    background:var(--study-gentle); border-color:var(--study-mark); color:var(--study-accent); font-weight:600;
+}
+
+/* Original papers · searchable master/detail view. */
+#originalsWorkspaceSection {
+    --ph-panel:var(--camp-surface,var(--study-panel)); --ph-bg:var(--camp-bg,var(--study-canvas));
+    --ph-line:var(--camp-edge,var(--study-line)); --ph-ink:var(--camp-ink,var(--study-ink));
+    --ph-muted:var(--camp-muted,var(--study-muted)); --ph-accent:var(--camp-accent,var(--study-accent));
+    --ph-soft:var(--camp-soft,var(--study-gentle));
+    color:var(--ph-ink); font-variant-numeric:tabular-nums;
+}
+#originalsWorkspaceSection [hidden] {display:none!important}
+#appContentShell #originalsWorkspaceSection .bio-workspace-content {
+    height:100%; display:grid; grid-template-rows:auto auto minmax(350px,1fr); gap:11px;
+    grid-template-columns:minmax(0,1fr); padding:16px clamp(12px,1.6vw,28px) 16px;
+}
+#appContentShell #originalsWorkspaceSection #bioPapersForm {
+    gap:12px 16px; padding:14px 18px 12px; background:var(--ph-panel); border-color:var(--ph-line);
+    grid-template-columns:minmax(170px,1.6fr) minmax(140px,1.2fr) minmax(max(145px,var(--period-min)),1.1fr) repeat(2,minmax(94px,.75fr)) minmax(135px,1fr);
+}
+#bioPapersForm :is(.ph-head,.ph-filters,.ph-years) {grid-column:1/-1}
+#bioPapersForm .ph-head {display:flex; justify-content:space-between; gap:4px 12px; align-items:center; flex-wrap:wrap}
+#bioPapersForm .ph-tabs {display:flex; padding:3px; background:var(--ph-bg); border-radius:9px; flex-wrap:wrap}
+#bioPapersForm .ph-head button {border:0; background:transparent; height:31px; font-size:13px; font-weight:550; padding-inline:14px; transition:background .16s,color .16s}
+#bioPapersForm .ph-tabs button {color:var(--ph-muted)}
+#bioPapersForm .ph-tabs button[aria-pressed=true] {color:var(--ph-accent); background:var(--ph-panel); box-shadow:0 1px 5px #0e24351a}
+#bioPapersForm .archive-filter-actions > button:last-child, #bioPapersForm #phMore {border:1px solid var(--ph-line); color:var(--ph-accent)}
+#bioPapersForm .archive-filter-actions > button:last-child i, #bioPapersForm #phMore i, #archiveSelectionBar button i {margin-right:6px}
+#bioPapersForm #phMore[aria-expanded=true], #bioPapersForm .ph-years button[aria-pressed=true] {
+    color:var(--ph-accent); background:var(--ph-soft); border-color:var(--ph-accent)
+}
+#bioPapersForm .ph-mode {display:flex; gap:2px}
+#bioPapersForm .ph-mode :is(#phMulti,#bioPapersPeriod) {
+    font-size:12px; color:var(--ph-accent); padding:0 5px; height:18px; border:none; background:transparent; font-weight:550;
+}
+#bioPapersForm .ph-mode :is(#phMulti,#bioPapersPeriod):is(:hover,[aria-pressed=true]) {background:var(--ph-soft)}
+#bioPapersForm .ph-year-summary {background:var(--ph-soft); color:var(--ph-accent); padding:0 10px; border-radius:8px; font-size:13px; line-height:36px}
+#bioPapersForm .ph-years {display:flex; flex-wrap:wrap; gap:6px; max-height:108px; overflow:auto}
+#bioPapersForm .ph-years button {background:var(--ph-panel); height:29px; border:1px solid var(--ph-line); color:var(--ph-muted)}
+#bioPapersForm .ph-filters {
+    display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px 14px;
+    border-top:1px solid var(--ph-line); padding-top:10px; align-items:end;
+}
+#bioPapersForm .ph-range {display:grid; gap:5px; color:var(--ph-muted); font-size:12px}
+#bioPapersForm .ph-range > div {display:flex; gap:6px; align-items:center}
+#bioPapersForm .ph-range input {flex:1; padding-inline:7px}
+#bioPapersForm .ph-topics {display:contents}
+#bioPapersForm .ph-topics .bio-taxonomy-source {grid-column:1/-1}
+#bioPapersForm .archive-filter-actions {display:flex; flex-wrap:wrap; gap:5px}
+#bioPapersForm #bioAnalyzeFilteredPapers {background:var(--ph-accent); color:var(--ph-panel)}
+#originalsWorkspaceSection .archive-batch-tools {background:var(--ph-bg)}
+#originalsWorkspaceSection .bio-originals-grid {
+    height:100%; grid-template-columns:clamp(304px,30%,410px) minmax(0,1fr); gap:14px; align-items:stretch; min-height:0;
+}
+#appContentShell #originalsWorkspaceSection #bioPapersList,
+#appContentShell #originalsWorkspaceSection #bioPaperDetail {
+    position:relative; min-width:0; min-height:0; margin:0; overflow:auto; scrollbar-width:thin; overscroll-behavior:auto;
+    border-radius:14px; border:1px solid var(--ph-line); background:var(--ph-panel);
+}
+#appContentShell #originalsWorkspaceSection #bioPapersList {align-content:start; gap:0; padding:6px;}
+#bioPapersList .archive-row {display:grid; grid-template-columns:24px minmax(0,1fr); padding:4px 0; gap:2px}
+#bioPapersList .archive-row + .archive-row {border-top:1px solid var(--ph-line)}
+#appContentShell #bioPapersList .archive-row > button.bio-paper-result {
+    background:transparent; box-shadow:none; border:1px solid transparent; padding:10px 12px;
+    border-radius:9px; display:grid; gap:5px; color:var(--ph-ink); text-align:left; line-height:1.5;
+    transition:background .18s ease,border-color .18s ease;
+}
+#appContentShell #bioPapersList .archive-row > button.bio-paper-result[aria-current=true] {
+    background:var(--ph-soft)!important; border-color:color-mix(in srgb,var(--ph-accent) 55%,var(--ph-panel))!important;
+    box-shadow:inset 3px 0 var(--ph-accent);
+}
+#bioPapersList .archive-row > .bio-paper-result strong {font-size:14px; font-weight:600;line-height:1.55}
+#originalsWorkspaceSection :is(.ph-card-top,.ph-card-meta,.ph-card-date,.ph-label) {
+    font-size:12px; font-weight:500; color:var(--ph-muted); display:flex; align-items:center; line-height:1.6;
+    flex-wrap:wrap; gap:4px 12px;
+}
+#bioPapersList .ph-card-top {padding-right:26px}
+#originalsWorkspaceSection .ph-code {color:var(--ph-accent); font-family:Consolas,monospace; font-size:13px; font-weight:600; overflow-wrap:anywhere}
+#originalsWorkspaceSection .ph-card-meta span:empty {display:none}
+#originalsWorkspaceSection .ph-highlight {color:var(--ph-accent);font-weight:600}
+#appContentShell #originalsWorkspaceSection button.ph-star {
+    display:grid; place-items:center; width:29px; height:29px; padding:0; color:var(--ph-muted); z-index:1;
+    border-radius:8px; line-height:1; border:0; background:transparent; align-self:start;
+}
+#bioPapersList .archive-row .ph-star {grid-area:1/2; justify-self:end; margin:6px 5px 0 0}
+#bioPapersList .archive-row .bio-paper-result {grid-area:1/2}
+#appContentShell #originalsWorkspaceSection button.ph-star:hover {background:var(--ph-soft); color:var(--ph-accent)}
+#appContentShell #originalsWorkspaceSection button.ph-star[aria-pressed=true] {color:var(--ph-accent)}
+#originalsWorkspaceSection .ph-empty {display:grid; gap:13px; justify-items:center; padding:42px 10px; color:var(--ph-muted)}
+#originalsWorkspaceSection .ph-empty i {font-size:32px; color:var(--ph-accent)}
+#originalsWorkspaceSection .ph-empty button {padding:6px 13px}
+#appContentShell #originalsWorkspaceSection #bioPaperDetail {padding:18px 22px; scroll-margin-top:52px}
+#bioPaperDetail .ph-reader-header {display:grid; gap:7px}
+#bioPaperDetail .ph-caption {display:flex; align-items:center; justify-content:space-between; gap:12px}
+#appContentShell #bioPaperDetail .ph-caption h2 {font-size:18px; color:var(--ph-ink); overflow-wrap:anywhere}
+#bioPaperDetail .ph-actions {margin-top:4px; flex-wrap:wrap; gap:7px}
+#appContentShell #bioPaperDetail .ph-actions > button, #bioPaperDetail .ph-menu > summary {
+    display:inline-flex; color:var(--ph-accent); font-size:13px; font-weight:600; align-items:center; gap:6px;
+    box-sizing:border-box; min-height:35px; padding:6px 11px; border:1px solid var(--ph-line); border-radius:8px;
+    background:var(--ph-panel); cursor:pointer; transition:background .16s;
+}
+#appContentShell #bioPaperDetail .ph-actions > button.glass-btn-primary {color:var(--ph-panel); background:var(--ph-accent); border-color:var(--ph-accent)}
+#appContentShell #bioPaperDetail .ph-actions > button.glass-btn-primary:hover {filter:brightness(.94)}
+#appContentShell #bioPaperDetail .ph-actions > button.glass-btn:hover, #bioPaperDetail :is(.ph-menu > summary:hover,.ph-menu[open] > summary) {background:var(--ph-soft)}
+#bioPaperDetail .ph-menu {display:contents}
+#bioPaperDetail .ph-menu > summary {list-style:none}
+#bioPaperDetail .ph-menu[open] > summary i {transform:rotate(180deg)}
+#bioPaperDetail .ph-links {display:flex; gap:6px; flex-wrap:wrap; width:100%; padding-top:4px}
+#bioPaperDetail .ph-links > :is(button,a) {display:inline-flex; gap:6px; align-items:center; padding:6px 9px; background:var(--ph-bg); color:var(--ph-ink); border-radius:7px; font-size:13px}
+#bioPaperDetail .ph-links > :is(button,a):hover {background:var(--ph-soft);color:var(--ph-accent)}
+#bioPaperDetail .ph-intro summary {font-size:13px; color:var(--ph-muted); cursor:pointer}
+#bioPaperDetail .ph-toolbar {
+    position:sticky; top:-18px; z-index:3; background:var(--ph-panel); padding:9px 0; gap:6px; display:flex;
+    align-items:center; flex-wrap:wrap; font-size:13px; color:var(--ph-muted); border-block:1px solid var(--ph-line);
+    scroll-margin-top:20px;
+}
+#appContentShell #bioPaperDetail .ph-toolbar :is(button,select) {
+    height:32px; border:1px solid var(--ph-line); border-radius:7px; background:var(--ph-panel); font-size:13px;
+    padding:0 9px; color:var(--ph-ink); font-weight:500
+}
+#bioPaperDetail .ph-toolbar select {min-width:100px; max-width:265px; flex:1; margin-right:auto; text-overflow:ellipsis}
+#appContentShell #bioPaperDetail .ph-toolbar button:is(:hover:enabled,[aria-pressed=true]) {color:var(--ph-accent); background:var(--ph-soft)}
+#bioPaperDetail .ph-toolbar button:disabled {opacity:.4}
+#bioPaperDetail .bio-original-questions {margin-top:0;gap:0}
+#bioPaperDetail .bio-original-question {scroll-margin-top:58px; padding-inline:3px}
+#bioPaperDetail .bio-original-question:first-child {border-top:0}
+#bioPaperDetail .bio-original-question.ph-match h3::after {content:'匹配'; display:inline-block; background:var(--ph-soft); color:var(--ph-accent); font-size:12px; margin-left:8px; padding:2px 7px; border-radius:7px}
+#bioPaperDetail .ph-material {background:var(--ph-bg); padding:12px; border-radius:10px}
+@keyframes ph-enter {from{opacity:.3; transform:translateY(5px)} to{opacity:1; transform:translateY(0)}}
+@keyframes ph-pulse {from{background:var(--ph-soft)} to{background:transparent}}
+@media (prefers-reduced-motion:no-preference) {
+    #originalsWorkspaceSection :is(.ph-reader-header,.ph-years,.ph-filters,.ph-links,.ph-material,.ph-star[aria-pressed=true] i) {animation:ph-enter .21s ease-out}
+    #bioPaperDetail .ph-pulse {animation:ph-pulse 1.2s ease}
+}
+@container archive (max-width:1030px) {
+    #appContentShell #originalsWorkspaceSection #bioPapersForm {grid-template-columns:repeat(2,minmax(0,1fr)) minmax(var(--period-min),1fr); gap:9px 12px}
+    #bioPapersForm .archive-filter-actions {grid-column:auto}
+    #originalsWorkspaceSection .bio-originals-grid {grid-template-columns:minmax(255px,32%) minmax(0,1fr)}
+    #bioPapersForm .ph-filters {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container archive (max-width:730px) {
+    #appContentShell #originalsWorkspaceSection .bio-workspace-content {height:auto; grid-template-rows:auto auto auto}
+    #appContentShell #originalsWorkspaceSection #bioPapersForm {grid-template-columns:repeat(2,minmax(0,1fr)); padding:12px;}
+    #bioPapersForm .archive-filter-actions, #bioPapersForm.archive-interval .archive-years {grid-column:1/-1}
+    #bioPapersForm .ph-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
+    #bioPapersForm .ph-tabs > button {padding-inline:7px}
+    #originalsWorkspaceSection .bio-originals-grid {grid-template-columns:minmax(0,1fr)}
+    #appContentShell #originalsWorkspaceSection #bioPapersList {max-height:300px; overscroll-behavior:auto}
+    #appContentShell #originalsWorkspaceSection #bioPaperDetail {padding-inline:13px; overflow:visible}
+    #bioPaperDetail .ph-toolbar {top:40px}
+    #bioPaperDetail .bio-original-question {scroll-margin-top:145px}
+}
+@container archive (max-width:420px) {
+    #appContentShell #originalsWorkspaceSection #bioPapersForm {grid-template-columns:minmax(0,1fr)}
+    #bioPapersForm .ph-filters {grid-template-columns:minmax(0,1fr)}
+    #bioPapersForm .archive-filter-actions {justify-content:flex-start}
+}
+
+#bioPapersForm .ph-head .archive-filter-actions {justify-content:flex-end}
+#bioPapersForm .ph-head .archive-filter-actions button {padding-inline:10px}
+#bioPapersForm #bioPapersSource .ph-source-trigger {
+    display:flex; align-items:center; justify-content:space-between; gap:9px; padding:0 10px;
+    width:100%; min-width:0; background:var(--ph-bg); color:var(--ph-ink); border:1px solid var(--ph-line);
+}
+#bioPapersSource .ph-source-trigger span {min-width:0; overflow:hidden; text-overflow:ellipsis}
+#bioPapersSource .ph-source-trigger i {font-size:11px; transition:transform .16s}
+#bioPapersSource .ph-source-trigger[aria-expanded=true] i {transform:rotate(180deg)}
+#bioPapersForm #bioPapersSource .ph-source-trigger:is([aria-expanded=true],[data-mode=include],[data-mode=exclude]) {
+    color:var(--ph-accent); background:var(--ph-soft); border-color:var(--study-mark);
+}
+#bioPapersSource .ph-source-panel {
+    position:fixed; margin:0; padding:10px; box-sizing:border-box; border:1px solid var(--ph-line);
+    background:var(--ph-panel); color:var(--ph-ink); border-radius:14px;
+    box-shadow:0 12px 40px #04182624; max-width:calc(100vw - 24px);
+}
+#bioPapersSource .ph-source-panel:popover-open {display:flex; flex-direction:column; gap:8px}
+#bioPapersSource .ph-source-panel:not([popover]):not([hidden]) {display:flex; flex-direction:column; gap:8px; z-index:100}
+#bioPapersSource .ph-source-head {display:flex; align-items:center; gap:6px}
+#bioPapersSource .ph-source-head input {flex:1;min-width:0}
+#bioPapersSource .ph-source-head button {flex:0 0 auto}
+#bioPapersSource #phSourceHelp {padding:0 8px;color:var(--ph-muted);font-size:13px}
+#bioPapersSource .ph-source-head button:disabled {color:var(--ph-muted);opacity:.7}
+#bioPapersSource .ph-source-panel p {padding:10px;color:var(--ph-muted);font-size:14px}
+#phSourceList {overflow:auto; display:grid; min-height:0; gap:3px; scrollbar-width:thin; grid-auto-rows:max-content}
+#bioPapersForm #phSourceList button {
+    background:transparent; display:flex; align-items:center; justify-content:space-between; text-align:left;
+    gap:9px; padding:9px; color:var(--ph-ink); white-space:normal; height:auto; font-size:14px;
+    user-select:none; touch-action:manipulation; line-height:1.55; overflow-wrap:anywhere;
+}
+#phSourceList button b {flex:none;white-space:nowrap;font-weight:500;color:var(--ph-muted)}
+#bioPapersForm #phSourceList button:hover {background:var(--ph-bg)}
+#bioPapersForm #phSourceList button[aria-selected=true] {color:var(--ph-accent); background:var(--ph-soft); font-weight:600}
+#bioPapersSource button[data-mode=exclude] span {text-decoration:line-through; text-decoration-thickness:1.5px}
+#originalsWorkspaceSection .ph-kind {padding:1px 7px;color:var(--ph-accent);background:var(--ph-soft);border-radius:6px;font-weight:600}
+#bioPaperDetail .ph-structure {border:1px solid var(--ph-line);border-radius:9px;background:var(--ph-bg)}
+#bioPaperDetail .ph-structure summary {display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;padding:8px 11px;cursor:pointer;list-style:none;font-size:13px}
+#bioPaperDetail .ph-structure summary i {margin-left:auto;color:var(--ph-muted);transition:transform .17s}
+#bioPaperDetail .ph-structure[open] summary i {transform:rotate(180deg)}
+#bioPaperDetail .ph-structure-body {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:12px 24px;padding:12px;background:var(--ph-panel);border-top:1px solid var(--ph-line);border-radius:0 0 9px 9px}
+#bioPaperDetail .ph-structure-body h3 {font-size:14px;font-weight:600;margin-bottom:5px}
+#bioPaperDetail .ph-structure-body p {margin:8px 0 0;font-size:13px;line-height:1.65;color:var(--ph-muted)}
+#bioPaperDetail .ph-structure-body section>div {display:grid;grid-template-columns:5.3em minmax(0,1fr) 3.4em 3.5em;align-items:center;gap:7px;font-size:13px;line-height:1.95}
+#bioPaperDetail .ph-structure-body b {font-weight:500;text-align:right;white-space:nowrap}
+#bioPaperDetail .ph-structure-body b:last-child {color:var(--ph-muted)}
+#bioPaperDetail .ph-bar {height:6px;border-radius:8px;background:var(--ph-bg);overflow:hidden}
+#bioPaperDetail .ph-bar:before {content:"";display:block;width:var(--share);height:100%;background:var(--study-mark);border-radius:inherit}
+@container archive (max-width:730px){
+    #bioPapersForm .ph-head .archive-filter-actions {justify-content:flex-start}
+    #bioPapersForm .ph-head .archive-filter-actions button {padding-inline:7px}
+    #bioPapersForm .ph-head {gap:8px}
+}
+@container archive (max-width:420px){
+    #appContentShell #originalsWorkspaceSection #bioPapersForm {grid-template-columns:repeat(2,minmax(0,1fr))}
+    #bioPapersForm .ph-head .archive-filter-actions {display:grid;grid-template-columns:1fr 1fr; width:100%}
+}
+@container archive (max-width:345px){
+    #appContentShell #originalsWorkspaceSection #bioPapersForm {grid-template-columns:minmax(0,1fr)}
+    #bioPapersForm .ph-head .archive-filter-actions {display:flex}
+}
+
