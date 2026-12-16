@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import http.client
 import json
 import os
 from pathlib import Path
@@ -92,10 +93,12 @@ class GitHub:
         self.token = credential()
         self.opener = urllib.request.build_opener(_Redirect())
 
-    def get(self, path, *, binary=False):
+    def get(self, path, *, binary=False,byte_range=None):
         _require(path.startswith("/") and not path.startswith("//"))
         req = urllib.request.Request(API + path, headers={"User-Agent": "BioBank-Updater",
             "Accept": "application/octet-stream" if binary else "application/vnd.github+json"})
+        if byte_range is not None:
+            req.add_header("Range",f"bytes={byte_range[0]}-{byte_range[1]}")
         req.add_unredirected_header("Authorization", "Bearer " + self.token)
         for attempt in range(3):
             try:
@@ -230,6 +233,64 @@ def notify(kind, version, state, message, done=0, total=0):
         _save("task", dict(kind=kind,version=version,status=state,message=message,done=done,total=total))
 
 
+def _receive(client, aid, part, target, offset, progress):
+    """Reuse local bytes only after verifying the complete signed part digest."""
+    length=part["bytes"]
+    target.seek(0,os.SEEK_END)
+    count=min(length,max(0,target.tell()-offset))
+    target.seek(offset)
+    digest=hashlib.sha256()
+    remaining=count
+    while remaining:
+        block=target.read(min(BLOCK,remaining))
+        if not block:
+            raise UpdateError("请检查本机更新缓存的读取权限")
+        digest.update(block)
+        remaining-=len(block)
+    failures=0
+    corrupt=0
+    while True:
+        if count==length:
+            if digest.hexdigest()==part["sha256"]:
+                progress(count)
+                return
+            corrupt+=1
+            target.truncate(offset)
+            if corrupt>=3:
+                raise UpdateError("分卷校验出现差异，请重新检查更新")
+            digest=hashlib.sha256()
+            count=0
+        stop=min(count+4*BLOCK,length)-1
+        try:
+            with client.get(_asset_path(aid),binary=True,byte_range=(count,stop)) as src:
+                if src.status==206:
+                    _require(src.headers.get("Content-Range")==f"bytes {count}-{stop}/{length}",
+                             "分段位置校验失败，请检查下载连接。")
+                    end=stop+1
+                else:
+                    # A server may send the full object when Range is ignored.
+                    _require(src.status==200)
+                    end=length
+                    count=0
+                    digest=hashlib.sha256()
+                target.seek(offset+count)
+                while count<end:
+                    raw=src.read(min(128*1024,end-count))
+                    if not raw:
+                        raise EOFError()
+                    target.write(raw)
+                    digest.update(raw)
+                    count+=len(raw)
+                    progress(count)
+                _require(not src.read(1),"分段长度校验失败，请重新检查更新。")
+            failures=0
+        except (OSError,EOFError,http.client.HTTPException,UpdateError) as err:
+            failures+=1
+            if failures>=5:
+                raise UpdateError("下载进度已保存，重新点击更新可继续下载。") from err
+            time.sleep(0.6*failures)
+
+
 def _download(kind,entry):
     data = validate(entry["envelope"],kind)
     version,total = data["version"],data["bytes"]
@@ -238,36 +299,24 @@ def _download(kind,entry):
     home=directory()
     _require(shutil.disk_usage(home).free > total * 2, "请先为下载和校验腾出磁盘空间")
     archive=home/"download.zip"
-    _require(not archive.is_symlink() and not loc._link(home))
+    _require(not loc._link(archive) and not loc._link(home))
     done=0
     last=0
-    with archive.open("wb") as target:
+    def report(count):
+        nonlocal last
+        if time.monotonic()-last>0.7:
+            notify(kind,version,"downloading","正在下载并校验分卷",done+count,total)
+            last=time.monotonic()
+    same=_read("partial").get("sha256")==data["sha256"]
+    if not same or not archive.is_file():
+        with archive.open("wb"):
+            pass
+        _save("partial",dict(sha256=data["sha256"]))
+    with archive.open("r+b") as target:
         for part,aid in zip(data["parts"],entry["ids"]):
-            count=0
-            for trial in range(4):
-                count=0
-                target.seek(done)
-                digest=hashlib.sha256()
-                try:
-                    with client.get(_asset_path(aid),binary=True) as src:
-                        while count < part["bytes"]:
-                            block=src.read(min(BLOCK,part["bytes"]-count))
-                            if not block:
-                                break
-                            target.write(block)
-                            digest.update(block)
-                            count+=len(block)
-                            if time.monotonic()-last>0.7:
-                                notify(kind,version,"downloading","正在下载并校验分卷",done+count,total)
-                                last=time.monotonic()
-                        if count==part["bytes"] and digest.hexdigest()==part["sha256"] and not src.read(1):
-                            break
-                except (OSError,EOFError):
-                    pass
-                time.sleep(trial+0.3)
-            else:
-                raise UpdateError("分卷校验中断，请重新检查更新")
-            done+=count
+            _receive(client,aid,part,target,done,report)
+            done+=part["bytes"]
+        target.truncate(done)
     notify(kind,version,"downloading","正在核对文件和本机数据",done,total)
     _require(done==total and loc._digest(archive)==data["sha256"])
     message="文件及版本签名已校验。"
@@ -311,7 +360,7 @@ def prepare(body):
 def cancel():
     with LOCK:
         _require(_read("task").get("status")!="downloading","下载完成后可取消本次安装")
-        for name in ("pending.json","download.zip","task.json"):
+        for name in ("pending.json","download.zip","task.json","partial.json"):
             (directory()/name).unlink(missing_ok=True)
         return status()
 
@@ -321,7 +370,7 @@ def register(app):
     from fastapi.responses import JSONResponse
     if _read("task").get("status")=="downloading" and not _read("pending"):
         notify("program" if _read("task").get("kind")=="program" else "data",
-               _read("task").get("version",""),"error","上次下载中断，可重新检查并下载")
+               _read("task").get("version",""),"error","下载进度已保存，重新点击更新可继续下载。")
     def run(func,*args):
         try:
             return JSONResponse(func(*args),headers={"Cache-Control":"no-store"})

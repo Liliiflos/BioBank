@@ -33,6 +33,7 @@ def apply_pending():
         gh.notify(kind if kind in gh.KINDS else "program",version,"error","更新已暂停。"+message)
     (gh.directory()/"pending.json").unlink(missing_ok=True)
     archive.unlink(missing_ok=True)
+    (gh.directory()/"partial.json").unlink(missing_ok=True)
     print(message,flush=True)
 
 

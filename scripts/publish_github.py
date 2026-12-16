@@ -20,7 +20,7 @@ from mathbank.paths import PROJECT_ROOT
 from scripts.sign_release import sign
 
 OWNER=GITHUB_REPO.split("/")[0]
-CHUNK=64 * gh.BLOCK
+CHUNK=8 * gh.BLOCK
 TAG="biobank-"+__version__.split(".")[-1]
 BRANCH="main"
 
@@ -35,7 +35,7 @@ def signed_parts(source, dest, kind, version, notes):
     sha=hashlib.sha256()
     dest.mkdir(exist_ok=True,parents=True)
     with source.open("rb") as stream:
-        for block in iter(lambda:stream.read(CHUNK),b""):
+        for block in iter(lambda:stream.read(CHUNK if kind=='program' else 32*gh.BLOCK),b""):
             name=f"biobank-{kind}.zip.{len(parts)+1:03d}"
             sha.update(block)
             digest=hashlib.sha256(block).hexdigest()
@@ -143,7 +143,7 @@ def upload_source(client, files, work):
                  GIT_CONFIG_KEY_0="http.https://github.com/.extraheader",GIT_CONFIG_VALUE_0="AUTHORIZATION: basic "+header)
         subprocess.run(["git","-c","credential.helper=","push","origin",BRANCH],cwd=git,
                        env=env,check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
-    require(client.read(gh.BASE+"/commits/"+BRANCH)["sha"]==sha,"请核对上传提交")
+    require(client.read(gh.BASE+"/git/ref/heads/"+BRANCH)["object"]["sha"]==sha,"请核对上传提交")
     return sha
 
 
@@ -183,7 +183,7 @@ def publish(client,sha,assets,tag):
                 if seen.get("digest")==digest and seen["size"]==f.stat().st_size:
                     print(f.name,seen["size"],"OK",flush=True)
                     return
-                if seen["state"]=="starter" and seen["size"]==0:
+                if seen["state"]=="starter" and not seen.get("digest") and attempt>=2:
                     client.write(gh.BASE+"/releases/assets/"+str(seen["id"]),{},method="DELETE")
                 else:
                     raise ValueError("发布草稿内已有同名的其他文件，请核对 "+f.name)

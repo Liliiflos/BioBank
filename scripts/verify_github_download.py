@@ -85,9 +85,15 @@ def verify(home):
                 assets.append(dict(name=name, id=aid, state="uploaded", size=len(raw)))
                 api[gh._asset_path(aid)] = raw
 
-        def get(path, *, binary=False):
+        def get(path, *, binary=False,byte_range=None):
             value = api[path]
             check.assertEqual(binary, isinstance(value, bytes))
+            if byte_range is not None:
+                start,end=byte_range
+                body=io.BytesIO(value[start:end+1])
+                body.status=206
+                body.headers={"Content-Range":f"bytes {start}-{end}/{len(value)}"}
+                return body
             return io.BytesIO(value if binary else json.dumps(value).encode())
 
         jobs = []
@@ -114,6 +120,13 @@ def verify(home):
             for change in [dict(private=False), dict(owner={"id": 0}), dict(full_name="other/repo")]:
                 with patch.dict(repo, change), check.assertRaises(gh.UpdateError):
                     gh.check()
+            partial=io.BytesIO(BLOCKS[0][:2])
+            one=fixture("program","99.1.0+biobank.1",PROGRAM)["payload"]["parts"][0]
+            stream=Mock()
+            stream.get.side_effect=[EOFError(), get(gh._asset_path(11),binary=True,byte_range=(2,len(BLOCKS[0])-1))]
+            gh._receive(stream,11,one,partial,0,lambda n:None)
+            check.assertEqual(partial.getvalue(),BLOCKS[0])
+            check.assertEqual(stream.get.call_args.kwargs["byte_range"],(2,len(BLOCKS[0])-1))
             descriptor = gh._asset_path(10)
             invalid = dict(json.loads(api[descriptor]), signature=DATA)
             with patch.dict(api, {descriptor: json.dumps(invalid).encode()}), check.assertRaises(gh.UpdateError):
