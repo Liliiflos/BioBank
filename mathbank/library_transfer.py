@@ -29,7 +29,7 @@ from sqlalchemy.orm import selectinload
 
 from mathbank import __version__
 from mathbank.bio_taxonomy import normalize_bio_topics
-from mathbank.bio_sources import normalize_citation
+from mathbank.bio_sources import normalize_citation, validate_source_metadata
 from mathbank.content_sources import (
     CONTENT_SOURCES_JSON_NAME, CONTENT_SOURCES_NOTICE_NAME,
     content_source_export_files, validate_content_sources,
@@ -81,7 +81,7 @@ _RECORD_FIELDS = set(_TEXT_FIELDS) | {"id", "sub_knowledge", "knowledge_points",
     "tikz_reference_image_path", "content_tikz_assets", "answer_tikz_assets", "figure_align",
     "figure_align_custom", "figure_size", "image_layouts", "usage_count", "created_at",
     "active_version_code", "curriculum_mappings", "source_labels", "question_references", "bio_topics",
-    "source_year", "original_number"}
+    "source_year", "original_number", "source_category", "institution"}
 _POINT_FIELDS = {"code", "name", "original_name", "source", "aliases", "curriculum_paths",
                  "role", "status", "position", *METADATA_FIELDS}
 _REFERENCE_FIELDS = ("field", "start", "end", "text", "label_key", "book_key",
@@ -378,6 +378,7 @@ class _RecordValidator:
             _text(record.get(field, ""), field, maximum, empty=field != "content",
                   nullable=field in _NULLABLE_LOCATION_FIELDS)
         normalize_citation(record.get("source"), record.get("source_year"), record.get("original_number"))
+        validate_source_metadata(record)
         if record.get("figure_align", "right") not in ("right", "center", "bottom_left", "bottom_right") or record.get("figure_size", "auto") not in ("auto", "small", "medium", "large"):
             raise ValueError("分享包插图排版无效")
         if type(record.get("figure_align_custom", False)) is not bool:
@@ -910,6 +911,16 @@ def export_library_zip(db, output_path: Path, *, uploads_dir: Path,
                             "bio_group", "bio_topic_status", "bio_difficulty"):
                     record.pop(key, None)
                 record["bio_topics"] = [{"id": row.topic_id, "role": row.role} for row in question.bio_topics]
+                # Only explicit metadata needs to travel. Older citations still
+                # use their raw source, retaining compatibility with earlier ZIPs.
+                origin = question.bio_origin
+                meta = origin.paper if origin and origin.paper.source == question.source else question.bio_citation
+                record.pop("source_category", None)
+                record.pop("institution", None)
+                if meta and meta.source_category:
+                    record["source_category"] = meta.source_category
+                    if meta.institution:
+                        record["institution"] = meta.institution
                 # UI serialization hides AI references and review-only images.
                 record["image_paths"] = list(question.image_paths)
                 validator.validate(record)
@@ -1198,7 +1209,7 @@ def import_library_zip(db, archive_path: Path, *, uploads_dir: Path, active_vers
             question.source, year, number = normalize_citation(
                 question.source, record.get("source_year"), record.get("original_number"),
             )
-            question.bio_citation = BioQuestionCitation(year=year, number=number)
+            question.bio_citation = BioQuestionCitation(year=year, number=number, **validate_source_metadata(record))
             question.bio_topics.extend(BioQuestionTopic(**record) for record in normalize_bio_topics(record["bio_topics"]))
             if first_order is not None:
                 question.display_order = first_order + index - 1

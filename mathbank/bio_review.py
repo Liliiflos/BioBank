@@ -12,6 +12,7 @@ from .question_duplicate_service import (bio_recall_index, find_indexed_candidat
 from .question_references import (_question_occurrences, extract_source_labels, sync_question_references,
                                   sync_question_source_labels)
 from .question_ordering import sequence_mapping
+from .question_search import question_source_fields
 
 
 DUPLICATE_SCAN_VERSION = 2
@@ -211,7 +212,8 @@ def duplicate_candidate_items(db, question_id):
     numbers = sequence_mapping(db, [item.id for _, item in rows])
     return [{
         "id": item.id, "seq_num": numbers.get(item.id), "content": item.content,
-        "source": item.source, "source_paper": item.bio_origin.paper.to_dict() if item.bio_origin else None,
+        "source": item.source, **question_source_fields(item),
+        "source_paper": item.bio_origin.paper.to_dict() if item.bio_origin else None,
         "source_year": item.bio_citation.year if item.bio_citation else None,
         "original_number": item.bio_citation.number if item.bio_citation else None,
         "classification": match.classification, "similarity": match.score,

@@ -23,6 +23,7 @@ import zlib
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
+from .bio_sources import source_fields
 
 from mathbank.paths import DATABASE_FILE, PROJECT_ROOT, TEACHING_FILE
 
@@ -207,13 +208,23 @@ def _resolve_papers(exams, details=None, revisions=None):
                     row["questionId"] = None
 
 
+def _source_columns(bank):
+    # This read-only connection also serves v19 packages before the next launch.
+    columns = {row[1] for row in bank.execute("PRAGMA table_info(bio_source_papers)")}
+    return ("p.source_category,p.institution" if {"source_category", "institution"} <= columns
+            else "NULL source_category,NULL institution")
+
+
 def _paper_list():
     with closing(_bank()) as bank:
-        rows = _rows(bank, """
+        rows = _rows(bank, f"""
             SELECT 'source:'||p.id paperKey,p.title,p.year,p.source,p.expected_count count,
+                   {_source_columns(bank)},
                    CASE WHEN count(q.score)=p.expected_count THEN round(sum(q.score),4) END totalScore
               FROM bio_source_papers p LEFT JOIN bio_question_origins q ON q.paper_id=p.id
              GROUP BY p.id ORDER BY year DESC,p.title""")
+        for row in rows:
+            row.update(source_fields(row["source"], row["source_category"], row["institution"]))
         rows += _rows(bank, """
             SELECT 'saved:'||p.id paperKey,p.title,substr(p.created_at,1,4) year,
                    '我的试卷' source,count(q.id) count,p.total_score totalScore
@@ -229,10 +240,12 @@ def _paper(key):
     kind, _, search = key.partition(":")
     with closing(_bank()) as bank:
         if kind == "source":
-            paper = bank.execute("""SELECT title,year,source,expected_count count,digest paperRevision FROM bio_source_papers
+            paper = bank.execute(f"""SELECT title,year,source,expected_count count,digest paperRevision,
+                                   {_source_columns(bank)} FROM bio_source_papers p
                                    WHERE id=?""", (search,)).fetchone()
             if not paper:
                 raise ValueError("请重新选择原卷")
+            paper = dict(paper, **source_fields(paper["source"], paper["source_category"], paper["institution"]))
             fields = """o.position,o.number,o.section,o.score,o.question_id questionId,
                         q.question_type questionType,q.difficulty,t.topic_id topicId"""
             rows = _rows(bank, f"""SELECT {fields}

@@ -13,8 +13,8 @@ from scripts import install_program as app
 from scripts import release_overlay as overlay
 
 
-OLD = "3.1.1+biobank.18"
-NEW = "3.1.1+biobank.19"
+OLD = "3.1.1+biobank.20"
+NEW = "3.2.0"
 
 
 def manifest(files, version):
@@ -98,6 +98,22 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.install()["status"], "unchanged")
         self.assertEqual(app.recover(self.root)["status"], "clean")
         self.check_personal()
+
+    def test_bridge_followed_by_regular_release(self):
+        self.package(prefix=app.LEGACY_PREFIX, overrides={app.MANIFEST: manifest(self.new,app.BRIDGE_MANIFEST)})
+        self.assertEqual(self.install()["version"], NEW)
+        self.assertEqual(overlay.apply_release_overlay(self.root,app.PLATFORM)["status"],"unchanged")
+        self.new["main.py"]=b"next version"
+        self.package(overrides={app.MANIFEST: manifest(self.new,"3.2.1")})
+        self.assertEqual(app.install(self.root,self.archive,"3.2.1")["version"], "3.2.1")
+        self.assertEqual((self.root/"main.py").read_bytes(),b"next version")
+        self.check_personal()
+
+    def test_bridge_rejects_other_version_suffixes(self):
+        self.package(prefix=app.LEGACY_PREFIX, overrides={app.MANIFEST: manifest(self.new,NEW+"+biobank.1")})
+        with self.assertRaises(app.InstallError):
+            self.install()
+        self.check_original()
 
     def test_manifest_and_member_integrity(self):
         for values in ({"main.py": b"bad version"}, {"python/python.exe": b"altered"},

@@ -30,8 +30,8 @@ from .bio_groups import manifest_groups
 from .bio_group_layout import FORM_RULES
 from .bio_paper import MARKDOWN_IMAGE, MAX_PACKAGE_BYTES, estimate_for_item, image_ids, question_parts, read_paper_package, replace_images
 from .bio_review import duplicate_candidate_items
-from .bio_sources import LEAGUE_SOURCE, source_and_year
-from .question_search import filter_source_labels, source_choices
+from .bio_sources import LEAGUE_SOURCE, source_and_year, source_fields
+from .question_search import filter_source_labels, source_choices, source_catalog, question_source_fields
 from .bio_taxonomy import normalize_bio_topics, taxonomy
 from .bio_visual import package_has_visual
 from .database import BioDuplicatePair, BioQuestionCitation, BioQuestionGroup, BioQuestionOrigin, BioQuestionProfile, BioQuestionTopic, BioSourcePaper, Question, get_db
@@ -141,6 +141,7 @@ class _ImportPreviews:
 def summary(package):
     paper = {key: package.paper[key] for key in ("id", "title", "source", "year")}
     paper = normalized_paper(paper)
+    paper.update(source_fields(paper["source"], package.paper.get("source_category"), package.paper.get("institution")))
     material = package.materials
     groups = manifest_groups(package.data)
     return {"paper": paper, "question_count": len(package.questions), "group_count": len(groups), "questions": [
@@ -176,8 +177,19 @@ def import_package(db, package, uploads_dir, uploads_prefix, index_question):
         if paper and paper.digest != digest:
             archived = json.loads(zlib.decompress(paper.package))
             archived["paper"] = normalized_paper(archived["paper"])
-            if archived != {**package.data, "paper": normalized_paper(package.paper)}:
+            incoming = normalized_paper(package.paper)
+            # Allow adding a missing classification to a legacy edition. Keep
+            # the original digest used by linked grades and saved papers stable.
+            for key in ("source_category", "institution"):
+                archived["paper"].pop(key, None)
+                incoming.pop(key, None)
+            if archived != {**package.data, "paper": incoming}:
                 raise HTTPException(409, "此试卷 ID 已对应一份入库原卷，请核对文件内容。不同版本可使用独立试卷 ID。")
+            if "source_category" in package.paper:
+                metadata = (package.paper["source_category"], package.paper.get("institution"))
+                if paper.source_category and (paper.source_category, paper.institution) != metadata:
+                    raise HTTPException(409, "此试卷 ID 已有另一组来源分类，请核对机构与试卷 ID。")
+                paper.source_category, paper.institution = metadata
         if paper is None:
             paper = BioSourcePaper(**normalized_paper(package.paper), expected_count=len(package.questions),
                                    digest=digest, package=archive.getvalue())
@@ -398,7 +410,7 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
             raise HTTPException(404, "题库中尚待收录该试题。")
         from .question_ordering import sequence_mapping
         current = {"id": question.id, "seq_num": sequence_mapping(db, [question.id]).get(question.id),
-                   "source": question.source, "content": question.content,
+                   "source": question.source, "content": question.content, **question_source_fields(question),
                    "source_paper": question.bio_origin.paper.to_dict() if question.bio_origin else None,
                    "source_year": question.bio_citation.year if question.bio_citation else None,
                    "original_number": question.bio_citation.number if question.bio_citation else None}
@@ -525,7 +537,8 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
         if not 0 <= low <= high <= 1:
             raise HTTPException(422, "难度系数范围为 0 至 1，起点应小于等于终点。")
         # Choices always span the archive, including years outside the current result.
-        archive = db.query(BioSourcePaper.year, BioSourcePaper.source).all()
+        archive = db.query(BioSourcePaper.year, BioSourcePaper.source,
+                           BioSourcePaper.source_category, BioSourcePaper.institution).all()
         count = db.query(func.count(BioQuestionOrigin.question_id)).filter(
             BioQuestionOrigin.paper_id == BioSourcePaper.id).correlate(BioSourcePaper).scalar_subquery()
         query = db.query(BioSourcePaper, count)
@@ -571,6 +584,7 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
             "has_unknown_year": any(row.year is None for row in archive),
             "sources": [name for name in source_choices(source_counts) if name in source_counts],
             "source_counts": dict(source_counts),
+            "source_catalog": source_catalog(db, archive, include_shared=False),
         }
 
     @router.get("/papers/{paper_id}")
@@ -613,7 +627,16 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
     @router.get("/papers/{paper_id}/package")
     def source_package(paper_id: str, db: Session = Depends(get_db)):
         paper = get_source_paper(db, paper_id)
-        return download(zlib.decompress(paper.package), "application/json", f"{paper.id}.json")
+        raw = zlib.decompress(paper.package)
+        if paper.source_category:
+            # A legacy archived file can have its classification added later.
+            data = json.loads(raw)
+            if "source_category" not in data["paper"]:
+                data["paper"]["source_category"] = paper.source_category
+                if paper.institution:
+                    data["paper"]["institution"] = paper.institution
+                raw = json.dumps(data, separators=(",", ":")).encode()
+        return download(raw, "application/json", f"{paper.id}.json")
 
     @router.get("/papers/{paper_id}/word")
     def source_word(paper_id: str, answers: bool = False, db: Session = Depends(get_db)):

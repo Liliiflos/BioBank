@@ -173,7 +173,7 @@ function paperList(keys){
     return {name:'试卷目录',rows:[['试卷编号','试卷名称','来源','年份','题量','满分','关联成绩次数','最近成绩日期'],...keys.map(k=>{
         const p=index.get(k),u=Campus.usage(k);
         const original=k.startsWith('source:') && window.BioSources?.label;
-        return [code(k),original ? BioSources.corrected(p.title) : p.title,original ? BioSources.label(p.source) : p.source,p.year,p.count,p.totalScore,u.count,u.lastDate];
+        return [code(k),original ? BioSources.corrected(p.title) : p.title,original ? BioSources.label(p) : p.source,p.year,p.count,p.totalScore,u.count,u.lastDate];
     })]};
 }
 function gradeList(ids){

@@ -1,5 +1,7 @@
 # GitHub 私有发布与更新
 
+程序版本按主版本、次版本、修订号排列，例如 3.2.0。题库沿用独立的日期版本。历史客户端可通过兼容更新包升级至 3.2.0。
+
 ## 使用更新
 
 1. 在本机通过 Git Credential Manager 登录项目所有者账号。也可使用 GitHub CLI 的 gh auth login，或给题库进程设置仅有该私库内容读取权限的 BIOBANK_GITHUB_TOKEN。

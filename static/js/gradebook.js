@@ -436,7 +436,7 @@ async function bind(id){
     hint();
     function hint(){
         const p=paper($('gbPaper').value);
-        $('gbHint').innerHTML=p?pill(p.paperKey.startsWith('source:') && window.BioSources?.label ? BioSources.label(p.source):p.source)+' '+pill(p.count+' 题')+' '+pill('卷面满分 '+N(p.totalScore),p.totalScore!==e.totalScore?'warm':''):'';
+        $('gbHint').innerHTML=p?pill(p.paperKey.startsWith('source:') && window.BioSources?.label ? BioSources.label(p):p.source)+' '+pill(p.count+' 题')+' '+pill('卷面满分 '+N(p.totalScore),p.totalScore!==e.totalScore?'warm':''):'';
         const btn=root.querySelector('[data-act=saveLink]');
         btn.disabled=$('gbPaper').value===e.paperKey;
         btn.textContent=p?'确认关联':'解除关联';

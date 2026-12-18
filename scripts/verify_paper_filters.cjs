@@ -3,11 +3,11 @@
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
-const {label,corrected,choices,institutions} = require('../static/js/bio-sources.js');
+const {label,corrected,presets,directory,matches} = require('../static/js/bio-sources.js');
 const origin = 'http://paper-picker.test';
 const assets = path.join(__dirname,'..','static');
 
-for (const name of institutions) assert.equal(label(name+'生物竞赛'),name);
+for (const name of ['猿辅导','质心','万邦','宇生社','北斗学友','金石为开','汇智起航','愿程','学大伟业','恒博教育']) assert.equal(label(name+'生物竞赛'),name);
 for (const name of ['IBO','USABO','BBO','台湾生物竞赛','臺灣生物奧林匹亞']) assert.equal(label(name),'国际竞赛');
 assert.equal(label('巴蜀中学高三'), '学校考试');
 assert.equal(label('北斗题库五年优选'), '北斗学友');
@@ -18,12 +18,39 @@ assert.equal(label('远程根基计划1'),'愿程');
 assert.equal(corrected('远程根基计划1'),'愿程根基计划1');
 assert.equal(label('配套习题'), '其他');
 
-const rows = ['联赛题目','远程根基计划1','北斗学友','北斗题库五年优选','台湾地区'].map((source,i)=>({
+const rows = ['联赛题目','远程根基计划1','北斗学友','北斗题库五年优选','台湾地区',
+    '联训试卷','新机构 · 花卉','新机构 · 环境','联训试卷'].map((source,i)=>({
+    ...(i>4?{source_category:'培训机构',institution:i===8?'小众机构':'新机构'}:{}),
     id:'p'+i, title:source+' · 第'+(i+1)+'卷', source, year:2022+i, question_count:1, expected_count:1,
     paper_kind:i<2?'single':'comprehensive',difficulty_level:i===1?'hard':'easy',difficulty_coefficient:i===1?0.6:0.1,
     difficulty_counts:{hard:i===1?1:0,easy:i===1?0:1},subject_counts:{细胞生物学:1},visual_count:i===1?1:0
 }));
-const papers = rows.map(p=>({title:p.title,year:p.year,source:p.source,key:'source:'+p.id,kind:'source',count:1}));
+const papers = rows.map(p=>({...p,key:'source:'+p.id,kind:'source',count:p.id==='p2'?100:1}));
+const source_catalog=rows.map(({source,source_category,institution})=>({source,source_category,institution,count:1}));
+const order = ['新机构','北斗学友','小众机构','愿程'];
+const choices = [...presets, ...order];
+const catalog=directory([...source_catalog,{source:'零卷',source_category:'培训机构',institution:'空机构',count:0}]);
+assert.deepEqual(catalog.map(o=>o.name),choices);
+assert.deepEqual(catalog.slice(presets.length).map(o=>o.count),[3,2,1,1]);
+assert.equal(catalog.find(o=>o.name==='培训机构').count,7);
+assert.deepEqual(directory([]).map(o=>o.name),presets);
+assert.equal(label({source:'历史引文',source_paper:{source_category:'培训机构',institution:'新机构'}}),'新机构');
+assert.equal(label({source:'北斗学友',source_category:'学校考试'}),'学校考试');
+assert.equal(label({source:'学校考试',source_category:'培训机构',institution:'新学校教育'}),'新学校教育');
+assert.equal(label({source_category:'培训机构',institution:'远程'}),'愿程');
+assert.equal(label({source_category:'培训机构',institution:'远程教育'}),'愿程');
+assert.equal(label({source_category:'培训机构',institution:'其他远程教育'}),'其他远程教育');
+assert.equal(label({source_category:'培训机构',institution:'质心教育'}),'质心');
+assert.equal(label({source_category:'培训机构',institution:'北斗'}),'北斗学友');
+assert.equal(label({source_category:'学校考试',source_paper:{source_category:'培训机构',institution:'北斗'}}),'学校考试');
+assert.equal(directory([{source:'远程根基计划',count:7},{source:'愿程生物',count:4}]).at(-1).count,11);
+assert.deepEqual(directory([{source:'旧书',source_category:'培训机构',institution:'机构 A',count:7},
+    {source:'新版',source_category:'培训机构',institution:'机构 A',count:4}]).at(-1).count,11);
+assert.equal(matches({include:['institution:新机构'],exclude:[]},papers[5]),true);
+assert.equal(matches({include:['institution:新机构'],exclude:[]},papers[8]),false);
+assert.equal(matches({include:['category:培训机构'],exclude:['institution:新机构']},papers[8]),true);
+assert.equal(matches({include:['category:培训机构'],exclude:['institution:新机构']},papers[5]),false);
+
 papers.push({title:'我的练习',key:'saved:1',kind:'saved',count:1,year:2025});
 const q={id:1,seq_num:34,source:'远程根基计划1',content:'选择正确的选项',difficulty:'hard',bio_difficulty:'hard',question_type:'single_choice',
     number:'1',score:1,topics:[{id:'A.1.1',role:'primary'}]};
@@ -43,10 +70,10 @@ async function route(r) {
     });
     if (p==='/api/results/paper') return json({items:[q]});
     if (p==='/api/results') return json({exams:papers.slice(0,3).map((p,i)=>({id:'e'+i,groups:[],paperKey:p.key,paperType:'',paperTitle:p.title,paperState:'current',name:p.title,date:'2026-01-01',count:2,totalScore:100,mean:80})),papers:papers.map(p=>({...p,paperKey:p.key}))});
-    if (p==='/api/bio/filter-options') return json({years:rows.map(p=>p.year),sources:rows.map(p=>p.source)});
+    if (p==='/api/bio/filter-options') return json({source_catalog,years:rows.map(p=>p.year),sources:rows.map(p=>p.source)});
     if (p==='/api/bio/papers') {
         const a=u.searchParams.getAll('bio_source'),b=u.searchParams.getAll('bio_exclude_source');
-        return json({papers:rows.filter(p=>(!a.length||a.includes(p.source))&&!b.includes(p.source)),total:rows.length,
+        return json({source_catalog,papers:rows.filter(p=>matches({include:a,exclude:b},p)),total:rows.length,
             years:rows.map(p=>p.year),sources:rows.map(p=>p.source),source_counts:Object.fromEntries(rows.map(p=>[p.source,1]))});
     }
     if (p.startsWith('/api/bio/papers/')) return json({paper:rows.find(r=>p.endsWith('/'+r.id)),questions:[q],expected_count:1});
@@ -78,16 +105,36 @@ async function route(r) {
         const count=()=>page.locator('#anAvailable label').count();
         const sources=box.locator('[role=option]');
         assert.equal(await sources.count(),choices.length);
-        assert.equal(await count(),6);
+        assert.equal(await count(),papers.length);
         await box.locator('.ph-source-trigger').click();
+        assert.deepEqual(await sources.locator('span').allTextContents(),choices);
+        assert.deepEqual(await box.locator('.ph-institution b').allTextContents(),['3','2','1','1']);
+        const newest=box.locator('[data-choice="institution:新机构"]');
+        const find=box.locator('.ph-source-search');
+        await find.fill('联训');
+        assert.equal(await box.locator('.ph-institution:visible').count(),2);
+        await find.fill('新机构');
+        await find.press('Enter');
+        assert.equal(await count(),3);
+        await newest.click();
+        await find.fill('远程');
+        assert.equal(await box.locator('.ph-institution:visible').count(),1);
+        await find.fill('');
+        await box.locator('[data-choice="category:培训机构"]').click();
+        assert.equal(await count(),7);
+        await newest.dblclick();
+        assert.equal(await count(),4);
+        await newest.click();
+        assert.equal(await count(),7);
+        await box.locator('.ph-source-head button').click();
         const willing=sources.filter({hasText:'愿程'});
         await willing.click();
         assert.equal(await count(),1);
         assert.match(await page.locator('#anAvailable').textContent(),/愿程.*困难/);
         await willing.dblclick();
-        assert.equal(await count(),4);
+        assert.equal(await count(),rows.length-1);
         await willing.click();
-        assert.equal(await count(),6);
+        assert.equal(await count(),papers.length);
         await page.keyboard.press('Escape');
         await field('paper_kind').selectOption('single');
         assert.equal(await count(),2);
@@ -103,7 +150,7 @@ async function route(r) {
         await page.locator('#anOriginals').click();
         assert.equal(await page.locator('#anAvailable input:checked').count(),1);
         await box.locator('.bb-status button').click();
-        assert.equal(await count(),6);
+        assert.equal(await count(),papers.length);
         assert.equal(await page.locator('#anAvailable input:checked').count(),1);
         await page.locator('#anSearch').fill('愿程');
         assert.equal(await count(),1);
@@ -115,6 +162,7 @@ async function route(r) {
         await page.locator('#gbLinkedPapers [data-filter=year]').selectOption('2023');
         assert.match(await page.locator('#gbCount').textContent(),/1 份成绩/);
         await page.evaluate(()=>Gradebook.open({mode:'import'}));
+        assert.deepEqual(await page.locator('#gbPaperFilters .ph-institution span').allTextContents(),order);
         await page.locator('#gbPaperFilters [data-filter=year]').selectOption('2024');
         assert.equal(await page.locator('#gbPaper option').count(),2);
         await page.locator('#gbPaper').selectOption('source:p2');
@@ -134,6 +182,7 @@ async function route(r) {
             document.getElementById('appContentShell').replaceChildren(document.getElementById('exportView'));
         });
         await page.locator('[data-ot=pick]').click();
+        assert.deepEqual(await page.locator('#otPaperFilters .ph-institution span').allTextContents(),order);
         await page.locator('#otPaperFilters [data-filter=year]').selectOption('2023');
         assert.equal(await page.locator('#otPicker input').count(),1);
         assert.match(await page.locator('#otPicker').textContent(),/愿程/);
@@ -145,15 +194,33 @@ async function route(r) {
         await page.locator('#bioPaperDetail .bb-question-level').first().waitFor({state:'visible'});
         assert.equal(await page.locator('#bioPaperDetail .bb-question-level').first().textContent(),'困难');
         await page.locator('#bioPapersSource .ph-source-trigger').click();
-        await page.locator('#phSourceList [role=option]').filter({hasText:'北斗学友'}).click();
+        const original = page.locator('#phSourceList');
+        assert.deepEqual(await original.locator('.ph-institution span').allTextContents(),order);
+        await original.locator('[data-choice="institution:新机构"]').click();
+        await page.waitForFunction(()=>document.querySelectorAll('#bioPapersList .bio-paper-result').length===3);
+        await original.locator('[data-choice="institution:新机构"]').click();
+        await original.locator('[role=option]').filter({hasText:'北斗学友'}).click();
         await page.waitForFunction(()=>document.querySelectorAll('#bioPapersList .bio-paper-result').length===2);
         await page.keyboard.press('Escape');
         await page.evaluate(()=>{
             const bankHost = document.getElementById('bankBioFilters');
             window.BioBank.mountFilters('bank',bankHost,()=>{});
-            bankHost.querySelector('.bb-choose-original').click();
+            document.getElementById('appContentShell').append(bankHost.closest('.question-filter-popover'));
+            bankHost.closest('.question-filter-popover').querySelectorAll('.facet-tab')[1].click();
         });
+        await page.waitForFunction(()=>document.querySelectorAll('#bankBioFilters .origin-institution').length===4);
+        assert.deepEqual(await page.locator('#bankBioFilters .origin-institution .origin-paper-count').allTextContents(),['3 卷','2 卷','1 卷','1 卷']);
+        assert.equal(await page.evaluate(()=>{
+            document.querySelector('#bankBioFilters .origin-institution button').click();
+            const choice = new URLSearchParams();
+            BioBank.appendParams(choice,'bank');
+            document.querySelector('#bankBioFilters .origin-reset').click();
+            document.querySelector('#bankBioFilters .bb-choose-original').click();
+            return choice.get('bio_source');
+        }),'institution:新机构');
         const dialog=page.locator('.bb-original-picker');
+        await dialog.locator('.ph-institution').first().waitFor({state:'attached'});
+        assert.deepEqual(await dialog.locator('.ph-institution span').allTextContents(), order);
         await dialog.locator('header input').fill('愿程');
         await dialog.locator('.bb-original-list button').first().click();
         const id=await page.evaluate(()=>{
@@ -162,6 +229,18 @@ async function route(r) {
             return params.get('paper_id');
         });
         assert.equal(id,'p1');
+        const refreshTest=await page.evaluate(()=>{
+            const host=document.createElement('div');
+            const item=(name,count)=>({source:name,source_category:'培训机构',institution:name,count});
+            const picker=BioSources.mount(host,{sources:[item('甲',2),item('乙',5)]});
+            host.querySelector('.origin-institution button').click();
+            picker.setSources([item('甲',6),item('乙',5),item('丙',1)]);
+            const selected=picker.value().include;
+            const labels=[...host.querySelectorAll('.origin-institution button')].map(b=>b.firstChild.textContent);
+            picker.setSources([item('甲',2),item('丙',1)]);
+            return [selected,labels,picker.value().include];
+        });
+        assert.deepEqual(refreshTest,[['institution:乙'],['甲','乙','丙'],[]]);
         assert.deepEqual(errors,[]);
         console.log('Archive, analysis, grade links, export and bank picker filters passed.');
     } catch(e) { console.error(errors); throw e; }

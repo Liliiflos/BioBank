@@ -160,6 +160,8 @@ class BioSourcePaper(Base):
     id = Column(String(96), primary_key=True)
     title = Column(String(200), nullable=False)
     source = Column(String(200), nullable=False, index=True)
+    source_category = Column(String(20))
+    institution = Column(String(100))
     year = Column(Integer, index=True)
     instructions = Column(Text, nullable=False, default="")
     expected_count = Column(Integer, nullable=False)
@@ -167,7 +169,9 @@ class BioSourcePaper(Base):
     package = deferred(Column(LargeBinary, nullable=False))
 
     def to_dict(self):
-        return {"id": self.id, "title": self.title, "source": self.source, "year": self.year}
+        from .bio_sources import source_fields
+        return {"id": self.id, "title": self.title, "source": self.source, "year": self.year,
+                **source_fields(self.source, self.source_category, self.institution)}
 
 
 class BioQuestionOrigin(Base):
@@ -192,6 +196,10 @@ class BioQuestionCitation(Base):
     question_id = Column(Integer, ForeignKey("questions.id", ondelete="CASCADE"), primary_key=True)
     year = Column(Integer, nullable=True, index=True)
     number = Column(String(100), nullable=True, index=True)
+    # Standalone records from the sharing ZIP carry the same metadata without
+    # creating a source paper. Original questions use the paper's single copy.
+    source_category = Column(String(20))
+    institution = Column(String(100))
 
 
 class BioQuestionTopic(Base):
@@ -937,6 +945,18 @@ def get_db():
     finally:
         db.close()
 
+def ensure_source_columns(bind):
+    """Extend v19 and older signed data packages without rewriting archived rows."""
+    with bind.begin() as connection:
+        for table in (BioSourcePaper.__table__, BioQuestionCitation.__table__):
+            existing = {r[1] for r in connection.exec_driver_sql(f"PRAGMA table_info({table.name})")}
+            for key in ("source_category", "institution"):
+                if key not in existing:
+                    connection.exec_driver_sql(
+                        f"ALTER TABLE {table.name} ADD COLUMN {key} {table.columns[key].type}"
+                    )
+
+
 # Create tables
 def init_db():
     from mathbank.db_migrations import (
@@ -1112,6 +1132,7 @@ def init_db():
     migration_result = migrate_database(
         engine, pre_migration_backup=pre_migration_backup
     )
+    ensure_source_columns(engine)
     migration_result.update(ensure_question_sort_index(
         engine,
         pre_migration_backup=(pre_migration_backup or migration_result.get("backup")),

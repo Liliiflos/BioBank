@@ -218,11 +218,21 @@ def _validate_attachment(root: Path):
     if not compact(root):
         return
     stores = blocks.STORES if split(root) else (BANK,TEACHING)
-    allowed = {MARKER, *stores, *PORTABLE_FILES, IMAGES, *DOCUMENTS,
-               ".ds_store", "thumbs.db", "desktop.ini"}
-    for file in root.iterdir():
+    allowed = {MARKER, *stores, *PORTABLE_FILES, IMAGES, *DOCUMENTS}
+    for file in _entries(root):
         if file.name.lower() not in allowed:
             raise LocationError(f"所选目录内还有 {file.name}，请选择专用的题库数据文件夹")
+
+
+def _entries(directory):
+    """Explorer and sync clients may initialize a newly selected empty folder."""
+    for path in directory.iterdir():
+        if not _link(path):
+            if path.name.lower() in {".ds_store","thumbs.db","desktop.ini",".stignore"} and path.is_file():
+                continue
+            if path.name==".stfolder" and path.is_dir():
+                continue
+        yield path
 
 
 def _walk(directory, *, uploads=False):
@@ -387,7 +397,7 @@ def _plan(project: Path, active: Path, raw: str, *, verify=True):
         raise LocationError("请选择文件夹")
     if path == active:
         return path, "current", ""
-    if not path.exists() or not any(path.iterdir()):
+    if not path.exists() or not any(_entries(path)):
         return path, "copy", ""
     if not (path / MARKER).is_file():
         raise LocationError("请选择空文件夹，或含有 biobank.json 的已同步资料目录")
@@ -429,6 +439,7 @@ def status(project, active):
                 external=active != default_path(project), segmented=split(active),
                 imagePath=IMAGES if compact(active) else UPLOADS,
                 pending={k: pending[k] for k in ("path", "mode")} if pending else None,
+                attempted=state.get("attempted", ""),
                 error=state.get("error", ""))
 
 
@@ -449,6 +460,7 @@ def schedule(project, active, payload):
         if active == project:
             state["identity"] = "local"
         state.pop("error", None)
+        state.pop("attempted", None)
         _replace(project / POINTER, state)
         return status(project, active)
 
@@ -464,7 +476,7 @@ def _snapshot(source, dest):
 def _copy(source: Path, dest: Path):
     """Publish the manifest last. A partial copy is never a selectable profile."""
     dest.mkdir(parents=True, exist_ok=True)
-    if any(dest.iterdir()):
+    if any(_entries(dest)):
         raise LocationError("目标目录已写入其他文件，请重新预览")
     _required(source)
     counts = _counts(source,verify=split(source))
@@ -512,7 +524,7 @@ def _copy(source: Path, dest: Path):
             if lines:
                 (draft / "processing.env").write_text("\n".join(lines) + "\n", encoding="utf8")
         # Publish on the same volume, then write the identity last.
-        if any(f != draft for f in dest.iterdir()):
+        if any(f != draft for f in _entries(dest)):
             raise LocationError("目标目录在复制期间已更新，请核对")
         for item in draft.iterdir():
             target = dest / item.name
@@ -645,7 +657,7 @@ class DataSession:
             mark = _check_clean(dest)
         else:
             dest.mkdir(parents=True, exist_ok=True)
-            if any(dest.iterdir()):
+            if any(_entries(dest)):
                 raise LocationError(f"请为新题库准备空文件夹，当前路径已有其他文件 {dest}")
             (dest / IMAGES).mkdir()
             (dest / IMAGES / ".keep").touch()
@@ -667,6 +679,7 @@ class DataSession:
                     self._apply(pending)
                 except (OSError, sqlite3.Error, ValueError, KeyError, RuntimeError) as exc:
                     self.state.pop("pending", None)
+                    self.state["attempted"] = pending.get("path","")
                     self.state["error"] = f"已保留原目录。切换时遇到 {exc}"
                     _replace(self.project / POINTER, self.state)
             if not self.state or (self.active == self.project and not pending):
@@ -848,6 +861,36 @@ def register(app, session):
         if not payload.get("token"):
             raise HTTPException(422, "请先预览待切换目录")
         return call(schedule, payload)
+
+    @app.post("/api/storage/select")
+    def select_location(payload: dict):
+        """The folder picker is a save action. Validate and persist in the same request."""
+        def select(project,active):
+            with _GATE:
+                plan=preview(project,active,payload.get("path"))
+                if plan["mode"]=="current":
+                    return dict(status(project,active), plan=plan)
+                updated=schedule(project,active,plan)
+                return dict(updated,plan=plan)
+        return call(select)
+
+    @app.post("/api/storage/restart")
+    def restart_location(payload: dict):
+        import subprocess
+        import sys
+        pending=local_state(PROJECT_ROOT).get("pending")
+        if not session or not session.writable() or not pending or payload.get("path")!=pending["path"]:
+            raise HTTPException(409,"请重新打开设置，核对已保存的目标目录。")
+        state=PROJECT_ROOT/".system_generated"
+        launch=os.environ.get("MATHBANK_LAUNCH_ID","")
+        if not launch or _json(state/"server-state.json").get("launch_id")!=launch:
+            raise HTTPException(409,"请通过启动脚本重新打开 BioBank。")
+        env=dict(os.environ,MATHBANK_NO_BROWSER="1")
+        flags={"creationflags":subprocess.CREATE_NO_WINDOW|subprocess.CREATE_NEW_PROCESS_GROUP} if os.name=="nt" else {"start_new_session":True}
+        with (state/"location-switch.log").open("ab") as log:
+            subprocess.Popen([sys.executable,"-B","-u","-m","scripts.local_launcher","--resume-location",launch],
+                             cwd=PROJECT_ROOT,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=log,**flags)
+        return {"restarting": True}
 
     @app.post("/api/storage/cancel")
     def cancel():

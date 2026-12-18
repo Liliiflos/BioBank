@@ -52,7 +52,8 @@ def main():
             catalog_files = [name for name in bundle.namelist() if name.endswith("/bio_taxonomy.json")]
             check.assertEqual(len(catalog_files), 1)
             check.assertEqual(bundle.read(catalog_files[0]), (root / "bio_taxonomy.json").read_bytes())
-            for name in ("bio_sources.py", "bio_topic_rules.py", "bio_taxonomy_search.py", "bio_difficulty.py"):
+            for name in ("bio_sources.py", "bio_topic_rules.py", "bio_taxonomy_search.py", "bio_difficulty.py",
+                         "bio_group_text.py", "bio_visual.py"):
                 script = next(n for n in bundle.namelist() if n.endswith("/" + name))
                 check.assertEqual(bundle.read(script).decode("utf-8-sig").splitlines(),
                                   (root / "mathbank" / name).read_text("utf-8-sig").splitlines(), name)

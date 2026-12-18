@@ -122,6 +122,10 @@ body[data-workspace=export] #appContentShell header .ex-header{display:none}
 #dataLocationView .storage-actions{margin-top:15px}
 #dataLocationView .storage-counts{display:flex;gap:12px 24px;flex-wrap:wrap;margin:12px 0}
 #dataLocationView .storage-check strong{display:block;margin-bottom:8px}
+dialog.storage-restarting{margin:auto;width:min(460px,90vw);padding:24px;border:1px solid var(--camp-edge);border-radius:16px;background:var(--camp-bg,Canvas);color:var(--camp-ink,CanvasText);line-height:1.65;box-shadow:0 16px 64px #0003}
+dialog.storage-restarting::backdrop{background:rgb(12 22 32/.5)}
+dialog.storage-restarting strong{font-size:18px}
+dialog.storage-restarting .storage-dir{overflow-wrap:anywhere;color:var(--camp-accent);margin:12px 0}
 @media(max-width:768px){
  #appContentShell :is(#exportWorkspaceSection,#settingsWorkspaceSection){padding:12px 10px 80px}
  #exportView{gap:12px}

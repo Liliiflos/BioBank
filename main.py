@@ -2690,6 +2690,9 @@ def update_question(
         db_question.category_chapter = category_chapter
         db_question.category_knowledge = category_knowledge
         db_question.difficulty = difficulty
+        if source != previous_citation[0]:
+            # A changed standalone citation has its own provenance.
+            citation.source_category = citation.institution = None
         db_question.source = source
         citation.year = source_year
         citation.number = original_number

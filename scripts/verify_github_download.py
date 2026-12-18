@@ -74,6 +74,15 @@ def verify(home):
         from mathbank import github_updates as gh
         from scripts.apply_update import apply_pending
         check.assertIs(gh.paths, paths)
+        for invalid in ("3.2","v3.2.0","3.2.0.0","3.2.01","3.02.0","3.2.0+other.1","3.2.0-beta","3.2.0 "):
+            with check.assertRaises(gh.UpdateError):
+                gh.numeric("program",invalid)
+        with patch.object(gh,"__version__","3.2.0"):
+            check.assertFalse(gh.available("program","3.2.0+biobank.0"))
+            check.assertFalse(gh.available("program","3.1.1+biobank.20"))
+            check.assertTrue(gh.available("program","3.2.1"))
+            check.assertTrue(gh.available("program","3.10.0"))
+            check.assertEqual(gh.numeric("data","2026.12.16.1"),(2026,12,16,1))
         repo = dict(private=True, visibility="private", full_name="Liliiflos/BioBank", owner={"id": 261884968})
         assets = []
         api = {gh.BASE: repo, gh.BASE + "/releases?per_page=30": [
@@ -133,6 +142,11 @@ def verify(home):
                 gh.check()
             check.assertFalse(gh._read("catalog"))
             check.assertTrue(gh.check()["program"]["available"])
+            check.assertEqual(gh.status()["program"]["latest"], "99.1.0")
+            assets.append(dict(name=gh.PROGRAM_DESCRIPTOR,id=99,state="uploaded",size=len(api[descriptor])))
+            with patch.dict(api, {gh._asset_path(99):api[descriptor],descriptor:json.dumps(invalid).encode()}):
+                check.assertTrue(gh.check()["program"]["available"])
+            assets.pop()
             with patch.dict(api, {gh._asset_path(12): b"wrong"}):
                 prepare(expected="error")
                 check.assertFalse(gh._read("pending"))
@@ -158,6 +172,8 @@ def verify(home):
             apply_pending()
             install.assert_called_once_with(project, archive, "99.1.0+biobank.1")
             check.assertEqual(gh.status()["task"]["status"], "applied")
+            check.assertEqual(gh.status()["task"]["version"],"99.1.0")
+            check.assertNotIn("+biobank.",gh.status()["task"]["message"])
             prepare("data")
             preview.assert_called_once_with(archive)
             apply_pending()

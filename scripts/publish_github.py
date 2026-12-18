@@ -14,14 +14,14 @@ import urllib.error
 import urllib.request
 import zipfile
 
-from mathbank import __version__, GITHUB_REPO
+from mathbank import __version__, BRIDGE_MANIFEST, BRIDGE_RELEASE, GITHUB_REPO
 from mathbank import github_updates as gh
 from mathbank.paths import PROJECT_ROOT
 from scripts.sign_release import sign
 
 OWNER=GITHUB_REPO.split("/")[0]
 CHUNK=8 * gh.BLOCK
-TAG="biobank-"+__version__.split(".")[-1]
+TAG="v"+__version__
 BRANCH="main"
 
 
@@ -45,12 +45,46 @@ def signed_parts(source, dest, kind, version, notes):
     envelope=sign(dict(repo=GITHUB_REPO,schema=1,kind=kind,version=version,notes=notes,
                        parts=parts,sha256=sha.hexdigest(),bytes=source.stat().st_size))
     gh.validate(envelope,kind)
-    name=f"biobank-{kind}.json"
+    name=gh.PROGRAM_DESCRIPTOR if kind=="program" and "+" not in version else f"biobank-{kind}.json"
     (dest/name).write_text(json.dumps(envelope,ensure_ascii=False),"utf8")
     return [dest/p["name"] for p in parts]+[dest/name]
 
 
-def inspect_files(program, data):
+def signed_program(source: Path, dest: Path, notes: str, *, bridge_target: Path | None = None):
+    """Sign one archive. For 3.2.0 only, publish a second descriptor for legacy updaters."""
+    from scripts.install_program import MANIFEST, PREFIX, LEGACY_PREFIX
+    gh.numeric("program",__version__)
+    require("+" not in __version__, "请按主版本.次版本.修订号填写程序版本")
+    with zipfile.ZipFile(source) as package:
+        manifest=json.loads(package.read(PREFIX+MANIFEST))
+        require(manifest["app_version"]==__version__, "请核对程序清单版本")
+        if __version__==BRIDGE_RELEASE:
+            bridge_target=bridge_target or dest.parent/"installer.zip"
+            require(source.resolve()!=bridge_target.resolve(), "请单独指定兼容安装包路径")
+            bridge_target.parent.mkdir(exist_ok=True,parents=True)
+            manifest["app_version"]=BRIDGE_MANIFEST
+            with zipfile.ZipFile(bridge_target,"w",zipfile.ZIP_DEFLATED,compresslevel=5) as out:
+                for member in package.infolist():
+                    require(member.filename.startswith(PREFIX), "请核对安装包目录")
+                    name=member.filename[len(PREFIX):]
+                    raw=(json.dumps(manifest,ensure_ascii=False,indent=2).encode("utf8")
+                         if name==MANIFEST else package.read(member))
+                    info=zipfile.ZipInfo(LEGACY_PREFIX+name, member.date_time)
+                    out.writestr(info,raw,zipfile.ZIP_DEFLATED,compresslevel=5)
+            source=bridge_target
+
+    assets=signed_parts(source,dest,"program",__version__,notes)
+    if __version__==BRIDGE_RELEASE:
+        payload=json.loads(assets[-1].read_text("utf8"))["payload"]
+        legacy=sign(dict(payload,version=BRIDGE_MANIFEST))
+        gh.validate(legacy,"program")
+        old_descriptor=dest/"biobank-program.json"
+        old_descriptor.write_text(json.dumps(legacy,ensure_ascii=False),"utf8")
+        assets.append(old_descriptor)
+    return assets
+
+
+def inspect_files(program, data=None):
     from scripts.release_overlay import _verify_files, _load_manifest
     raw,entries,_=_load_manifest(PROJECT_ROOT/"RELEASE-MANIFEST.json","windows-x64","BioBank")
     _verify_files(PROJECT_ROOT,entries)
@@ -60,6 +94,9 @@ def inspect_files(program, data):
                 z.read(prefix+"RELEASE-MANIFEST.json")==raw,"请使用当前版本的发行压缩包")
         for name,(size,h) in entries.items():
             require(hashlib.sha256(z.read(prefix+name)).hexdigest()==h,"请核对发行程序 "+name)
+    files=[name for name in entries if not name.startswith("python/")]
+    if data is None:
+        return files
     with zipfile.ZipFile(data) as z:
         from mathbank.backup import database_member
         member=database_member(z.namelist())
@@ -76,7 +113,7 @@ def inspect_files(program, data):
                 for t in ("papers","paper_questions","document_import_receipts","library_import_receipts"):
                     require(c.execute("SELECT count(*) FROM "+t).fetchone()==(0,), "请先清理个人组卷和导入日志")
                 require(not c.execute("select name from sqlite_master where name in ('students','exam_results','campus_counter')").fetchall(),"请先清理本机数据")
-    return [name for name in entries if not name.startswith("python/")]
+    return files
 
 
 class Owner(gh.GitHub):
@@ -171,7 +208,7 @@ def publish(client,sha,assets,tag):
             return existing
         require(release["target_commitish"]==sha,"草稿对应其他提交，请先核对版本号")
     else:
-        release=client.write(gh.BASE+"/releases",dict(tag_name=tag,target_commitish=sha,name="BioBank",
+        release=client.write(gh.BASE+"/releases",dict(tag_name=tag,target_commitish=sha,name="BioBank "+__version__,
               draft=True,prerelease=False,body="请使用系统设置中的 GitHub 更新功能。程序和题库分开下载，下载完成后重启应用。"))
     path=gh.BASE+"/releases/"+str(release["id"])
     def upload(f):
@@ -203,23 +240,29 @@ def publish(client,sha,assets,tag):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--program",type=Path,required=True)
-    parser.add_argument("--data",type=Path,required=True)
-    parser.add_argument("--data-version",required=True)
+    parser.add_argument("--data",type=Path)
+    parser.add_argument("--data-version")
+    parser.add_argument("--notes",default="更新 BioBank 软件。")
     parser.add_argument("--work",type=Path,required=True)
     parser.add_argument("--publish",action="store_true")
     args=parser.parse_args()
+    if bool(args.data)!=bool(args.data_version):
+        parser.error("发布题库时请同时指定 --data 和 --data-version")
     files=inspect_files(args.program,args.data)
     dest=args.work/"assets"
-    assets=signed_parts(args.program,dest,"program",__version__,"独立数据文件夹、页内题图放大及私有 GitHub 更新。")
-    assets+=signed_parts(args.data,dest,"data",args.data_version,"覆盖当前题库与原卷。保留本机个人组卷、成绩、草稿和设置。")
+    assets=signed_program(args.program,dest,args.notes)
+    versions={"program":__version__}
+    if args.data:
+        assets+=signed_parts(args.data,dest,"data",args.data_version,"覆盖当前题库与原卷。保留本机个人组卷、成绩、草稿和设置。")
+        versions["data"]=args.data_version
     print("已校验",len(files),"个程序文件，已签名",len(assets),"个版本文件",flush=True)
     if args.publish:
         client=Owner()
         sha=upload_source(client,files,args.work)
-        release=publish(client,sha,assets,TAG+"-"+args.data_version)
+        release=publish(client,sha,assets,TAG)
         client.private()
         found=gh.discover(client)
-        for kind,ver in (("program",__version__),("data",args.data_version)):
+        for kind,ver in versions.items():
             require(found[kind]["envelope"]["payload"]["version"]==ver,"请核对远端更新版本")
         print("私有仓库已验证",sha,release["html_url"])
 

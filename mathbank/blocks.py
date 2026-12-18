@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import closing, contextmanager
 import hashlib
 import json
+import mmap
 import os
 from pathlib import Path
 import sqlite3
@@ -14,6 +15,7 @@ import zlib
 FORMAT = "BioBank.data/3"
 STORES = {"questions":("BioBank.db",512*1024), "teaching":("teaching.db",128*1024)}
 INDEX = "index.json"
+SQLITE_LOCK_PAGE = 1 << 30
 lock = threading.RLock()
 
 
@@ -70,6 +72,23 @@ def read_index(root,store):
     return info
 
 
+@contextmanager
+def _snapshot_reader(source):
+    """Read a pinned database image, including SQLite's reserved lock page.
+
+    During a DELETE-mode read transaction SQLite guarantees a consistent
+    image. On Windows another connection can reserve the byte at 1 GiB
+    while waiting to commit. A regular read across that page then fails.
+    Use a read-only view for large files and release it before the transaction.
+    """
+    with source.open("rb") as stream:
+        if os.name=="nt" and os.fstat(stream.fileno()).st_size>SQLITE_LOCK_PAGE:
+            with mmap.mmap(stream.fileno(),0,access=mmap.ACCESS_READ) as view:
+                yield view
+        else:
+            yield stream
+
+
 def write(root,store,source,force=False):
     """Write changed blocks first. Publish the new index atomically, then prune replaced ones."""
     from .data_location import _check_path
@@ -83,7 +102,7 @@ def write(root,store,source,force=False):
     digest=hashlib.sha256()
     updated=[]
     count=0
-    with source.open("rb") as f:
+    with _snapshot_reader(source) as f:
         for i,chunk in enumerate(iter(lambda:f.read(block_size),b"")):
             digest.update(chunk)
             key=sha(chunk)

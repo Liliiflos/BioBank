@@ -153,7 +153,7 @@
             const year1=+id('from').value,year2=+id('to').value;
             if (year1 && year2 && year1>year2) throw Error('请选择早于或等于结束年份的起始年份。');
             const source=pool.filter(q=>(!append || !basket.has(q.id)) && (!id('fresh').checked || !q.used) &&
-                sourcePicker.matches(q.source) && (!id('skipZero').checked || q.score!==0) &&
+                sourcePicker.matches(q) && (!id('skipZero').checked || q.score!==0) &&
                 (!id('type').value || q.question_type===id('type').value) &&
                 (!id('visual').value || q.visual===(id('visual').value==='yes')) &&
                 (!year1 || q.year && q.year>=year1) && (!year2 || q.year && q.year<=year2));
@@ -181,7 +181,7 @@
                 report.append(element('p',Object.entries(difficultyNames).filter(([k])=>counts[k]).map(([k,v])=>v+' '+counts[k]+' 题').join('　')));
                 const list=element('details');
                 list.append(element('summary','查看拟选题目'));
-                for (const q of plan.items) list.append(element('p',['#'+q.seq_num,window.BioSources.label(q.source),q.year && q.year+' 年',kinds[q.question_type],difficultyNames[q.difficulty]].filter(Boolean).join(' · ')+'　'+q.excerpt));
+                for (const q of plan.items) list.append(element('p',['#'+q.seq_num,window.BioSources.label(q),q.year && q.year+' 年',kinds[q.question_type],difficultyNames[q.difficulty]].filter(Boolean).join(' · ')+'　'+q.excerpt));
                 report.append(list);
             }
             report.hidden=false;
@@ -291,7 +291,7 @@
             };
             const [data,tree]=await Promise.all([get('/api/bio/selection/pool'),get('/api/bio/taxonomy')]);
             catalog=tree;pool=data.items;limit=data.cart_limit;
-            const sources=[...new Set(pool.map(q=>q.source).filter(Boolean))];
+            const sources=data.source_catalog ?? [...new Set(pool.map(q=>q.source).filter(Boolean))];
             if (sourcePicker) sourcePicker.setSources(sources);
             else sourcePicker=window.BioSources.mount(id('sources'), {sources,onChange:reset});
             id('count').max=String(limit);

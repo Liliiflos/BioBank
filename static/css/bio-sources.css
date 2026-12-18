@@ -21,6 +21,10 @@
     display:inline-flex; flex:0 0 auto; max-width:100%; min-width:0; border:1px solid var(--study-line);
     border-radius:8px; background:var(--study-panel); overflow:hidden;
 }
+.bio-origin-filter .origin-paper-count {
+    padding-inline-start:6px; font-size:12px; white-space:nowrap; font-variant-numeric:tabular-nums;
+}
+.bio-origin-filter [aria-pressed=false] .origin-paper-count {color:var(--study-muted)}
 .bio-origin-filter .origin-tag:has([aria-pressed=true]) { border-color:var(--study-mark) }
 .bio-origin-filter .origin-tag:has([data-mode=exclude]) { border-color:var(--exclude-color) }
 :is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter button {

@@ -419,29 +419,69 @@ def start_server(root: Path, python: Path) -> None:
     open_browser()
 
 
-def run_launcher(root: Path = PROJECT_ROOT) -> None:
+def _finish_pending_session(root: Path, expected: str = "") -> bool:
+    """A tab can close while the service that owns the old folder is still alive."""
+    from mathbank.data_location import local_state
+    if not local_state(root).get("pending"):
+        return False
+    version=read_json("/api/version")
+    launch=version.get("server_instance_id","")
+    if ((expected and launch!=expected) or version.get("project_instance_id")!=project_instance_id(root)
+            or not _legacy_service_matches(version)):
+        raise LauncherError("请在当前 BioBank 窗口安全关闭题库后重新启动，已保存目标路径。")
+    # Reuse the authenticated graceful stop so all commits reach the old folder first.
+    token=(root/".system_generated"/"local_token").read_text("utf8").strip()
+    request=urllib.request.Request(BASE_URL+"/api/shutdown",data=b"",headers={
+        "Origin":BASE_URL,"X-Local-Token":token,"X-MathBank-Launch-ID":launch})
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),_NoRedirect())
+    with opener.open(request,timeout=15):
+        pass
+    print("已保存目标目录，正在安全关闭当前题库…",flush=True)
+    return True
+
+
+def _wait_for_close(root):
+    deadline=time.monotonic()+3600
+    while runtime_is_busy(root):
+        if time.monotonic()>=deadline:
+            raise LauncherError("资料仍在写入，待完成后请再次启动。")
+        time.sleep(.35)
+
+
+def run_launcher(root: Path = PROJECT_ROOT, *, resume="") -> None:
     global ACTIVE_ROOT
     root = Path(root).resolve()
     ACTIVE_ROOT = root
     UNVERIFIED_PORTS.clear()
     preferred, fixed = configured_port(root)
     _set_port(preferred)
-    if existing_service_ready():
+    from mathbank.data_location import local_state
+    switching=bool(local_state(root).get("pending"))
+    if not switching and existing_service_ready():
         print(f"题库已经在运行：{BASE_URL}，正在打开网页。如刚更新了程序，请先在网页关闭服务再启动。")
         open_browser()
         return
-    _check_startup_storage(root)
     with launcher_lock(root / ".system_generated"):
+        switching=bool(local_state(root).get("pending"))
+        if resume and not switching:
+            return
         ports = candidate_ports(preferred, fixed)
         # Find an existing copy before choosing an unused port. This also
         # recovers a missing port cache without consulting old PID records.
         for port in ports:
             _set_port(port)
             if existing_service_ready():
+                if switching and _finish_pending_session(root,resume):
+                    _wait_for_close(root)
+                    preferred=port
+                    break
                 remember_port(root, port)
                 print(f"题库已经在运行：{BASE_URL}。如刚更新程序，请先在原网页关闭服务再启动。")
                 open_browser()
                 return
+        if switching and runtime_is_busy(root):
+            _wait_for_close(root)
+        _check_startup_storage(root)
         if runtime_is_busy(root):
             raise LauncherError(
                 "本目录的题库仍在启动、运行或关闭中；未启动第二份服务。"
@@ -512,7 +552,8 @@ def main(argv: list[str] | None = None) -> int:
         if arguments == ["--check-write-access"]:
             _check_startup_storage(PROJECT_ROOT)
             return 0
-        run_launcher()
+        resume=arguments[1] if len(arguments)==2 and arguments[0]=="--resume-location" else ""
+        run_launcher(resume=resume)
         return 0
     except (LauncherError, OSError) as exc:
         print(f"启动未完成：{exc}", file=sys.stderr)

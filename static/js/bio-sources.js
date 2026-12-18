@@ -3,19 +3,22 @@
     'use strict';
 
     const presets = Object.freeze(['联赛真题','自主命题','学校考试','培训机构','国际竞赛','其他']);
-    const institutions = Object.freeze(['猿辅导','质心','万邦','宇生社','北斗学友','金石为开','汇智起航','愿程','学大伟业','恒博教育']);
-    const choices = Object.freeze([...presets,...institutions]);
-    // Keep original citations for importing, editing and exact server queries.
-    // A public label may point to several source strings from past imports.
-    const rawNames = new Set();
+    // Only older papers rely on title aliases. The catalog always comes from
+    // the current papers; structured records control both the label and scope.
+    const historicalNames = ['猿辅导','质心','万邦','宇生社','北斗学友','金石为开','汇智起航','愿程','学大伟业','恒博教育'];
     const corrected = text => String(text ?? '').replace(/远程(?=根基计划|教育|生物|竞赛|培训|$)/g,'愿程');
-    function label(source) {
+    const searchTerm = text => corrected(text).normalize('NFKC').toLowerCase().replace(/\s/g,'');
+    const institutionKey = name => 'institution:'+name;
+    const categoryKey = name => 'category:'+name;
+    const isInstitution = key => key.startsWith('institution:');
+    const displayName = key => key.replace(/^(?:institution|category):/,'');
+    function legacyLabel(source) {
         const name = String(source ?? '').normalize('NFKC').replace(/\s/g,'');
-        if (choices.includes(name)) return name;
+        if (presets.includes(name)) return name;
         if (/北斗/.test(name)) return '北斗学友';
         if (/愿程|远程/.test(name)) return '愿程';
         if (/恒博/.test(name)) return '恒博教育';
-        const brand = institutions.find(key => name.includes(key));
+        const brand = historicalNames.find(key => name.includes(key));
         if (brand) return brand;
         if (/IBO|USABO|BBO|iGEM|UKBiology|国际竞赛|国际生物|国际中学生生物|美国生物|英国生物|[台臺][湾灣]|香港|澳门|澳門|新加坡|加拿大生物|澳大利亚生物|澳洲生物/i.test(name)) return '国际竞赛';
         if (/自主命题|原创|自命题|自编/.test(name)) return '自主命题';
@@ -24,23 +27,82 @@
         if (/中学|学校|校内|校本|联盟校|附中|高中|高[一二三0-9届]|初[一二三0-9]|一轮复习|学堂班|月考|期中|期末|联考|校考/.test(name)) return '学校考试';
         return '其他';
     }
-    const category = name => institutions.includes(name) ? '培训机构' : name;
-    function accepts(choice, source) {
-        const specific = label(source);
-        return choice === source || choice === specific || choice === category(specific);
+    const citation = record => typeof record==='string' ? record : record?.source || record?.source_paper?.source || '';
+    function canonicalInstitution(raw) {
+        const name=String(raw).normalize('NFKC').trim().replace(/\s+/g,' ');
+        if (/^[愿远]程(?:教育|根基计划|生物|竞赛|培训)?$/.test(name)) return '愿程';
+        if (name==='北斗') return '北斗学友';
+        if (name==='质心教育') return '质心';
+        if (name==='恒博') return '恒博教育';
+        return name;
     }
-    function remember(items) {
-        for (const item of unique(items)) rawNames.add(item);
+    function label(record) {
+        const info = record?.source_category ? record : record?.source_paper;
+        if (presets.includes(info?.source_category)) {
+            if (info.source_category==='培训机构' && info.institution) {
+                return canonicalInstitution(info.institution) || '培训机构';
+            }
+            return info.source_category;
+        }
+        return legacyLabel(citation(record));
+    }
+    const category = name => presets.includes(name) ? name : '培训机构';
+    const sourceKey = name => presets.includes(name) ? categoryKey(name) : institutionKey(name);
+    function matches(value, record) {
+        if (!value.exclude.length && !value.include.length) return true;
+        const specific = label(record), group = category(specific);
+        const accepts = key => isInstitution(key) || key.startsWith('category:')
+            ? key===categoryKey(group) || key===sourceKey(specific)
+            : key===citation(record) || key===specific || key===group;
+        return !value.exclude.some(accepts) && (!value.include.length || value.include.some(accepts));
+    }
+    // Count distinct papers, never question rows, per organization. Catalog
+    // records from the server carry counts, while local paper pickers use one
+    // record per paper, even when multiple exams refer to the same paper.
+    function directory(rows=[], counts) {
+        const options = new Map();
+        function add(name, count, source) {
+            const key = sourceKey(name);
+            if (!options.has(key)) options.set(key,{key,name,count:0,terms:[searchTerm(name)]});
+            const item = options.get(key);
+            item.count += count;
+            if (source) item.terms.push(searchTerm(source));
+        }
+        for (const group of presets) add(group,0);
+        for (const row of rows) {
+            const source = citation(row);
+            const count = Number(counts ? counts[source] : (row?.count ?? 1));
+            if (!Number.isSafeInteger(count) || count <= 0) continue;
+            const name = label(row);
+            add(name,count,source);
+            if (category(name)!==name) add('培训机构',count);
+        }
+        const choices = [...options.values()];
+        const brands = choices.slice(presets.length).sort((a,b) => b.count-a.count ||
+            a.name.localeCompare(b.name,'zh-CN',{numeric:true}) || (a.name<b.name ? -1 : a.name>b.name ? 1 : 0));
+        return [...choices.slice(0,presets.length), ...brands];
+    }
+    function choicesForPapers(papers) {
+        const originals = new Map();
+        for (const p of papers) {
+            if (paperType(p)==='source') originals.set(paperKey(p), {source:p.source,
+                source_category:p.source_category,institution:p.institution,count:1});
+        }
+        return [...originals.values()];
+    }
+    function labelsForSearch(record) {
+        const name=label(record);
+        return [citation(record),name,category(name)].join(' ');
     }
     function selectedAfterClick(selection, name, mode) {
         const remove = selection.include.includes(name) || selection.exclude.includes(name);
         const next = normalize(selection);
         for (const key of ['include','exclude']) next[key] = next[key].filter(item=>item!==name);
         if (mode === 'exclude' || !remove) {
-            if (institutions.includes(name) && mode === 'include') {
-                for (const key of ['include','exclude']) next[key] = next[key].filter(item=>item!=='培训机构');
+            if (isInstitution(name) && mode === 'include') {
+                for (const key of ['include','exclude']) next[key] = next[key].filter(item=>item!==categoryKey('培训机构'));
             }
-            if (name==='培训机构') next.include = next.include.filter(item=>!institutions.includes(item));
+            if (name===categoryKey('培训机构')) next.include = next.include.filter(item=>!isInstitution(item));
             next[mode].push(name);
         }
         return next;
@@ -61,20 +123,10 @@
         const exclude = unique(value.exclude);
         return {include:unique(value.include).filter(name=>!exclude.includes(name)), exclude};
     }
-    function matches(value, source) {
-        const name = String(source ?? '').trim();
-        return !value.exclude.some(choice=>accepts(choice,name)) &&
-            (!value.include.length || value.include.some(choice=>accepts(choice,name)));
-    }
     function appendParams(params, value) {
         for (const [name, list] of [['bio_source',value.include],['bio_exclude_source',value.exclude]]) {
             params.delete(name);
-            const expanded = list.flatMap(choice => {
-                if (!choices.includes(choice)) return [choice];
-                const variants = [...rawNames].filter(raw=>accepts(choice, raw));
-                return variants.length ? variants : [choice];
-            });
-            for (const source of unique(expanded)) params.append(name, source);
+            for (const source of unique(list)) params.append(name, source);
         }
     }
 
@@ -106,7 +158,7 @@
             for (const [name, row] of controls) {
                 row.include.setAttribute('aria-pressed',String(include.includes(name) || exclude.includes(name)));
                 row.include.dataset.mode = exclude.includes(name) ? 'exclude' : '';
-                row.include.setAttribute('aria-label', (exclude.includes(name) ? '已排除 ' : '来源 ') + name);
+                row.include.setAttribute('aria-label', (exclude.includes(name) ? '已排除 ' : '来源 ') + displayName(name));
             }
             const count = include.length + exclude.length;
             summary.textContent = count ? `已选 ${include.length} · 排除 ${exclude.length}` : '全部来源';
@@ -118,22 +170,21 @@
             onChange?.(current());
         }
         function filter() {
-            const term = corrected(search.value.trim()).toLowerCase();
+            const term = searchTerm(search.value);
             let visible = 0;
             for (const [name, row] of controls) {
-                row.tag.hidden = !name.toLowerCase().includes(term);
+                row.tag.hidden = !row.terms.some(t=>t.includes(term));
                 if (!row.tag.hidden) visible++;
             }
             empty.hidden = visible > 0;
             list.scrollTop = 0;
             update();
         }
-        function setSources(items) {
-            remember(items);
-            const names = unique([...choices,...selection.include,...selection.exclude]);
+        function setSources(items, initial=false) {
+            const options = directory(items);
             const fragment = document.createDocumentFragment();
             controls.clear();
-            for (const name of names) {
+            for (const {key,name,terms,count} of options) {
                 const tag = document.createElement('div');
                 tag.className = 'origin-tag';
                 const button = document.createElement('button');
@@ -141,15 +192,30 @@
                 button.className = 'origin-include';
                 button.textContent = name;
                 button.title = name + ' · 单击选中，双击排除，再次单击复原';
-                sourceAction(button,name,current,toggle);
+                if (isInstitution(key)) {
+                    const total = document.createElement('span');
+                    total.className = 'origin-paper-count';
+                    total.textContent = count+' 卷';
+                    button.append(total);
+                    button.title = name + ' · ' + count + ' 份原卷';
+                    tag.classList.add('origin-institution');
+                }
+                sourceAction(button,key,current,toggle);
                 tag.append(button);
-                controls.set(name,{tag,include:button});
+                controls.set(key,{tag,include:button,terms});
                 fragment.append(tag);
             }
             list.replaceChildren(fragment);
-            search.hidden = names.length <= 6;
+            search.hidden = options.length <= presets.length;
             if (search.hidden) search.value = '';
+            const prior = selection.include.length + selection.exclude.length;
+            if (!initial) {
+                for (const mode of ['include','exclude']) {
+                    selection[mode]=selection[mode].filter(key=>!isInstitution(key) || controls.has(key));
+                }
+            }
             filter();
+            if (selection.include.length + selection.exclude.length !== prior) onChange?.(current());
         }
         function clear({silent = false} = {}) {
             selection = normalize();
@@ -162,7 +228,7 @@
         search.onkeydown = event => {
             if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
         };
-        setSources(sources);
+        setSources(sources,true);
         return {clear, setSources, value:current, matches:name => matches(selection,name),
             appendParams:params => appendParams(params,selection)};
     }
@@ -201,7 +267,7 @@
         const reset = popup.querySelector('button');
         const empty = popup.querySelector('p');
         const list = popup.querySelector('[role=listbox]');
-        const controls = new Map();
+        const controls = new Map(), searchTerms = new Map();
         let selection = normalize();
         const current = () => normalize(selection);
 
@@ -211,10 +277,10 @@
                 const state = exclude.includes(name) ? 'exclude' : include.includes(name) ? 'include' : '';
                 item.dataset.mode = state;
                 item.setAttribute('aria-selected', String(!!state));
-                item.setAttribute('aria-label', (state === 'exclude' ? '已排除 ' : state ? '已选 ' : '') + name);
+                item.setAttribute('aria-label', (state === 'exclude' ? '已排除 ' : state ? '已选 ' : '') + displayName(name));
             }
             const count = include.length + exclude.length;
-            summary.textContent = count === 0 ? '全部来源' : count === 1 ? (include[0] || exclude[0]) :
+            summary.textContent = count === 0 ? '全部来源' : count === 1 ? displayName(include[0] || exclude[0]) :
                 [include.length && '选中 ' + include.length, exclude.length && '排除 ' + exclude.length].filter(Boolean).join(' · ');
             trigger.dataset.mode = count === 1 && exclude.length ? 'exclude' : count ? 'include' : '';
             trigger.setAttribute('aria-label', '来源 · ' + (count === 1 && exclude.length ? '已排除 ' : '') + summary.textContent);
@@ -224,10 +290,10 @@
             reset.disabled = !count && !search.value;
         }
         function filter() {
-            const term = corrected(search.value.trim()).normalize('NFKC').toLowerCase();
+            const term = searchTerm(search.value);
             let visible = 0;
             for (const [name, item] of controls) {
-                item.hidden = !name.normalize('NFKC').toLowerCase().includes(term);
+                item.hidden = !searchTerms.get(name).some(t=>t.includes(term));
                 if (!item.hidden) visible++;
             }
             empty.hidden = !!visible;
@@ -237,7 +303,11 @@
         function restore(next) {
             selection = normalize(next);
             for (const key of ['include','exclude']) {
-                selection[key] = unique(selection[key].map(label)).filter(name => controls.has(name));
+                selection[key] = unique(selection[key].map(item => {
+                    if (controls.has(item)) return item;
+                    if (item.startsWith('category:') || isInstitution(item)) return '';
+                    return sourceKey(label(item));
+                })).filter(name => controls.has(name));
             }
             search.value = '';
             filter();
@@ -251,33 +321,28 @@
             update();
             onChange?.();
         }
-        function setSources(names, counts) {
+        function setSources(rows, counts) {
             controls.clear();
-            list.replaceChildren();
-            remember(names);
-            const totals = Object.fromEntries(choices.map(name=>[name,0]));
-            for (const [source,count] of Object.entries(counts || {})) {
-                const specific = label(source);
-                totals[specific] += count;
-                if (institutions.includes(specific)) totals['培训机构'] += count;
-            }
-            for (const name of choices) {
+            searchTerms.clear();
+            const fragment = document.createDocumentFragment();
+            for (const {key,name,terms,count} of directory(rows,counts)) {
                 const item = document.createElement('button');
                 item.type = 'button';
                 item.setAttribute('role','option');
-                if (institutions.includes(name)) item.className = 'ph-institution';
+                item.dataset.choice = key;
+                if (isInstitution(key)) item.className = 'ph-institution';
                 const text = document.createElement('span');
                 text.textContent = name;
-                item.append(text);
-                if (counts) {
-                    const n = document.createElement('b');
-                    n.textContent = String(totals[name]);
-                    item.append(n);
-                }
-                sourceAction(item,name,current,change);
-                controls.set(name, item);
-                list.append(item);
+                const n = document.createElement('b');
+                n.textContent = String(count);
+                item.title = name+' · '+count+' 份原卷';
+                item.append(text,n);
+                sourceAction(item,key,current,change);
+                searchTerms.set(key,terms);
+                controls.set(key, item);
+                fragment.append(item);
             }
+            list.replaceChildren(fragment);
             restore(selection);
         }
         function place() {
@@ -339,11 +404,11 @@
             const entries = [...controls.values()].filter(b=>!b.hidden);
             if (event.key==='Enter' && event.target===search) {
                 event.preventDefault();
-                if (entries.length) change(entries[0].firstElementChild.textContent, event.shiftKey ? 'exclude' : 'include');
+                if (entries.length) change(entries[0].dataset.choice, event.shiftKey ? 'exclude' : 'include');
             }
             if (event.shiftKey && (event.key === 'Enter' || event.key === ' ') && entries.includes(event.target)) {
                 event.preventDefault();
-                change(event.target.firstElementChild.textContent, 'exclude');
+                change(event.target.dataset.choice, 'exclude');
             }
             if (event.key==='ArrowDown' || event.key==='ArrowUp') {
                 event.preventDefault();
@@ -434,12 +499,7 @@
             const box = document.createElement('div');
             basic.append(box);
             source = mountArchive(box,{onChange});
-            const counts = {};
-            for (const p of papers.filter(p=>paperType(p)==='source')) {
-                const key = p.source || '其他';
-                counts[key] = (counts[key]||0)+1;
-            }
-            source.setSources(Object.keys(counts),counts);
+            source.setSources(choicesForPapers(papers));
             source.restore(state.sources);
         }
         const years = unique(papers.map(p=>p.year)).sort((a,b)=>b-a);
@@ -488,7 +548,7 @@
         function usage(p) { return window.Campus?.usage?.(paperKey(p)) || {}; }
         const count = p => p.count ?? p.question_count ?? 0;
         function filter() {
-            const terms = search.value.normalize('NFKC').toLowerCase().split(/\s+/).filter(Boolean);
+            const terms = search.value.split(/\s+/).map(searchTerm).filter(Boolean);
             const selection = source?.value();
             const hasSource = selection && (selection.include.length || selection.exclude.length);
             let favorites = [];
@@ -498,7 +558,7 @@
             const visible = papers.filter(p=>{
                 const key = paperKey(p), kind = paperType(p);
                 if (value('kind') && value('kind')!==kind) return false;
-                if (hasSource && (kind!=='source' || !matches(selection,p.source))) return false;
+                if (hasSource && (kind!=='source' || !matches(selection,p))) return false;
                 if (value('year') && value('year')!==String(p.year||'unknown')) return false;
                 if (value('from') && !(p.year>=+value('from'))) return false;
                 if (value('to') && !(p.year && p.year<=+value('to'))) return false;
@@ -514,9 +574,9 @@
                 if (!inRange('coefficient',info?.difficulty_coefficient)) return false;
                 if (!inRange('visual',info?.question_count ? 100*info.visual_count/info.question_count : null)) return false;
                 if (terms.length) {
-                    const brand = kind==='source' ? label(p.source) : '';
+                    const origin = kind==='source' ? labelsForSearch(p) : '';
                     const code = kind==='cart' ? '' : window.Campus?.paperCode?.(key);
-                    const haystack = cleanTerm([p.title,corrected(p.title),key,code,p.year,p.source,brand,category(brand),aliases(p)].join(' '));
+                    const haystack = cleanTerm([p.title,corrected(p.title),key,code,p.year,origin,aliases(p)].join(' '));
                     if (!terms.every(term=>haystack.includes(term))) return false;
                 }
                 return true;
@@ -542,7 +602,7 @@
         function summary(p) {
             const info = metrics.get(paperKey(p));
             const level = levels[info?.difficulty_level];
-            return [paperType(p)==='source' && label(p.source), p.year && p.year+' 年', count(p)+' 题',
+            return [paperType(p)==='source' && label(p), p.year && p.year+' 年', count(p)+' 题',
                 paperKinds[info?.paper_kind],level,info?.difficulty_coefficient?.toFixed(3)].filter(Boolean).join(' · ');
         }
         root.querySelector('.bb-status button').onclick = () => {
@@ -602,7 +662,7 @@
         fold.ontoggle=show;
         fold.open=!!state.expanded;
     }
-    const api = {examFilter, paperFilter, presets, institutions, choices, label, corrected, category, normalize, matches, appendParams, mount, mountArchive};
+    const api = {examFilter, paperFilter, presets, directory, label, corrected, category, displayName, searchTerm, labelsForSearch, normalize, matches, appendParams, mount, mountArchive};
     if (typeof document === 'undefined') { module.exports = api; return; }
     window.BioSources = api;
 })();

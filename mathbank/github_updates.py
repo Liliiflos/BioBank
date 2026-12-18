@@ -23,7 +23,10 @@ REPO_ID = 261884968  # GitHub user ID, stable across display name changes
 API = "https://api.github.com"
 BASE = "/repos/" + GITHUB_REPO
 KINDS = ("program", "data")
-VERSION = {"program": r"\d+\.\d+\.\d+\+biobank\.\d+", "data": r"\d{4}\.\d{1,2}\.\d{1,2}\.\d+"}
+PROGRAM_DESCRIPTOR = "biobank-program-v2.json"
+_COMPONENT = r"(?:0|[1-9][0-9]*)"
+VERSION = {"program": rf"{_COMPONENT}\.{_COMPONENT}\.{_COMPONENT}(?:\+biobank\.{_COMPONENT})?",
+           "data": r"\d{4}\.\d{1,2}\.\d{1,2}\.\d+"}
 BLOCK = 1024 * 1024
 LOCK = threading.RLock()
 
@@ -129,9 +132,14 @@ class GitHub:
         return repo
 
 
+def display_version(kind, value):
+    """Legacy program build metadata has no bearing on release precedence."""
+    return value.partition("+")[0] if kind=="program" else value
+
+
 def numeric(kind, value):
     _require(kind in KINDS and isinstance(value,str) and len(value)<64 and re.fullmatch(VERSION[kind],value))
-    return tuple(map(int,re.findall(r"\d+",value)))
+    return tuple(map(int,display_version(kind,value).split(".")))
 
 
 def validate(envelope, kind):
@@ -170,7 +178,10 @@ def discover(client):
             continue
         assets = {a["name"]:a for a in item["assets"] if a["state"]=="uploaded"}
         for kind in KINDS:
-            desc = assets.get("biobank-" + kind + ".json")
+            # Old clients can still find their last compatible installer while
+            # newer releases use the separate semantic-version descriptor.
+            desc = assets.get(PROGRAM_DESCRIPTOR) if kind=="program" else None
+            desc = desc or assets.get("biobank-" + kind + ".json")
             if kind in found or not desc:
                 continue
             _require(desc["size"] <= 45000)
@@ -209,10 +220,16 @@ def status():
         catalog = _read("catalog")
         state = dict(repo=GITHUB_REPO,checkedAt=catalog.get("checkedAt",0),
                      auth="已验证私有仓库" if catalog else "私有仓库",task=_read("task") or None)
+        task = state["task"]
+        if task and task.get("kind")=="program" and task.get("version"):
+            # The previous updater writes the final receipt before its process exits.
+            version = task["version"]
+            task["version"] = display_version("program",version)
+            task["message"] = task.get("message","").replace(version,task["version"])
         for kind in KINDS:
             asset = catalog.get(kind)
             data = validate(asset["envelope"],kind) if asset else {}
-            latest = data.get("version","")
+            latest = display_version(kind,data.get("version",""))
             state[kind] = dict(current=current(kind),latest=latest,available=available(kind,latest),
                                bytes=data.get("bytes",0),notes=data.get("notes",""))
         return state
@@ -349,7 +366,7 @@ def prepare(body):
                  and not _read("pending"), "请先完成当前更新任务。")
         _require(not loc.local_state(paths.PROJECT_ROOT).get("pending"),"请先完成数据目录切换")
         entry=_read("catalog").get(kind)
-        _require(entry and validate(entry["envelope"],kind)["version"]==version and available(kind,version),
+        _require(entry and display_version(kind,validate(entry["envelope"],kind)["version"])==version and available(kind,version),
                  "请重新检查可用更新")
         total=entry["envelope"]["payload"]["bytes"]
         notify(kind,version,"downloading","正在连接私有仓库",0,total)

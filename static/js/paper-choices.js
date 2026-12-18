@@ -19,7 +19,8 @@
                 : subject && q.primary.startsWith(subject + '.') ? 3 : 4;
             const sameType = q.question_type === origin.question_type;
             const sameLevel = q.difficulty === origin.difficulty && q.difficulty !== 'unrated';
-            const text = [q.excerpt, q.year, q.number, q.source, ...topics(q).map(code => catalog.get(code)?.title)]
+            const originLabel = typeof window==='undefined' ? q.source : window.BioSources.labelsForSearch(q);
+            const text = [q.excerpt, q.year, q.number, originLabel, ...topics(q).map(code => catalog.get(code)?.title)]
                 .join(' ').toLowerCase();
             return {q, rank, sameType, sameLevel, shared, text};
         }).sort((a, b) => a.rank - b.rank || b.sameType - a.sameType ||
@@ -101,7 +102,7 @@
                 const question = await get(`/api/questions/${q.id}`, request.signal);
                 if (request.signal.aborted) return;
                 if (question.id !== q.id || !question.content?.trim()) throw Error('请重新打开换题窗口刷新候选。');
-                preview.replaceChildren(node('strong', info(q)), node('p', window.BioSources.label(q.source), 'pc-source'));
+                preview.replaceChildren(node('strong', info(q)), node('p', window.BioSources.label(q), 'pc-source'));
                 const tags = node('div', '', 'pc-topics');
                 for (const code of topics(q)) {
                     const label = code === q.primary ? '主考点' : '次考点';
@@ -133,7 +134,7 @@
             if (!matches) return;
             const keyword = filter.value.trim().toLowerCase();
             const filtered = matches.filter(({q, rank, sameType, sameLevel, text}) =>
-                sourcePicker.matches(q.source) && (!level.checked || sameLevel) &&
+                sourcePicker.matches(q) && (!level.checked || sameLevel) &&
                 rank <= Number(scope.value) && (!kind.checked || sameType) &&
                 (keyword.startsWith('#') ? String(q.seq_num) === keyword.slice(1) : text.includes(keyword)));
             resetPreview();
@@ -184,7 +185,7 @@
                 origin = data.items.find(item => item.id === id);
                 if (!origin) throw Error('原题已变更，请刷新题篮。');
                 sourcePicker = window.BioSources.mount(byId('Sources'), {
-                    sources:[...new Set(data.items.map(q=>q.source).filter(Boolean))],onChange:refresh
+                    sources:data.source_catalog ?? [...new Set(data.items.map(q=>q.source).filter(Boolean))],onChange:refresh
                 });
                 kind.checked = origin.question_type === 'experimental';
                 level.disabled = origin.difficulty === 'unrated';

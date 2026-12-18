@@ -18,6 +18,7 @@ import time
 import uuid
 import zipfile
 
+from mathbank import BRIDGE_MANIFEST, BRIDGE_RELEASE
 from mathbank.data_location import backup_home
 from scripts import release_overlay as overlay
 
@@ -146,7 +147,10 @@ def _stage(root, archive, stage, version):
         content = package.read(index.pop(MANIFEST))
         (stage / MANIFEST).write_bytes(content)
         _, new, protected = overlay._load_manifest(stage / MANIFEST, PLATFORM, "新发行清单")
-        _require(json.loads(content)["app_version"] == version, "更新包内版本与下载版本有差异")
+        declared = json.loads(content)["app_version"]
+        bridge = (version == BRIDGE_RELEASE and declared == BRIDGE_MANIFEST
+                  and package.filelist[0].filename.startswith(LEGACY_PREFIX))
+        _require(declared == version or bridge, "更新包内版本与下载版本有差异")
         _require(index.keys() == new.keys(), "更新包中的文件和发行清单有差异")
         _require(_runtime(old) == _runtime(new), "此版本需要新的 Python 运行环境，请手动更新完整程序")
         protected |= local_protected

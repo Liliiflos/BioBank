@@ -233,13 +233,14 @@ def bind_references(text, assigned, *, local_figures=None):
     return _prose(text, lambda value: _REF.sub(resolve, value))
 
 
-def clean_draft_groups(data):
+def clean_draft_groups(data, *, clean_explanations=True):
     """Normalize the output draft only. Original numbers remain in metadata."""
     by_id = {v["id"]: v for v in data.get("materials", [])}
     numbers = {q["material_id"]: q["number"] for q in data["questions"] if q.get("material_id")}
+    sections = {q["material_id"]: q["section"] for q in data["questions"] if q.get("material_id") and q.get("section")}
     original = {mid: m["markdown"] for mid, m in by_id.items()}
     for material in by_id.values():
-        title = clean_title(material.get("title"))
+        title = clean_title(material.get("title"), sections.get(material["id"], ""))
         if title:
             material["title"] = title
         else:
@@ -252,6 +253,6 @@ def clean_draft_groups(data):
             if stem.startswith(shared) and stem[len(shared):].startswith(("\r\n", "\n")):
                 stem = stem[len(shared):].lstrip() or stem
             q["stem"] = clean_child(stem, q["number"])
-            if q.get("analysis"):
+            if clean_explanations and q.get("analysis"):
                 q["analysis"] = clean_answer(q["analysis"])
 

@@ -43,8 +43,8 @@ def paper_index(db: Session = Depends(get_db)):
         .outerjoin(PaperQuestion, Paper.id == PaperQuestion.paper_id)
         .group_by(Paper.id).order_by(Paper.created_at, Paper.id)
     )
-    items = [{"key": "source:" + paper.id, "title": paper.title, "year": paper.year,
-              "kind": "source", "source": paper.source, "count": count, "expected": paper.expected_count}
+    items = [{**paper.to_dict(), "key": "source:" + paper.id,
+              "kind": "source", "count": count, "expected": paper.expected_count}
              for paper, count in originals]
     for paper_id, title, created, count in saved:
         items.append({"key": f"saved:{paper_id}", "title": title, "year": created.year if created else None,

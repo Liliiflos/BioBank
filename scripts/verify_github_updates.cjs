@@ -9,7 +9,7 @@ const origin = 'http://update-ui.test';
 const requests = [], external = [], errors = [];
 const state = {
     repo:'Liliiflos/BioBank',checkedAt:0,auth:'本机 GitHub 凭据',
-    program:{current:'3.1.1+biobank.18',latest:'',available:false,bytes:0,notes:''},
+    program:{current:'3.2.0',latest:'',available:false,bytes:0,notes:''},
     data:{current:'',latest:'',available:false,bytes:0,notes:''}, task:null
 };
 let failCheck = true, failPrepare = false;
@@ -30,7 +30,7 @@ async function routeFixture(route) {
             if (failCheck) return route.fulfill({status:403,json:{detail:'请完成 GitHub 授权。'}});
             state.checkedAt = 1800000000;
             state.auth = '已连接 GitHub';
-            Object.assign(state.program,{latest:'3.1.1+biobank.19',available:true,bytes:250000000,
+            Object.assign(state.program,{latest:'3.2.1',available:true,bytes:250000000,
                 notes:'版本内容 <img src="invalid"> 保留纯文本'});
             Object.assign(state.data,{latest:'2026.12.16',available:true,bytes:1080000000,notes:'题库修订'});
         }
@@ -66,7 +66,7 @@ async function verify(context) {
     assert.equal(requests[0].method,'GET');
     assert.equal(requests[0].src,'/api/updates');
     assert(await update('data').isDisabled());
-    assert.match(await card.textContent(),/3\.1\.1\+biobank\.18/);
+    assert.match(await card.textContent(),/3\.2\.0/);
     assert.match(await card.textContent(),/本地题库/);
     assert.equal(await card.locator('input,textarea').count(),0);
     await click('Check');
@@ -75,7 +75,7 @@ async function verify(context) {
     await click('Check');
     assert(await update('program').isEnabled() && await update('data').isEnabled());
     assert.equal(await card.locator('.gh-product img').count(),0);
-    assert.match(await card.textContent(),/3\.1\.1\+biobank\.19/);
+    assert.match(await card.textContent(),/3\.2\.1/);
     await update('data').click();
     const planText = await get('Plan').innerText();
     for (const detail of ['导出全部数据','全量替换','试题','原卷','配图','自定义分类','个人组卷','学生档案','成绩及关联','草稿','试题篮']) {

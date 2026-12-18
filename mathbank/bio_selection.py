@@ -11,6 +11,8 @@ from .database import (BioQuestionCitation, BioQuestionOrigin, BioQuestionProfil
                        BioSourcePaper, PaperQuestion, Question, get_db)
 from .paper_layout import MAX_PAPER_QUESTIONS
 from .question_ordering import sequence_order
+from .question_search import source_catalog
+from .bio_sources import source_fields
 
 router = APIRouter(prefix="/api/bio/selection")
 
@@ -29,19 +31,25 @@ def selection_pool(db: Session = Depends(get_db)):
                      BioQuestionOrigin.score, func.coalesce(BioQuestionCitation.year, BioSourcePaper.year),
                      func.coalesce(BioQuestionCitation.number, BioQuestionOrigin.number),
                      BioQuestionProfile.has_visual, BioQuestionProfile.group_id,
-                     BioQuestionProfile.difficulty_estimate["level"].as_string())
+                     BioQuestionProfile.difficulty_estimate["level"].as_string(),
+                     BioSourcePaper.source, BioSourcePaper.source_category, BioSourcePaper.institution,
+                     BioQuestionCitation.source_category, BioQuestionCitation.institution)
             .outerjoin(BioQuestionOrigin, BioQuestionOrigin.question_id == Question.id)
             .outerjoin(BioSourcePaper, BioSourcePaper.id == BioQuestionOrigin.paper_id)
             .outerjoin(BioQuestionCitation, BioQuestionCitation.question_id == Question.id)
             .outerjoin(BioQuestionProfile, BioQuestionProfile.question_id == Question.id)
             .order_by(*sequence_order()))
     items = []
-    for seq, (qid, kind, source, content, score, year, number, visual, group, level) in enumerate(rows, 1):
+    for seq, (qid, kind, source, content, score, year, number, visual, group, level,
+              original, category, institution, shared_category, shared_institution) in enumerate(rows, 1):
         excerpt = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"[\1]", content or "")
         excerpt = " ".join(excerpt.split(r"\begin{choices}")[0].replace("**", "").split())
+        if source != original:
+            category, institution = shared_category, shared_institution
         items.append(dict(id=qid, seq_num=seq, question_type=kind, source=source, score=score,
+                          **source_fields(source, category, institution),
                           year=year, number=number, visual=bool(visual), group=group, used=qid in used,
                           difficulty=level or "unrated", excerpt=excerpt[:180],
                           primary=next((code for code, role in tags[qid] if role == "primary"), ""),
                           secondary=[code for code, role in tags[qid] if role == "secondary"]))
-    return {"items": items, "cart_limit": MAX_PAPER_QUESTIONS}
+    return {"items": items, "cart_limit": MAX_PAPER_QUESTIONS, "source_catalog": source_catalog(db)}

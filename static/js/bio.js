@@ -449,7 +449,7 @@
                 setOptions(single, '全部年份', years, state.paper_year?.value);
                 setOptions(from, '最早年份', years, state.bio_year_from?.value);
                 setOptions(to, '最近年份', years, state.bio_year_to?.value);
-                sourcePicker.setSources(data.sources);
+                sourcePicker.setSources(data.source_catalog ?? data.sources);
             }).catch(error => {
                 message.hidden = false;
                 message.replaceChildren(node('span', error.message), button('重试', loadOptions));
@@ -501,7 +501,7 @@
         for (const mode of ['include', 'exclude']) {
             for (const name of sourceFilters[scope][mode]) {
                 chips.push({
-                    text: `${mode === 'include' ? '选中来源' : '排除来源'} · ${name}`,
+                    text: `${mode === 'include' ? '选中来源' : '排除来源'} · ${BioSources.displayName(name)}`,
                     clear() {
                         sourceFilters[scope][mode] = sourceFilters[scope][mode].filter(value => value !== name);
                         remount();
@@ -921,7 +921,7 @@
     function appendQuestionBadges(host, question) {
         if (question) {
             const citation = question.source || question.source_paper?.source || '手工录入';
-            const source = BioSources.label?.(citation) || citation;
+            const source = BioSources.label?.(question) || citation;
             const year = Object.hasOwn(question, 'source_year') ? question.source_year : question.source_paper?.year;
             const sourceBadge = node('span', source, 'bio-badge bio-source-badge');
             sourceBadge.classList.toggle('bio-league-source', source === '联赛真题');
@@ -1078,7 +1078,20 @@
         row.classList.add('bio-source-fields');
         const choices = node('datalist');
         choices.id = 'bioSourceChoices';
-        for (const value of BioSources.choices) choices.append(new Option(value, value));
+        let institutions = new Set();
+        const refreshChoices = rows => {
+            const items = BioSources.directory(rows);
+            institutions = new Set(items.filter(item=>item.key.startsWith('institution:')).map(item=>item.name));
+            choices.replaceChildren(...items.map(({name})=>new Option(name,name)));
+        };
+        refreshChoices([]);
+        source.addEventListener('focus', async () => {
+            try {
+                const data = await getJson('/api/bio/filter-options');
+                refreshChoices(data.source_catalog ?? data.sources);
+                refreshSourcePresets();
+            } catch { /* Keep the last source suggestions while the request is retried on focus. */ }
+        });
         source.after(choices);
         source.placeholder = '选择或自填来源';
         source.required = true;
@@ -1096,8 +1109,10 @@
         });
         source.parentElement.append(presets);
         refreshSourcePresets = () => {
+            const name = source.value.trim();
+            const original = editorOrigin?.source === name ? editorOrigin : name;
+            const selected = name && (institutions.has(name) ? '培训机构' : BioSources.category(BioSources.label(original)));
             for (const preset of buttons) {
-                const selected = source.value.trim() && BioSources.category(BioSources.label(source.value));
                 preset.setAttribute('aria-pressed', String(selected === preset.textContent));
             }
         };
@@ -1202,7 +1217,9 @@
             list.append(node('li', `${part}原题号 ${question.number} · ${getTypeText(question.question_type)}${visual}${group}${difficulty}`));
         }
         const groupCount = data.group_count ? ` · ${data.group_count} 个题组` : '';
-        preview.replaceChildren(node('h2', paper.title), node('p', `${paper.source} · ${yearLabel(paper.year)} · ${data.question_count} 道题${groupCount}`), list);
+        const sourceName = paper.source_category ? BioSources.label(paper) : '';
+        const origin = sourceName && sourceName !== paper.source ? sourceName+' · '+paper.source : paper.source;
+        preview.replaceChildren(node('h2', paper.title), node('p', `${origin} · ${yearLabel(paper.year)} · ${data.question_count} 道题${groupCount}`), list);
         preview.hidden = false;
     }
 
@@ -1749,7 +1766,7 @@
     }
 
     function filterArchive(papers, criteria) {
-        const terms = (criteria.get('keyword') || '').normalize('NFKC').toLowerCase().split(/\s+/).filter(Boolean);
+        const terms = (criteria.get('keyword') || '').split(/\s+/).map(BioSources.searchTerm).filter(Boolean);
         const matchRange = (id, value) => {
             const min = criteria.get(id+'Min'), max = criteria.get(id+'Max');
             if (!min && !max) return true;
@@ -1761,7 +1778,7 @@
             if (activeScope === 'used' && !usageOf(p.id).count) return false;
             if (activeScope === 'fresh' && usageOf(p.id).count) return false;
             if (terms.length) {
-                const target = [p.title, BioSources.corrected(p.title), p.source, BioSources.label(p.source), BioSources.category(BioSources.label(p.source)), p.id, codeOf(p.id), p.year??''].join(' ').normalize('NFKC').toLowerCase().replace(/\s/g,'');
+                const target = [p.title, BioSources.corrected(p.title), BioSources.labelsForSearch(p), p.id, codeOf(p.id), p.year??''].join(' ').normalize('NFKC').toLowerCase().replace(/\s/g,'');
                 if (!terms.every(t=>target.includes(t))) return false;
             }
             return matchRange('phCount', p.expected_count)
@@ -1828,7 +1845,7 @@
 
     function refreshArchiveOptions(data) {
         const {years, sources, has_unknown_year: unknown} = data;
-        const signature = JSON.stringify([years, sources, data.source_counts, unknown]);
+        const signature = JSON.stringify([years, sources, data.source_counts, data.source_catalog, unknown]);
         if (signature === archiveChoiceSignature) return;
         archiveChoiceSignature = signature;
         const options = years.map(year => [String(year), year + ' 年']);
@@ -1836,7 +1853,7 @@
             const select = byId(id);
             setOptions(select, first, items, select.value);
         };
-        archiveSources.setSources(sources, data.source_counts);
+        archiveSources.setSources(data.source_catalog ?? sources, data.source_catalog ? null : data.source_counts);
         refresh('bioPapersYear', '全部年份', unknown ? [...options, ['unknown', '年份待补']] : options);
         refresh('bioPapersFrom', '最早年份', [...options].reverse());
         refresh('bioPapersTo', '最晚年份', options);
@@ -1925,7 +1942,7 @@
         top.append(node('span', codeOf(paper.id), 'ph-code'), node('span', yearLabel(paper.year)));
         const info = node('span', '', 'ph-card-meta');
         const count = size === paper.question_count ? size + ' 题' : '在库 ' + paper.question_count + ' / ' + size + ' 题';
-        info.append(node('span', kindLabel(paper),'ph-kind'), node('span', BioSources.label(paper.source)), node('span', count),
+        info.append(node('span', kindLabel(paper),'ph-kind'), node('span', BioSources.label(paper)), node('span', count),
             node('span', difficultyLabel(paper)));
         if (paper.matching_ids) info.append(node('span', '匹配 ' + paper.matching_ids.length + ' 题', 'ph-highlight'));
         if (usage.count) info.append(node('span', '成绩 ' + usage.count + ' 次', 'ph-highlight'));
@@ -2158,7 +2175,7 @@
         const key = archiveKey(id);
         const header = node('header', '', 'ph-reader-header');
         const label = node('div', '', 'ph-label');
-        label.append(node('span', codeOf(id), 'ph-code'), node('span', BioSources.label(paper.source)), node('span', yearLabel(paper.year)));
+        label.append(node('span', codeOf(id), 'ph-code'), node('span', BioSources.label(paper)), node('span', yearLabel(paper.year)));
         const counts = node('div', '', 'ph-card-meta');
         const caption = node('div', '', 'ph-caption');
         caption.append(node('h2', BioSources.corrected(paper.title)), starButton(id));

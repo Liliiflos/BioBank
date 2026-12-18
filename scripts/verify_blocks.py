@@ -57,6 +57,22 @@ class TestBlocks(unittest.TestCase):
             loc._check_clean(self.root)
             self.assertEqual(loc._counts(self.root)["questions"],2)
 
+    @unittest.skipUnless(os.name=="nt","Windows byte-range locking")
+    def test_pinned_reader_with_reserved_lock(self):
+        import msvcrt
+        expected=loc._digest(self.db)
+        with blocks.stable(self.db) as pinned, pinned.open("r+b") as reservation:
+            # Simulate the lock page at a small offset on this disposable fixture.
+            reservation.seek(1024*1024+1)
+            msvcrt.locking(reservation.fileno(),msvcrt.LK_NBLCK,1)
+            try:
+                with patch.object(blocks,"SQLITE_LOCK_PAGE",1024*1024):
+                    self.assertEqual(blocks.write(self.root,"questions",pinned),0)
+                    self.assertEqual(blocks.read_index(self.root,"questions")["sha256"],expected)
+            finally:
+                reservation.seek(1024*1024+1)
+                msvcrt.locking(reservation.fileno(),msvcrt.LK_UNLCK,1)
+
     def test_copy_and_export(self):
         self.edit()
         archive=self.base/"all.zip"
@@ -70,6 +86,9 @@ class TestBlocks(unittest.TestCase):
         self.assertEqual(loc._check_clean(to)["files"],loc._stamp(self.root))
         self.assertEqual(loc._counts(to,verify=True)["questions"],2)
         target=self.base/"sync"
+        target.mkdir()
+        (target/"desktop.ini").write_text("[.ShellClassInfo]")
+        (target/".stfolder").mkdir()
         for dest in (target,to):
             loc.schedule(self.project,self.session.active,loc.preview(self.project,self.session.active,str(dest)))
             self.session.close()
@@ -77,6 +96,30 @@ class TestBlocks(unittest.TestCase):
             self.assertEqual(self.session.active,dest)
             self.assertTrue(loc.split(dest))
             self.assertEqual(loc._counts(dest)["questions"],2)
+        self.assertTrue((target/".stfolder").is_dir())
+        self.assertEqual((target/"desktop.ini").read_text(),"[.ShellClassInfo]")
+
+    def test_attach_on_a_different_computer(self):
+        self.edit()
+        self.session.close()
+        second=self.base/"second"/"BioBank"
+        second.mkdir(parents=True)
+        with patch.dict(os.environ,LOCALAPPDATA=str(self.base/"pc2")):
+            fresh=loc.DataSession(second).start()
+            fresh.ready()
+            self.addCleanup(fresh.close)
+            plan=loc.preview(second,fresh.active,str(self.root))
+            self.assertEqual(plan["mode"],"attach")
+            self.assertEqual(plan["counts"]["questions"],2)
+            loc.schedule(second,fresh.active,plan)
+            fresh.close()
+            for _ in range(2):
+                session=loc.DataSession(second).start()
+                self.addCleanup(session.close)
+                session.ready()
+                self.assertEqual(session.active,self.root)
+                self.assertEqual(loc._counts(session.active)["questions"],2)
+                session.close()
 
     def test_incomplete_sync(self):
         self.session.close()

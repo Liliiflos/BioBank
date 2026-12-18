@@ -7,10 +7,13 @@ search never materializes the library's question/knowledge ORM graphs.
 
 import json
 import re
+from collections import Counter
 
-from sqlalchemy import case, false, func, or_, select
+from sqlalchemy import and_, case, false, func, or_, select
+from sqlalchemy.orm import aliased
 
 from mathbank.question_assets import image_search_spans
+from mathbank.bio_sources import classify_source, source_fields
 
 
 SQLITE_SEARCH_FUNCTION = "mathbank_search_text"
@@ -37,6 +40,10 @@ def register_search_functions(connection) -> None:
     connection.create_function(
         SQLITE_SEARCH_FUNCTION, 1, searchable_question_text, deterministic=True,
     )
+    # Metadata-free archives retain their original strings, with the same
+    # classifier used by the cleaner and the paper selectors.
+    connection.create_function("biobank_category", 1, lambda src: classify_source(src)[0], deterministic=True)
+    connection.create_function("biobank_institution", 1, lambda src: classify_source(src)[1], deterministic=True)
 
 
 def literal_text_match(column, keyword: str, *, mask_image_targets=False):
@@ -87,19 +94,85 @@ def source_choices(values):
     return [*SOURCE_PRESETS, *sorted(custom, key=str.casefold)]
 
 
+def question_source_fields(question):
+    """Prefer the original paper where the editable citation still matches."""
+    origin = question.bio_origin
+    meta = (origin.paper if origin and origin.paper.source == question.source else question.bio_citation)
+    return source_fields(question.source, getattr(meta, "source_category", None), getattr(meta, "institution", None))
+
+
+def source_catalog(db, archive=None, *, include_shared=True):
+    """Count papers, never questions. Standalone shared citations contribute zero."""
+    from mathbank.database import BioQuestionCitation as Citation, BioSourcePaper as Paper, Question
+
+    if archive is None:
+        archive = db.query(Paper.source, Paper.source_category, Paper.institution)
+    counts = Counter((row.source, *classify_source(row.source, row.source_category, row.institution))
+                     for row in archive)
+    if include_shared:
+        shared = (db.query(Question.source, Citation.source_category, Citation.institution)
+                  .join(Citation, Citation.question_id == Question.id)
+                  .filter(Citation.source_category.isnot(None)).distinct())
+        for source, category, institution in shared:
+            counts.setdefault((source, *classify_source(source, category, institution)), 0)
+    return [dict(source=source, source_category=category, institution=institution, count=count)
+            for (source, category, institution), count in counts.most_common()]
+
+
 def filter_source_labels(query, column, include=None, exclude=None):
-    """Match whole labels. A repeated include parameter denotes a union."""
+    """Keep exact source matches alongside typed category: and institution: filters."""
+    from mathbank.database import BioQuestionCitation, BioQuestionOrigin, BioSourcePaper, Question
+
     def labels(raw):
         values = [raw] if isinstance(raw, str) else raw or ()
         return {v.strip() for v in values if v and v.strip()}
 
     allowed, blocked = labels(include), labels(exclude)
+    if not allowed and not blocked:
+        return query
+    source_ids = None
     name = func.trim(func.coalesce(column, ""))
+    if any(v.startswith(("category:", "institution:")) for v in allowed | blocked):
+        if column.class_ is Question:
+            # The paged search rebuilds its query from WHERE predicates only.
+            # Confine joins to an ID subquery, including when collecting cart scores.
+            origin = aliased(BioQuestionOrigin)
+            paper = aliased(BioSourcePaper)
+            citation = aliased(BioQuestionCitation)
+            source_ids = (select(Question.id).select_from(Question)
+                          .outerjoin(origin, origin.question_id == Question.id)
+                          .outerjoin(paper, and_(paper.id == origin.paper_id, paper.source == Question.source))
+                          .outerjoin(citation, citation.question_id == Question.id).correlate(None))
+            category = func.coalesce(paper.source_category, citation.source_category)
+            institution = func.coalesce(paper.institution, citation.institution)
+        else:
+            category = BioSourcePaper.source_category
+            institution = BioSourcePaper.institution
+        brand = case((category.isnot(None), func.coalesce(institution, "")),
+                     else_=func.biobank_institution(name))
+        group = func.coalesce(category, func.biobank_category(name))
+
+    def match(values):
+        tests = []
+        raw = {v for v in values if not v.startswith(("category:", "institution:"))}
+        if raw:
+            tests.append(name.in_(raw))
+        categories = {v[9:] for v in values if v.startswith("category:")}
+        if categories:
+            tests.append(group.in_(categories))
+        institutions = {v[12:] for v in values if v.startswith("institution:") and v[12:]}
+        if institutions:
+            tests.append(brand.in_(institutions))
+        return or_(false(), *tests)
+
+    tests = []
     if allowed:
-        query = query.filter(name.in_(allowed))
+        tests.append(match(allowed))
     if blocked:
-        query = query.filter(name.notin_(blocked))
-    return query
+        tests.append(~match(blocked))
+    if source_ids is not None:
+        return query.filter(Question.id.in_(source_ids.where(*tests)))
+    return query.filter(*tests)
 
 
 def bio_filter_options(db):
@@ -112,6 +185,7 @@ def bio_filter_options(db):
              .distinct().all())
     years = {year for _, year in pairs if year is not None}
     return {"years": sorted(years, reverse=True),
+            "source_catalog": source_catalog(db),
             "sources": source_choices(source for source, _ in pairs)}
 
 

@@ -9,6 +9,7 @@ import re
 
 from .asset_security import MAX_SINGLE_IMAGE_BYTES, NormalizedImage, normalize_raster_image
 from .bio_taxonomy import normalize_bio_topics, taxonomy
+from .bio_sources import validate_source_metadata
 from .bio_visual import package_has_visual
 from .processing_limits import LIMITS, MIB
 from .question_types import PAPER_TYPE_ORDER
@@ -184,10 +185,11 @@ def read_paper_package(raw, *, validate=True):
     materials = {}
     used_assets = set()
     if validate:
-        object_fields(paper, ("id", "title", "source", "year"), ("instructions",))
+        object_fields(paper, ("id", "title", "source", "year"), ("instructions", "source_category", "institution"))
         identifier(paper["id"])
         label(paper["title"], 200)
         label(paper["source"], 200)
+        paper.update(validate_source_metadata(paper))
         if paper["year"] is not None and (type(paper["year"]) is not int or not 1 <= paper["year"] <= 9999):
             raise ValueError("年份应为 1–9999 的整数或 null。")
         if type(data["taxonomy_version"]) is int and data["taxonomy_version"] in (4, 5):

@@ -9,7 +9,7 @@ from .bio_taxonomy_search import search_taxonomy as search_catalog
 from .bio_topic_rules import ROLE_WEIGHTS, MAX_SECONDARY_TOPICS, secondary_only, validate_catalog, validate_topic_assignments
 from .database import BioQuestionOrigin, BioQuestionTopic, Paper, PaperQuestion, Question
 from .paths import PROJECT_ROOT
-from .question_search import citation_match, filter_source_labels
+from .question_search import citation_match, filter_source_labels, question_source_fields
 
 
 @lru_cache(maxsize=1)
@@ -151,6 +151,7 @@ def question_bio_fields(question):
     return {
         "bio_topics": labels,
         "bio_topic_status": "classified" if classified else "pending",
+        **question_source_fields(question),
         "source_paper": origin.paper.to_dict() if origin else None,
         "source_year": citation.year if citation else (origin.paper.year if origin else None),
         "original_number": citation.number if citation else (origin.number if origin else None),
