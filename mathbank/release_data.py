@@ -46,7 +46,7 @@ def create_release(output_dir: Path) -> Path:
         raise ValueError("请选择数据目录外的发布文件夹")
     output_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output_dir, prefix=".release-") as tmp:
-        copy = Path(tmp) / loc.BANK
+        copy = Path(tmp) / "BioBank.db"
         loc._snapshot(paths.DATABASE_FILE, copy)
         with closing(sqlite3.connect(copy)) as db:
             _schema(db)
@@ -166,7 +166,7 @@ def _assess(archive: Path, tmp: Path, *, installing=False):
     manifest = backup.verify_full_backup(archive)
     if manifest.get("assets_complete") is False or manifest["database"].get("missing_uploads"):
         raise RuntimeError("请选择包含全部题图的完整题库更新包")
-    member = "database/" + loc.BANK
+    member = backup.database_member(manifest["files"])
     with ZipFile(archive) as zip_file:
         backup._safe_extract(zip_file, tmp / "snapshot", manifest["files"], {member})
     blockers, warnings = [], []
@@ -209,7 +209,7 @@ def _assess(archive: Path, tmp: Path, *, installing=False):
                        removed=len(current.keys() - incoming.keys()),
                        changed=sum(current[i] != incoming[i] for i in current.keys() & incoming.keys()))
         if changes["removed"] or changes["changed"]:
-            warnings.append("完整替换会覆盖本机的题目编辑及独有试题，更新前会自动备份原题库。")
+            warnings.append("完整替换会覆盖本机的题目编辑及独有试题，请按需先导出全部数据。")
         saved_count = new.execute("SELECT count(*) FROM papers").fetchone()[0]
         if saved_count:
             warnings.append("个人组卷以本机记录为准。")
@@ -286,5 +286,6 @@ def apply(archive: Path, *, version="") -> dict:
                 if guard:
                     guard(publish=True, data_version=version)
 
-        safety = backup._restore_full_backup_unlocked(package, check_writer=on_commit)
-        return {**report, "backup": str(safety)}
+        backup._restore_full_backup_unlocked(package, check_writer=on_commit, temporary_update=True,
+                                             safety_backup_dir=work/"apply",content_sources_dir=work/"sources")
+        return report

@@ -2,7 +2,60 @@
 (function () {
     'use strict';
 
-    const presets = Object.freeze(['联赛题目', '自主命题']);
+    const presets = Object.freeze(['联赛真题','自主命题','学校考试','培训机构','国际竞赛','其他']);
+    const institutions = Object.freeze(['猿辅导','质心','万邦','宇生社','北斗学友','金石为开','汇智起航','愿程','学大伟业','恒博教育']);
+    const choices = Object.freeze([...presets,...institutions]);
+    // Keep original citations for importing, editing and exact server queries.
+    // A public label may point to several source strings from past imports.
+    const rawNames = new Set();
+    const corrected = text => String(text ?? '').replace(/远程(?=根基计划|教育|生物|竞赛|培训|$)/g,'愿程');
+    function label(source) {
+        const name = String(source ?? '').normalize('NFKC').replace(/\s/g,'');
+        if (choices.includes(name)) return name;
+        if (/北斗/.test(name)) return '北斗学友';
+        if (/愿程|远程/.test(name)) return '愿程';
+        if (/恒博/.test(name)) return '恒博教育';
+        const brand = institutions.find(key => name.includes(key));
+        if (brand) return brand;
+        if (/IBO|USABO|BBO|iGEM|UKBiology|国际竞赛|国际生物|国际中学生生物|美国生物|英国生物|[台臺][湾灣]|香港|澳门|澳門|新加坡|加拿大生物|澳大利亚生物|澳洲生物/i.test(name)) return '国际竞赛';
+        if (/自主命题|原创|自命题|自编/.test(name)) return '自主命题';
+        if (/培训机构|培训班|辅导机构/.test(name)) return '培训机构';
+        if (/^(?:全国)?(?:中学生|高中生|高中)?(?:生物学?|生物学科)?联赛(?:题目|真题|试题|试卷|题)?(?:[AB]卷?)?$|CHSBO/i.test(name.replace(/(?:19|20)\d{2}年?|[·_()【】\[\]—-]/g,''))) return '联赛真题';
+        if (/中学|学校|校内|校本|联盟校|附中|高中|高[一二三0-9届]|初[一二三0-9]|一轮复习|学堂班|月考|期中|期末|联考|校考/.test(name)) return '学校考试';
+        return '其他';
+    }
+    const category = name => institutions.includes(name) ? '培训机构' : name;
+    function accepts(choice, source) {
+        const specific = label(source);
+        return choice === source || choice === specific || choice === category(specific);
+    }
+    function remember(items) {
+        for (const item of unique(items)) rawNames.add(item);
+    }
+    function selectedAfterClick(selection, name, mode) {
+        const remove = selection.include.includes(name) || selection.exclude.includes(name);
+        const next = normalize(selection);
+        for (const key of ['include','exclude']) next[key] = next[key].filter(item=>item!==name);
+        if (mode === 'exclude' || !remove) {
+            if (institutions.includes(name) && mode === 'include') {
+                for (const key of ['include','exclude']) next[key] = next[key].filter(item=>item!=='培训机构');
+            }
+            if (name==='培训机构') next.include = next.include.filter(item=>!institutions.includes(item));
+            next[mode].push(name);
+        }
+        return next;
+    }
+    function sourceAction(button,name,current,change) {
+        let before;
+        button.onclick = event => {
+            if (event.detail===2) return;
+            before = current();
+            change(name,event.shiftKey ? 'exclude' : 'include',before);
+        };
+        // The first click may narrow a selected institution group. Exclude
+        // from its previous scope when the click becomes a double click.
+        button.ondblclick = () => change(name,'exclude',before);
+    }
     const unique = values => [...new Set((values || []).map(text => String(text ?? '').trim()).filter(Boolean))];
     function normalize(value = {}) {
         const exclude = unique(value.exclude);
@@ -10,12 +63,18 @@
     }
     function matches(value, source) {
         const name = String(source ?? '').trim();
-        return !value.exclude.includes(name) && (!value.include.length || value.include.includes(name));
+        return !value.exclude.some(choice=>accepts(choice,name)) &&
+            (!value.include.length || value.include.some(choice=>accepts(choice,name)));
     }
     function appendParams(params, value) {
         for (const [name, list] of [['bio_source',value.include],['bio_exclude_source',value.exclude]]) {
             params.delete(name);
-            for (const source of list) params.append(name, source);
+            const expanded = list.flatMap(choice => {
+                if (!choices.includes(choice)) return [choice];
+                const variants = [...rawNames].filter(raw=>accepts(choice, raw));
+                return variants.length ? variants : [choice];
+            });
+            for (const source of unique(expanded)) params.append(name, source);
         }
     }
 
@@ -27,7 +86,7 @@
         root.setAttribute('role','group');
         root.setAttribute('aria-label','来源标签');
         root.innerHTML = `<div class="origin-heading">
-            <strong>来源</strong>
+            <strong>来源</strong><span class="origin-help">单击选中，双击排除，再次单击复原</span>
             <span class="origin-summary" role="status"></span>
             <button type="button" class="origin-reset">清空来源</button>
         </div>
@@ -45,23 +104,21 @@
         function update() {
             const {include, exclude} = selection;
             for (const [name, row] of controls) {
-                row.include.setAttribute('aria-pressed',String(include.includes(name)));
-                row.exclude.setAttribute('aria-pressed',String(exclude.includes(name)));
+                row.include.setAttribute('aria-pressed',String(include.includes(name) || exclude.includes(name)));
+                row.include.dataset.mode = exclude.includes(name) ? 'exclude' : '';
+                row.include.setAttribute('aria-label', (exclude.includes(name) ? '已排除 ' : '来源 ') + name);
             }
             const count = include.length + exclude.length;
             summary.textContent = count ? `已选 ${include.length} · 排除 ${exclude.length}` : '全部来源';
             reset.disabled = count === 0 && !search.value;
         }
-        function toggle(name, mode) {
-            const remove = selection[mode].includes(name);
-            selection.include = selection.include.filter(item => item !== name);
-            selection.exclude = selection.exclude.filter(item => item !== name);
-            if (!remove) selection[mode].push(name);
+        function toggle(name, mode, previous=selection) {
+            selection = selectedAfterClick(previous, name, mode);
             update();
             onChange?.(current());
         }
         function filter() {
-            const term = search.value.trim().toLowerCase();
+            const term = corrected(search.value.trim()).toLowerCase();
             let visible = 0;
             for (const [name, row] of controls) {
                 row.tag.hidden = !name.toLowerCase().includes(term);
@@ -72,25 +129,21 @@
             update();
         }
         function setSources(items) {
-            const names = unique([...presets, ...items, ...selection.include, ...selection.exclude]);
+            remember(items);
+            const names = unique([...choices,...selection.include,...selection.exclude]);
             const fragment = document.createDocumentFragment();
             controls.clear();
             for (const name of names) {
                 const tag = document.createElement('div');
                 tag.className = 'origin-tag';
-                function action(mode, label) {
-                    const button = document.createElement('button');
-                    button.type = 'button';
-                    button.className = 'origin-' + mode;
-                    button.textContent = label;
-                    const tooltip = `${mode === 'include' ? '选中' : '排除'}来源 ${name}`;
-                    button.setAttribute('aria-label',tooltip);
-                    button.title = tooltip;
-                    button.onclick = () => toggle(name, mode);
-                    tag.append(button);
-                    return button;
-                }
-                controls.set(name,{tag,include:action('include',name),exclude:action('exclude','排除')});
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'origin-include';
+                button.textContent = name;
+                button.title = name + ' · 单击选中，双击排除，再次单击复原';
+                sourceAction(button,name,current,toggle);
+                tag.append(button);
+                controls.set(name,{tag,include:button});
                 fragment.append(tag);
             }
             list.replaceChildren(fragment);
@@ -114,18 +167,21 @@
             appendParams:params => appendParams(params,selection)};
     }
 
+    let pickerId = 0;
     function mountArchive(host, {onChange} = {}) {
+        const suffix = host.id === 'bioPapersSource' ? '' : '-' + (++pickerId);
+        host.classList.add('bb-source');
         host.innerHTML = `<span>来源</span>
-            <button type="button" class="ph-source-trigger" aria-expanded="false" aria-haspopup="listbox" aria-controls="phSourceList" popovertarget="phSourcePanel">
+            <button type="button" class="ph-source-trigger" aria-expanded="false" aria-haspopup="listbox" aria-controls="phSourceList${suffix}" popovertarget="phSourcePanel${suffix}">
                 <span></span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
             </button>
-            <div class="ph-source-panel" id="phSourcePanel" popover="auto">
+            <div class="ph-source-panel" id="phSourcePanel${suffix}" popover="auto">
                 <div class="ph-source-head">
                     <input type="search" class="ph-source-search" aria-label="查找原卷来源" placeholder="查找来源" autocomplete="off">
                     <button type="button">清空</button>
                 </div>
-                <div id="phSourceHelp">单击选中，双击排除，再次单击复原</div>
-                <div id="phSourceList" role="listbox" aria-multiselectable="true" aria-label="原卷来源" aria-describedby="phSourceHelp"></div>
+                <div class="ph-source-help" id="phSourceHelp${suffix}">单击选中，双击排除，再次单击复原</div>
+                <div class="ph-source-list" id="phSourceList${suffix}" role="listbox" aria-multiselectable="true" aria-label="原卷来源" aria-describedby="phSourceHelp${suffix}"></div>
                 <p hidden>匹配 0 个来源</p>
             </div>`;
         const trigger = host.querySelector('.ph-source-trigger');
@@ -168,7 +224,7 @@
             reset.disabled = !count && !search.value;
         }
         function filter() {
-            const term = search.value.trim().normalize('NFKC').toLowerCase();
+            const term = corrected(search.value.trim()).normalize('NFKC').toLowerCase();
             let visible = 0;
             for (const [name, item] of controls) {
                 item.hidden = !name.normalize('NFKC').toLowerCase().includes(term);
@@ -181,7 +237,7 @@
         function restore(next) {
             selection = normalize(next);
             for (const key of ['include','exclude']) {
-                selection[key] = selection[key].filter(name => controls.has(name));
+                selection[key] = unique(selection[key].map(label)).filter(name => controls.has(name));
             }
             search.value = '';
             filter();
@@ -190,33 +246,35 @@
             restore({});
             if (!silent) onChange?.();
         }
-        function change(name, mode) {
-            const remove = selection.include.includes(name) || selection.exclude.includes(name);
-            for (const key of ['include','exclude']) selection[key] = selection[key].filter(v=>v!==name);
-            if (mode==='exclude' || !remove) selection[mode].push(name);
+        function change(name, mode, previous=selection) {
+            selection = selectedAfterClick(previous, name, mode);
             update();
             onChange?.();
         }
         function setSources(names, counts) {
             controls.clear();
             list.replaceChildren();
-            for (const name of unique(names)) {
-                if (counts && !Object.hasOwn(counts, name)) continue;
+            remember(names);
+            const totals = Object.fromEntries(choices.map(name=>[name,0]));
+            for (const [source,count] of Object.entries(counts || {})) {
+                const specific = label(source);
+                totals[specific] += count;
+                if (institutions.includes(specific)) totals['培训机构'] += count;
+            }
+            for (const name of choices) {
                 const item = document.createElement('button');
                 item.type = 'button';
                 item.setAttribute('role','option');
+                if (institutions.includes(name)) item.className = 'ph-institution';
                 const text = document.createElement('span');
                 text.textContent = name;
                 item.append(text);
                 if (counts) {
                     const n = document.createElement('b');
-                    n.textContent = String(counts[name]);
+                    n.textContent = String(totals[name]);
                     item.append(n);
                 }
-                item.onclick = event => {
-                    if (event.detail !== 2) change(name, event.shiftKey ? 'exclude' : 'include');
-                };
-                item.ondblclick = () => change(name, 'exclude');
+                sourceAction(item,name,current,change);
                 controls.set(name, item);
                 list.append(item);
             }
@@ -300,7 +358,251 @@
         return {clear, restore, close, setSources, value:current, appendParams:params=>appendParams(params,selection)};
     }
 
-    const api = {presets, normalize, matches, appendParams, mount, mountArchive};
+    const paperKinds = {single:'单科卷', module:'模块卷', comprehensive:'综合卷', unknown:'学科待补'};
+    const levels = {easy:'简单', medium:'中等', hard:'困难', expert:'极难', unrated:'待评估'};
+    const paperKey = p => p.key || p.paperKey || 'source:' + p.id;
+    const paperType = p => paperKey(p).split(':')[0];
+    const cleanTerm = value => String(value || '').normalize('NFKC').toLowerCase().replace(/\s/g,'');
+    let metricsRequest;
+    function paperMetrics() {
+        if (!metricsRequest) {
+            metricsRequest = fetch('/api/bio/papers?metrics=true').then(async result => {
+                if (!result.ok) throw Error('原卷统计读取失败');
+                const {papers} = await result.json();
+                return new Map(papers.map(p=>['source:'+p.id,p]));
+            }).finally(()=>{ metricsRequest = null; });
+        }
+        return metricsRequest;
+    }
+    // One picker for analysis, grade links and exports. The owner's selected
+    // keys stay separate from the visible rows while the user refines a query.
+    function paperFilter(host, {papers, search, onChange, aliases=()=>'', state={}, exam=false}) {
+        const root = document.createElement('section');
+        root.className = 'bb-paper-filters';
+        root.setAttribute('aria-label','试卷筛选');
+        root.innerHTML = '<div class="bb-fields"></div><details><summary>更多筛选</summary><div class="bb-fields"></div></details>' +
+            '<div class="bb-status"><span role="status"></span><button type="button">清空筛选</button></div>';
+        host.replaceChildren(root);
+        const [basic, more] = root.querySelectorAll('.bb-fields');
+        const details = root.querySelector('details'), status = root.querySelector('[role=status]');
+        details.open = !!state.open;
+        const fields = {}, advanced = [], metricsFields = [];
+        let metrics = new Map(), loading = false, failed = false;
+        const value = key => fields[key]?.value || '';
+        function field(area, key, title, first, items, needsMetrics=false) {
+            const wrap = document.createElement('label');
+            wrap.textContent = title;
+            const select = document.createElement('select');
+            fields[key] = select;
+            select.dataset.filter = key;
+            select.setAttribute('aria-label',title);
+            select.append(new Option(first,''), ...Object.entries(items).map(([k,v])=>new Option(v,k)));
+            select.value = state[key] || '';
+            select.onchange = onChange;
+            wrap.append(select);
+            area.append(wrap);
+            if (area===more) advanced.push(key);
+            if (needsMetrics) metricsFields.push(select);
+            return select;
+        }
+        function range(key,title,low,high,max,step=1) {
+            const wrap = document.createElement('div');
+            wrap.className = 'bb-range';
+            wrap.textContent = title;
+            const row = document.createElement('div');
+            for (const [suffix,placeholder] of [['Min',low],['Max',high]]) {
+                const input = document.createElement('input');
+                const name = key + suffix;
+                fields[name] = input;
+                advanced.push(name);
+                Object.assign(input,{type:'number',min:0,max,step,placeholder,value:state[name]||''});
+                input.setAttribute('aria-label',title+(suffix==='Min'?'下限':'上限'));
+                input.dataset.filter = name;
+                input.oninput = onChange;
+                if (suffix==='Max') row.append('至');
+                row.append(input);
+                if (key!=='count') metricsFields.push(input);
+            }
+            wrap.append(row);
+            more.append(wrap);
+        }
+        const types = {source:'原卷', saved:'已保存试卷', cart:'当前试题篮'};
+        const present = new Set(papers.map(paperType));
+        if (present.size>1) field(basic,'kind','试卷范围','全部试卷',Object.fromEntries([...present].map(k=>[k,types[k]])));
+        let source;
+        if (present.has('source')) {
+            const box = document.createElement('div');
+            basic.append(box);
+            source = mountArchive(box,{onChange});
+            const counts = {};
+            for (const p of papers.filter(p=>paperType(p)==='source')) {
+                const key = p.source || '其他';
+                counts[key] = (counts[key]||0)+1;
+            }
+            source.setSources(Object.keys(counts),counts);
+            source.restore(state.sources);
+        }
+        const years = unique(papers.map(p=>p.year)).sort((a,b)=>b-a);
+        function year(area, key, title, placeholder) {
+            const element = field(area,key,title,placeholder,{});
+            for (const y of years) element.append(new Option(y+' 年',y));
+            if (key==='year' && papers.some(p=>!p.year)) element.append(new Option('年份待补','unknown'));
+            element.value = state[key] || '';
+            element.onchange = () => {
+                if (element.value) {
+                    if (key==='year') fields.from.value = fields.to.value = '';
+                    else {
+                        fields.year.value = '';
+                        if (value('from') && value('to') && +value('from')>+value('to')) {
+                            [fields.from.value,fields.to.value] = [value('to'),value('from')];
+                        }
+                    }
+                }
+                onChange();
+            };
+        }
+        year(basic,'year','年份','全部年份');
+        year(more,'from','起始年份','最早年份');
+        year(more,'to','结束年份','最晚年份');
+        const sorting = {year_desc:'年份从新到旧',year_asc:'年份从旧到新',count_desc:'题量从多到少',title_asc:'按卷名排序',
+            recent:'最近成绩日期',used:'成绩次数最多'};
+        if (source) {
+            field(basic,'paper_kind','整卷分类','全部分类',paperKinds,true);
+            field(basic,'difficulty_level','整卷难度','全部难度',levels,true);
+            Object.assign(sorting,{difficulty_asc:'难度从低到高',difficulty_desc:'难度从高到低'});
+            field(more,'subject','原卷学科','全部学科',{},true);
+            field(more,'itemLevel','含指定难度的题目','全部难度',{easy:'简单',medium:'中等',hard:'困难',expert:'极难'},true);
+            range('coefficient','整卷难度系数','0.000','1.000',1,0.001);
+            range('visual','图表题占比（%）','0','100',100,0.1);
+        }
+        if (!exam) field(basic,'sort','排序','默认顺序',sorting);
+        field(more,'usage','使用情况','全部试卷',{...(source ? {star:'我的收藏'} : {}),used:'已有成绩',fresh:'零成绩记录'});
+        range('count','题量','最少','最多',99999);
+        function snapshot() {
+            return {open:details.open,sources:source?.value(),...Object.fromEntries(Object.keys(fields).map(key=>[key,value(key)]))};
+        }
+        function inRange(key,n) {
+            const low = value(key+'Min'), high = value(key+'Max');
+            return (!low && !high) || (n!=null && (!low || n>=+low) && (!high || n<=+high));
+        }
+        function usage(p) { return window.Campus?.usage?.(paperKey(p)) || {}; }
+        const count = p => p.count ?? p.question_count ?? 0;
+        function filter() {
+            const terms = search.value.normalize('NFKC').toLowerCase().split(/\s+/).filter(Boolean);
+            const selection = source?.value();
+            const hasSource = selection && (selection.include.length || selection.exclude.length);
+            let favorites = [];
+            if (value('usage')==='star') {
+                try { favorites = JSON.parse(window.BioPreferences.getItem('biobank.archive.favorites') || '[]'); } catch {}
+            }
+            const visible = papers.filter(p=>{
+                const key = paperKey(p), kind = paperType(p);
+                if (value('kind') && value('kind')!==kind) return false;
+                if (hasSource && (kind!=='source' || !matches(selection,p.source))) return false;
+                if (value('year') && value('year')!==String(p.year||'unknown')) return false;
+                if (value('from') && !(p.year>=+value('from'))) return false;
+                if (value('to') && !(p.year && p.year<=+value('to'))) return false;
+                if (value('usage')==='star' && (kind!=='source' || !favorites.includes(key.slice(7)))) return false;
+                if (value('usage')==='used' && !usage(p).count) return false;
+                if (value('usage')==='fresh' && usage(p).count) return false;
+                if (!inRange('count',count(p))) return false;
+                const info = metrics.get(key);
+                if (value('paper_kind') && info?.paper_kind!==value('paper_kind')) return false;
+                if (value('difficulty_level') && info?.difficulty_level!==value('difficulty_level')) return false;
+                if (value('subject') && !info?.subject_counts?.[value('subject')]) return false;
+                if (value('itemLevel') && !info?.difficulty_counts?.[value('itemLevel')]) return false;
+                if (!inRange('coefficient',info?.difficulty_coefficient)) return false;
+                if (!inRange('visual',info?.question_count ? 100*info.visual_count/info.question_count : null)) return false;
+                if (terms.length) {
+                    const brand = kind==='source' ? label(p.source) : '';
+                    const code = kind==='cart' ? '' : window.Campus?.paperCode?.(key);
+                    const haystack = cleanTerm([p.title,corrected(p.title),key,code,p.year,p.source,brand,category(brand),aliases(p)].join(' '));
+                    if (!terms.every(term=>haystack.includes(term))) return false;
+                }
+                return true;
+            });
+            const byDifficulty = (a,b,direction) => {
+                const first = metrics.get(paperKey(a))?.difficulty_coefficient;
+                const second = metrics.get(paperKey(b))?.difficulty_coefficient;
+                return first==null || second==null ? Number(first==null)-Number(second==null) : direction*(first-second);
+            };
+            const compare = {
+                year_desc:(a,b)=>(b.year||0)-(a.year||0), year_asc:(a,b)=>(a.year||Infinity)-(b.year||Infinity),
+                count_desc:(a,b)=>count(b)-count(a), title_asc:(a,b)=>a.title.localeCompare(b.title,'zh-CN',{numeric:true}),
+                recent:(a,b)=>String(usage(b).lastDate||'').localeCompare(usage(a).lastDate||''),
+                used:(a,b)=>(usage(b).count||0)-(usage(a).count||0),
+                difficulty_asc:(a,b)=>byDifficulty(a,b,1), difficulty_desc:(a,b)=>byDifficulty(a,b,-1)
+            }[value('sort')];
+            if (compare) visible.sort(compare);
+            status.textContent = '匹配 '+visible.length+' / '+papers.length+' 份' + (loading?' · 正在读取原卷统计':failed?' · 原卷统计读取失败':'');
+            const n = advanced.filter(key=>value(key)).length;
+            details.querySelector('summary').textContent = '更多筛选'+(n?' · '+n:'');
+            return visible;
+        }
+        function summary(p) {
+            const info = metrics.get(paperKey(p));
+            const level = levels[info?.difficulty_level];
+            return [paperType(p)==='source' && label(p.source), p.year && p.year+' 年', count(p)+' 题',
+                paperKinds[info?.paper_kind],level,info?.difficulty_coefficient?.toFixed(3)].filter(Boolean).join(' · ');
+        }
+        root.querySelector('.bb-status button').onclick = () => {
+            for (const input of Object.values(fields)) input.value = '';
+            search.value = '';
+            source?.clear({silent:true});
+            onChange();
+        };
+        if (source) {
+            loading = true;
+            for (const item of metricsFields) item.disabled = true;
+            paperMetrics().then(data=>{
+                metrics = data;
+                const subjects = unique([...metrics.values()].flatMap(p=>Object.keys(p.subject_counts || {})));
+                for (const topic of subjects.sort((a,b)=>a.localeCompare(b,'zh-CN'))) fields.subject.append(new Option(topic,topic));
+                fields.subject.value = state.subject || '';
+                for (const item of metricsFields) item.disabled = false;
+            }).catch(()=>{ failed = true; }).finally(()=>{
+                loading = false;
+                if (root.isConnected) onChange();
+            });
+        }
+        return {filter, summary, snapshot};
+    }
+
+    function examFilter(host, exams, onChange, state={}) {
+        const linked = new Set(exams.filter(e=>e.paperState==='current' && e.paperKey).map(e=>e.paperKey));
+        if (!host || !linked.size) { if (host) host.hidden=true; return; }
+        host.classList.add('bb-exam-filters');
+        host.innerHTML='<details><summary>按关联试卷筛选</summary><input type="search" placeholder="卷名、卷号或来源" aria-label="查找关联试卷"><div></div></details>';
+        const fold = host.querySelector('details'), title = host.querySelector('summary'), search = host.querySelector('input');
+        const box = host.querySelector('div');
+        search.value = state.query || '';
+        let loading = false, picker;
+        function update() {
+            const shown = picker.filter(), settings = picker.snapshot();
+            const {open,sort,sources,...criteria} = settings;
+            const active = search.value.trim() || sources?.include.length || sources?.exclude.length || Object.values(criteria).some(Boolean);
+            title.textContent = '按关联试卷筛选'+(active?' · '+shown.length+' 份':'');
+            onChange(active ? shown.map(paperKey) : null,{...settings,query:search.value,expanded:fold.open});
+        }
+        async function show() {
+            if (!fold.open || picker || loading) return;
+            loading = true;
+            try {
+                const campus = window.Campus;
+                const cached = campus.cache.papers;
+                const all = cached.length ? cached : (await campus.refresh()).papers;
+                if (!fold.isConnected) return;
+                const papers = all.filter(p=>linked.has(paperKey(p)));
+                picker = paperFilter(box,{papers,search,onChange:update,state,exam:true});
+                search.oninput=update;
+                update();
+            } catch(error) { box.textContent=error.message; }
+            finally { loading=false; }
+        }
+        fold.ontoggle=show;
+        fold.open=!!state.expanded;
+    }
+    const api = {examFilter, paperFilter, presets, institutions, choices, label, corrected, category, normalize, matches, appendParams, mount, mountArchive};
     if (typeof document === 'undefined') { module.exports = api; return; }
     window.BioSources = api;
 })();

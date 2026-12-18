@@ -172,7 +172,8 @@ function paperList(keys){
     const index=new Map(cache.papers.map(p=>[p.paperKey,p]));
     return {name:'试卷目录',rows:[['试卷编号','试卷名称','来源','年份','题量','满分','关联成绩次数','最近成绩日期'],...keys.map(k=>{
         const p=index.get(k),u=Campus.usage(k);
-        return [code(k),p.title,p.source,p.year,p.count,p.totalScore,u.count,u.lastDate];
+        const original=k.startsWith('source:') && window.BioSources?.label;
+        return [code(k),original ? BioSources.corrected(p.title) : p.title,original ? BioSources.label(p.source) : p.source,p.year,p.count,p.totalScore,u.count,u.lastDate];
     })]};
 }
 function gradeList(ids){
@@ -232,7 +233,7 @@ async function context(area,scope,params){
     if(!ctx.info)ctx.info=modules[area]||'BioBank';
     return ctx;
 }
-const sections=[['grades','多次成绩','chart-column'],['people','学生与获奖','user-group'],['papers','试卷资料','file-lines'],['bank','题库导出','database'],['backup','体检与备份','clock-rotate-left']];
+const sections=[['grades','多次成绩','chart-column'],['people','学生与获奖','user-group'],['papers','试卷资料','file-lines'],['bank','题库导出','database'],['backup','全部数据','file-zipper']];
 function open(source=document.body.dataset.workspace,params={}){
     if(busy||source==='export')return;
     if(source==='bank'&&params.pane==='import')return Campus.importPage('share');
@@ -389,12 +390,13 @@ function picker(){
     const isExam=model.area==='grades',ctx=model.ctx;
     const list=isExam?cache.exams:cache.papers.filter(p=>model.area!=='records'||p.paperKey.startsWith('saved:'));
     const values=new Set(isExam?ctx.examIds:ctx.paperKeys);
-    const entries=list.map(p=>isExam?[p.id,p.date+'　'+p.name,[Campus.examCode(p),code(p.paperKey)||p.paperType,p.count+' 人'].filter(Boolean).join('　')]:[p.paperKey,p.title,code(p.paperKey)+'　'+p.count+' 题']);
-    $('otMain').innerHTML='<h3>选择'+(isExam?'成绩记录':'试卷')+'</h3><div class="ot-filter"><input type="search" id="otFind" placeholder="名称、日期或编号">'+btn('pick-add','全选筛选项')+btn('pick-none','清空')+'</div><div id="otPicker"></div>';
+    let filters;
+    const entry=p=>isExam?[p.id,p.date+'　'+p.name,[Campus.examCode(p),code(p.paperKey)||p.paperType,p.count+' 人'].filter(Boolean).join('　')]:[p.paperKey,window.BioSources?.corrected?.(p.title)||p.title,code(p.paperKey)+'　'+(filters?.summary(p)||p.count+' 题')];
+    $('otMain').innerHTML='<h3>选择'+(isExam?'成绩记录':'试卷')+'</h3><div class="ot-filter"><input type="search" id="otFind" placeholder="名称、日期或编号">'+btn('pick-add','全选筛选项')+btn('pick-none','清空')+'</div><div id="otPaperFilters"></div><div id="otPicker"></div>';
     $('otActions').innerHTML=btn('back','返回')+btn('use','应用','primary');
     const paint=()=>{
         const q=$('otFind').value.trim().toLowerCase();
-        const filtered=entries.filter(x=>x.join(' ').toLowerCase().includes(q));
+        const filtered=filters?filters.filter().map(entry):list.map(entry).filter(x=>x.join(' ').toLowerCase().includes(q));
         $('otPicker').innerHTML=filtered.map(([id,t,n])=>check('pick',id,t,n,values.has(id))).join('');
         warn('已选 '+values.size+' 份');
         view.querySelector('[data-ot="use"]').disabled=values.size===0;
@@ -402,6 +404,7 @@ function picker(){
         view.querySelector('[data-ot="pick-none"]').onclick=()=>{values.clear();paint();};
     };
     $('otPicker').onchange=e=>{const el=e.target;if(el.checked)values.add(el.value);else values.delete(el.value);warn('已选 '+values.size+' 份');view.querySelector('[data-ot="use"]').disabled=!values.size;};
+    if(!isExam)filters=window.BioSources?.paperFilter?.($('otPaperFilters'),{papers:list,search:$('otFind'),onChange:paint});
     $('otFind').oninput=paint;paint();
     view.querySelector('[data-ot="use"]').onclick=()=>{model.fileName='';switchArea(model.area,'current',isExam?{examIds:[...values]}:{paperKeys:[...values]});};
 }
@@ -410,10 +413,9 @@ async function overview(token){
     const data=await api('/api/study/overview');
     if(token!==ticket)return;
     model.audit=data;
-    $('otMain').innerHTML=`<div class="ot-lead"><div><h3>教学档案</h3>${summary(counts(data.counts))}</div>${btn('json',icon('download')+' 完整档案 JSON','primary')}</div>
-      <div class="ot-tools">${btn('merge','合并 3.0 资料')}${btn('replace','替换教学档案')}${btn('snapshot',icon('plus')+' 保存还原点')}<input type="file" id="otSource" hidden accept="application/json,.json"></div>
-      <div class="ot-block"><div><b>还原点</b>${summary(data.snapshots.length+' 份')}</div>
-      <div class="ot-snaps">${data.snapshots.map(r=>'<div><div>'+h(r.reason)+'　'+h(r.stamp)+'<br>'+summary(counts([r.people,r.exams,r.marks]))+'</div>'+btn('restore','恢复','',r.id)+'</div>').join('')||summary('暂无还原点')}</div></div>
+    $('otMain').innerHTML=`<div class="ot-lead"><div><h3>BioBank 全部数据</h3>${summary('题库、配图、组卷、教学档案、成绩与设置 · 解压后在设置中选择数据文件夹')}</div>${btn('package',icon('download')+' 导出全部数据','primary')}</div>
+      <div class="ot-lead"><div><h3>教学档案</h3>${summary(counts(data.counts))}</div>${btn('json',icon('download')+' 完整档案 JSON','primary')}</div>
+      <div class="ot-tools">${btn('merge','合并 3.0 资料')}${btn('replace','替换教学档案')}<input type="file" id="otSource" hidden accept="application/json,.json"></div>
       <div class="ot-block"><div><b>数据体检</b>${btn('audit-file','导出检查表','plain')}</div>
       <div class="ot-audit">${Object.entries(data.checks).map(([label,items])=>'<details><summary>'+h(label)+'<b class="'+(items.length?'needs':'')+'">'+items.length+'</b></summary><div>'+items.map(x=>x.examId?btn('exam',h(x.name),'plain',x.examId):x.studentId?btn('person',h(x.name),'plain',x.studentId):'<span>'+h(x.name)+'</span>').join('')+'</div></details>').join('')}</div></div>`;
     $('otSource').onchange=async e=>{
@@ -429,7 +431,7 @@ async function overview(token){
     warn('JSON 含个人资料、联系方式与成绩');
 }
 function confirmRestore(title,label,after,act,key=''){
-    $('otMain').innerHTML='<h3>'+title+'</h3><p>'+h(label)+'</p><div class="ot-alert">当前资料　'+counts(model.audit.counts)+'<br>更新之后　'+counts(after)+'<br>提交时自动保存当前还原点</div>';
+    $('otMain').innerHTML='<h3>'+title+'</h3><p>'+h(label)+'</p><div class="ot-alert">当前资料　'+counts(model.audit.counts)+'<br>更新之后　'+counts(after)+'<br>确认后使用新档案。可先通过「导出全部数据」保存当前资料。</div>';
     $('otActions').innerHTML=btn('audit-back','取消')+btn(act,'确认'+title,'danger',key);
     warn('');
 }
@@ -437,7 +439,7 @@ async function run(action,key){
     switch(action){
         case 'save':return save();
         case 'json':{
-            warn('正在生成备份…');
+            warn('正在生成教学档案…');
             const data=await api('/api/roster/export');
             download('bio_olympiad_data_'+dateText()+'.json',new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
             warn('完整档案已生成 · '+data.students.length+' 名学生');break;
@@ -447,10 +449,8 @@ async function run(action,key){
             download('数据体检_'+dateText()+'.csv',csv([['项目','记录数','名称','学生编号','成绩编号'],...entries.flatMap(([title,rows])=>rows.length?rows.map(r=>[title,rows.length,r.name,r.studentId,r.examId]):[[title,0]])]));
             break;
         }
-        case 'snapshot':await api('/api/study/snapshot',{});await switchArea('backup');break;
-        case 'do-restore':case 'do-replace':{
-            if(action==='do-restore')await api('/api/study/restore',{id:+key,revision:model.audit.revision});
-            else await api('/api/study/replace',model.replace);
+        case 'do-replace':{
+            await api('/api/study/replace',model.replace);
             window.location.reload();break;
         }
     }
@@ -485,17 +485,14 @@ view.addEventListener('click',async e=>{
         if(ot==='exam')return Campus.results(key);
         return Campus.student(key);
     }
-    if(ot==='restore'){
-        const r=model.audit.snapshots.find(s=>s.id===+key);
-        return confirmRestore('恢复教学档案',r.stamp+'　'+r.reason,[r.people,r.exams,r.marks],'do-restore',key);
-    }
+    if(ot==='package')return DataLocation.exportAll(b);
     if(ot==='quick'){
         if(key==='coverage')return BioAnalysis.openPaper('cart');
         if(key==='pdf')return window.exportPaperPdf();
         if(key==='word')return window.exportPaperWord();
         if(key==='bundle')return window.exportPaperBundle();
     }
-    if(['save','json','snapshot','audit-file','do-restore','do-replace'].includes(ot)){
+    if(['save','json','audit-file','do-replace'].includes(ot)){
         lock(true);
         try{await run(ot,key);}catch(error){warn(error.message);}finally{lock(false);}
     }

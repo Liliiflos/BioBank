@@ -287,7 +287,14 @@
             const b=document.createElement('button'); b.textContent=label; b.onclick=act; host.append(b);
         }
     }
-    window.Campus={api,esc,fmt,cache,refresh,paperCode,examCode,enter,show,back,forward,exportPage:args=>go('export',args),results,importScores,importPage,student,paper,question,analysisLinks,
+    // Use the exam-wide percentile so tied ranks share a colour, even after filtering.
+    function rankBadge({rank,percentile},count){
+        if(!Number.isFinite(rank))return '—';
+        const bg=window.VisualTheme?.heatStyle(percentile/100)||'';
+        return '<span class="camp-rank" style="'+bg+'">第 <strong>'+rank+'</strong> 名</span>'+
+            (count?'<span class="camp-rank-count"> / '+fmt(count)+' 人</span>':'');
+    }
+    window.Campus={api,esc,fmt,rankBadge,cache,refresh,paperCode,examCode,enter,show,back,forward,exportPage:args=>go('export',args),results,importScores,importPage,student,paper,question,analysisLinks,
         mark:(examId,studentId)=>go('results',{examId,studentId,tab:'rank'}),
         resultItem:(examId,position)=>go('results',{examId,tab:position?'items':'rank',position}),
         insights:(args={})=>go('insights',args),

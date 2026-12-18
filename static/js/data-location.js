@@ -58,7 +58,7 @@
         box.append(counts);
         if (same) return;
         box.append(el('p',copy
-            ? '下次启动时复制并校验题库、成绩、配图和设置。原文件夹保留切换前的资料，历史备份保存在本机。'
+            ? '下次启动时复制并校验题库、成绩、配图和设置。原文件夹保留切换前的资料。'
             : '下次启动时直接打开此目录中的题库和设置。当前资料保留在原目录，两份题库各自独立。'));
         const confirm = button(copy ? '确认复制并切换' : '确认使用此目录', async () => {
             const state = await step('正在保存切换计划…',async () => {
@@ -78,7 +78,6 @@
     function render(state) {
         byId('activePath').textContent = state.path;
         byId('storageState').textContent = state.pending ? '下次启动切换' : state.external ? '自选位置' : '默认位置';
-        byId('storageBackupPath').textContent = state.backupPath || '';
         byId('storageImageDir').textContent = state.imagePath || 'images';
         byId('storageMetadata').textContent = (state.imagePath === 'static/uploads' ? 'data_backup/' : '') + 'custom_metadata.json';
         const folder = byId('storageOpen'), copy = byId('storageCopy');
@@ -165,7 +164,34 @@
         const state = await step('正在读取数据位置…',() => request());
         if (state) render(state);
     }
-    window.DataLocation = {open};
+    let exporting = false;
+    async function exportAll(source) {
+        if (exporting) return window.showToast?.('正在打包全部数据…','info');
+        exporting = true;
+        const status = byId('storageExportStatus');
+        if (source) source.disabled = true;
+        try {
+            status.textContent = '正在打包和校验全部数据…';
+            window.showToast?.(status.textContent,'info');
+            await BioPreferences.flush();
+            const result = await request('/export');
+            const link = el('a');
+            link.href = result.url;
+            link.download = '';
+            document.body.append(link);
+            link.click();
+            link.remove();
+            status.textContent = '数据包已生成，大小 ' + describeSize(result.bytes) + '。请在浏览器下载列表中查看。';
+            window.showToast?.(status.textContent,'success');
+        } catch(error) {
+            status.textContent = error.message;
+            window.showToast?.(error.message,'error');
+        } finally {
+            if (source) source.disabled = false;
+            exporting = false;
+        }
+    }
+    window.DataLocation = {open, exportAll};
     document.addEventListener('DOMContentLoaded', async () => {
         try {
             const state = await request();

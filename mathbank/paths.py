@@ -7,14 +7,14 @@ resolve from the same selected root for servers and command-line tools.
 import hashlib
 import os
 from pathlib import Path
-from mathbank.data_location import active_path, backup_path, compact, IMAGES, MARKER
+from mathbank.data_location import active_path, backup_home, backup_path, split, compact, IMAGES, MARKER, BANK, TEACHING, database
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_ROOT = active_path(PROJECT_ROOT)
 SEPARATE_DATA = DATA_ROOT != PROJECT_ROOT and (not (DATA_ROOT / MARKER).exists() or compact(DATA_ROOT))
 USER_SETTINGS_FILE = DATA_ROOT / "preferences.json"
-TEACHING_FILE = DATA_ROOT / "teaching.db"
+TEACHING_FILE = database(DATA_ROOT,TEACHING)
 
 
 def project_instance_id(root: Path = PROJECT_ROOT) -> str:
@@ -46,12 +46,16 @@ LOCAL_CONTENT_SOURCES_PATH = DATA_STATE_DIR / "content_sources.local.json"
 DOCUMENT_TASKS_DIR = DATA_STATE_DIR / "document_tasks"
 DOCUMENT_PROJECTS_DIR = DATA_STATE_DIR / "document_projects"
 RETAINED_UPLOADS_DIR = (DATA_BACKUP_DIR if SEPARATE_DATA else DATA_STATE_DIR) / "retained_uploads"
+if SEPARATE_DATA and split(DATA_ROOT):
+    legacy_retained = backup_home(PROJECT_ROOT) / DATA_BACKUP_DIR.name / "retained_uploads"
+    if legacy_retained.is_dir():
+        RETAINED_UPLOADS_DIR = legacy_retained
 TIERED_STORAGE_DIR = SYSTEM_GENERATED_DIR / "tiered_storage"
 TIERED_STORAGE_CONFIG = TIERED_STORAGE_DIR / "config.json"
 RECEIVED_DOCUMENTS_DIR = DATA_STATE_DIR / "received_documents"
 EXPORT_PREFLIGHTS_DIR = TRANSFER_STATE_DIR / "export_preflights"
 
-DATABASE_FILE = DATA_ROOT / "math_question_bank.db"
+DATABASE_FILE = database(DATA_ROOT,BANK)
 DATABASE_PATH = DATABASE_FILE
 ENV_FILE = PROJECT_ROOT / ".env"
 ENV_EXAMPLE_FILE = PROJECT_ROOT / ".env.example"

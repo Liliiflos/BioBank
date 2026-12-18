@@ -64,7 +64,7 @@ class LocationTest(unittest.TestCase):
         return plan
 
     def launch(self, project=None):
-        server = loc.DataSession(project or self.root).start()
+        server = loc.DataSession(project or self.root,incremental=False).start()
         self.addCleanup(server.close)
         server.ready()
         return server
@@ -89,7 +89,7 @@ class LocationTest(unittest.TestCase):
         self.assertEqual(info["defaultPath"], str(self.default))
         self.assertFalse(info["external"])
         self.assertEqual(info["imagePath"], loc.IMAGES)
-        backup = Path(info["backupPath"])
+        backup = loc.backup_path(self.root,self.default)
         self.assertEqual(backup.parent, self.top / "app-备份")
         self.assertEqual(loc._counts(self.root), loc._counts(self.default))
         self.assertEqual((self.default / loc.IMAGES / "a.png").read_bytes(), b"biology")
@@ -332,7 +332,7 @@ class LocationTest(unittest.TestCase):
     def test_boot_failure_restores_pointer(self):
         self.launch().close()
         self.schedule()
-        server = loc.DataSession(self.root).start()
+        server = loc.DataSession(self.root,incremental=False).start()
         server.close()
         self.assertEqual(loc.active_path(self.root), self.default)
         self.assertTrue(loc.status(self.root, self.default)["error"])

@@ -19,7 +19,7 @@ const pill=(t,c='')=>'<span class="gb-pill '+c+'">'+H(t)+'</span>';
 const header=(t,sub,a)=>`<div class="gb-head"><div><h1>${H(t)}</h1><div class="gb-meta">${sub}</div></div><div class="gb-actions">${a}</div></div><div role="alert" id="gbError" hidden></div>`;
 const stats=arr=>'<div class="gb-stats">'+arr.map(([t,v])=>'<article><span>'+t+'</span><b>'+v+'</b></article>').join('')+'</div>';
 const rate=n=>n==null?'—':N(n)+'%';
-const bar=(n,title)=>n==null?'—':`<div class="gb-bar" data-viz="${H(title)}" data-stat="得分率 ${rate(n)}"><div><b style="width:${Math.min(n,100)}%"></b></div>${rate(n)}</div>`;
+const bar=(n,title)=>n==null?'—':`<span class="gb-bar" data-viz="${H(title)}" data-stat="得分率 ${rate(n)}">${rate(n)}</span>`;
 const match=(raw,q)=>String(raw).toLowerCase().includes(q.trim().toLowerCase());
 const paper=k=>cache.papers.find(p=>p.paperKey===k);
 const paperName=e=>(e.paperState==='current'&&paper(e.paperKey)?.title)||e.paperTitle||'';
@@ -72,7 +72,8 @@ const choices=(allLabel,values)=>[['',allLabel],...unique(values).map(v=>[v,v])]
 const tick=(key,val,label,checked)=>'<input type="checkbox" aria-label="'+H(label)+'" data-pick="'+key+'" value="'+H(val)+'" '+(checked?'checked':'')+'>';
 const exportButton=()=>tag('export',icon('arrow-up-from-bracket')+' 导出');
 function filteredExams(){
-    const rows=all.filter(e=>(!state.paperKey||(e.paperKey===state.paperKey&&e.paperState==='current')) &&
+    const linked=state.linkedKeys && new Set(state.linkedKeys);
+    const rows=all.filter(e=>(!linked || (e.paperState==='current' && linked.has(e.paperKey))) && (!state.paperKey||(e.paperKey===state.paperKey&&e.paperState==='current')) &&
         match(keyText(e)+' '+examNo(e),state.query||'') && e.date.startsWith(state.year||'') &&
         (!state.from || e.date>=state.from) && (!state.to || e.date<=state.to) &&
         (!state.kind||(e.paperKey.split(':')[0]||'other')===state.kind) &&
@@ -123,7 +124,7 @@ function listPage(){
         tag('period',icon('calendar-days')+' 日期区间','',state.from||state.to?'chosen':'')+tag('reset','重置','','link')+
         '<div class="gb-period" id="gbPeriod" '+(state.from||state.to?'':'hidden')+'>'+
         input('gbFrom',state.from,'type="date" aria-label="开始日期"')+' 至 '+input('gbTo',state.to,'type="date" aria-label="结束日期"')+
-        '</div></div><div id="gbBatch" hidden></div><div id="gbList"></div></section>';
+        '</div></div><div id="gbLinkedPapers"></div><div id="gbBatch" hidden></div><div id="gbList"></div></section>';
     const draw=()=>{
         Object.assign(state,{query:$('gbSearch').value,year:$('gbYear').value,kind:$('gbKind').value,level:$('gbMode').value,
             cohort:$('gbCohort').value,className:$('gbClass').value,from:$('gbFrom').value,to:$('gbTo').value,listOrder:$('gbListOrder').value});
@@ -138,6 +139,11 @@ function listPage(){
         ).join(''));
         selectionBar(rows,'id');
     };
+    window.BioSources?.examFilter?.($('gbLinkedPapers'),all,(keys,settings)=>{
+        state.linkedKeys=keys;
+        state.linkedFilters=settings;
+        draw();
+    },state.linkedFilters);
     root.querySelector('.gb-filter').oninput=draw;draw();
 }
 function peersOf(e){
@@ -245,12 +251,12 @@ function rankTable(){
     const rows=currentScores(),total=data.exam.totalScore;
     state.picks=selected(rows,'studentId').map(s=>s.studentId);
     $('gbRanks').innerHTML=table([tick('studentAll','','全选当前学生'),'总排名','姓名','年级','竞赛班','总分','得分率','百分等级','T 值','操作'],rows.map(s=>line(
-        tick('student',s.studentId,s.name,state.picks.includes(s.studentId)),s.rank,link('student',H(s.name),s.studentId),
+        tick('student',s.studentId,s.name,state.picks.includes(s.studentId)),Campus.rankBadge(s),link('student',H(s.name),s.studentId),
         H(s.grade||'—'),H(s.competitionClass||'—'),'<strong>'+N(s.rawScore)+'</strong>',bar(s.rawScore*100/total,s.name),N(s.percentile),N(s.t),
         (s.marks.length?link('marks','小题分',s.studentId):'')+link('editOne','修改',s.studentId)+tag('removeOne','移除',s.studentId,'link danger'))).join(''));
     selectionBar(rows,'studentId');
     $('gbChosen').innerHTML=(state.range?tag('clearRange',N(state.range.lo)+' – '+N(state.range.hi)+' 分 '+icon('xmark'),'','chosen'):'')+
-        '<b>'+rows.length+' 人</b>';
+        '<b>'+rows.length+' 人</b>'+(window.VisualTheme?'<span class="gb-rank-key">全场百分等级　低<i></i>高</span>':'');
 }
 function drawDistribution(){
     const total=data.exam.totalScore,rows=currentScores(false),st=distribution(rows,total,state.binCount);
@@ -387,19 +393,26 @@ function choosePaper(value,onChange){
         names.push(e.paperType,e.paperTitle,e.name);
         aliases.set(e.paperKey,names);
     }
+    let picker;
     const draw=()=>{
         const prev=sel.value||value;
-        const choices=cache.papers.filter(p=>match([p.paperKey,code(p.paperKey),p.title,p.year,p.source,...(aliases.get(p.paperKey)||[])].join(' '),search.value));
-        sel.innerHTML=options([['','外部成绩 · 待关联'],...choices.map(p=>[p.paperKey,code(p.paperKey)+'  '+p.title+' · '+p.count+' 题'])],prev);
+        const choices=picker?.filter()||cache.papers.filter(p=>match([p.paperKey,code(p.paperKey),p.title,p.year,p.source,...(aliases.get(p.paperKey)||[])].join(' '),search.value));
+        const title=p=>code(p.paperKey)+'  '+(window.BioSources?.corrected?.(p.title)||p.title)+' · '+(picker?.summary(p)||p.count+' 题');
+        const current=prev && !choices.some(p=>p.paperKey===prev) && cache.papers.find(p=>p.paperKey===prev);
+        const entries=[['','外部成绩 · 待关联']];
+        if(current)entries.push([prev,'当前选择 · '+title(current)]);
+        sel.innerHTML=options([...entries,...choices.map(p=>[p.paperKey,title(p)])],prev);
         const found=choices.find(p=>code(p.paperKey).toLowerCase()===search.value.trim().toLowerCase()||p.paperKey===search.value.trim());
         if(found)sel.value=found.paperKey;
         if(sel.value!==value){value=sel.value;onChange(value);}
     };
+    picker=window.BioSources?.paperFilter?.($('gbPaperFilters'),{papers:cache.papers,search,onChange:draw,
+        aliases:p=>(aliases.get(p.paperKey)||[]).join(' ')});
     sel.onchange=()=>{value=sel.value;onChange(value);};
     search.oninput=draw;draw();
 }
 const chooseFields=()=>field('查找试卷',input('gbLookup','','type="search" placeholder="新旧卷号、年份或名称"'))+
-    field('题库试卷','<select id="gbPaper"></select>','wide');
+    '<div class="wide" id="gbPaperFilters"></div>'+field('题库试卷','<select id="gbPaper"></select>','wide');
 let binding;
 async function bind(id){
     binding=cache.exams.find(e=>e.id===id);
@@ -423,7 +436,7 @@ async function bind(id){
     hint();
     function hint(){
         const p=paper($('gbPaper').value);
-        $('gbHint').innerHTML=p?pill(p.source)+' '+pill(p.count+' 题')+' '+pill('卷面满分 '+N(p.totalScore),p.totalScore!==e.totalScore?'warm':''):'';
+        $('gbHint').innerHTML=p?pill(p.paperKey.startsWith('source:') && window.BioSources?.label ? BioSources.label(p.source):p.source)+' '+pill(p.count+' 题')+' '+pill('卷面满分 '+N(p.totalScore),p.totalScore!==e.totalScore?'warm':''):'';
         const btn=root.querySelector('[data-act=saveLink]');
         btn.disabled=$('gbPaper').value===e.paperKey;
         btn.textContent=p?'确认关联':'解除关联';
@@ -435,7 +448,7 @@ function details(action,value){
         const s=scores.find(r=>r.studentId===value);
         if(!s)return;
         const meta='<p class="gb-meta">'+H(e.date)+' · '+H(e.name)+' · '+H(examNo(e))+'</p>';
-        const summary=table(['得分 / 满分','名次','班组','T 值','百分等级'],line(N(s.rawScore)+' / '+N(e.totalScore),s.rank+' / '+e.count,H(s.competitionClass||'—'),N(s.t),N(s.percentile)));
+        const summary=table(['得分 / 满分','名次','班组','T 值','百分等级'],line(N(s.rawScore)+' / '+N(e.totalScore),Campus.rankBadge(s,e.count),H(s.competitionClass||'—'),N(s.t),N(s.percentile)));
         const marks=s.marks.length?table(['题序 · 原题号','主考点','得分','满分','试题'],items.map((i,n)=>line(H(shortItem(i)),H(i.topic),N(s.marks[n]),N(i.score),i.questionId?link('question','查看',i.questionId):'—')).join('')):'';
         dialog(s.name+' · '+N(s.rawScore)+' 分',meta+summary+marks,tag('close','整场成绩')+tag('student','学生档案',value));
     }else if(action==='item'){

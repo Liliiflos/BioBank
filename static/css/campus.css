@@ -100,9 +100,12 @@
 .gb-grid tbody tr {transition:background .14s}
 .gb-grid tr:hover {background:var(--camp-soft)}
 .gb-grid tr:last-child td {border-bottom:none}
-.gb-grid .gb-bar {min-width:128px;display:flex;align-items:center;gap:9px}
-.gb-bar>div {width:75px;background:var(--camp-edge);border-radius:9px}
-.gb-bar b {height:6px;display:block;background:var(--study-mark);border-radius:9px;animation:campFill .5s ease-out;transform-origin:left}
+.gb-grid .gb-bar {display:inline-block;font-variant-numeric:tabular-nums}
+.camp-rank {display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:76px;box-sizing:border-box;
+    padding:5px 9px;border-radius:7px;background:var(--camp-soft);color:var(--camp-accent);font-size:13px;line-height:1.35;
+    font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.camp-rank strong {font-size:16px;font-weight:750;color:inherit}
+.camp-rank-count {color:var(--camp-muted);font-size:13px;white-space:nowrap}
 .gb-pill {display:inline-block;font-weight:550;line-height:1.5;color:var(--camp-accent);background:var(--camp-soft);border-radius:6px;padding:3px 8px;font-size:12px}
 .gb-pill.muted {color:var(--camp-muted);background:var(--camp-bg);border:1px solid var(--camp-edge)}
 .gb-pill.warm,#gbError {background:#d9861c14;color:var(--camp-alert)}
@@ -185,8 +188,6 @@
     #gbList td:nth-child(5){grid-area:3/1}
     #gbList td:nth-child(6){grid-area:3/2/4/4}
     #gbList td:nth-child(7){grid-area:4/1/5/4;text-align:right}
-    #gbList .gb-bar {justify-content:end}
-    #gbList .gb-bar>div{flex:1}
     #appContentShell #workspaceDropdownBtn::before {content:'菜单';font-size:12px;font-weight:600}
     #appContentShell #workspaceDropdownBtn {display:flex!important;align-items:center;gap:5px}
     #appContentShell #workspaceDropdownBtn :is(.brand-title,#currentWorkspaceName){display:none!important}

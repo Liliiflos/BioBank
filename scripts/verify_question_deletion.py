@@ -27,7 +27,6 @@ def check(work):
     with patch.object(sys, "argv", [*sys.argv, "pytest-delete"]):
         import main
     from mathbank import database as db
-    from mathbank.backup import verify_full_backup
     from mathbank.bio_api import import_package
     from mathbank.bio_paper import read_paper_package
     from mathbank.question_assets import embedded_question_assets
@@ -91,16 +90,13 @@ def check(work):
         report = preview(ids=[25])
         test.assertEqual(report["affected_papers"][0]["remaining"], 4)
         fails(409, lambda: commit(report, ids=[26]))
-        with patch.object(main, "create_full_backup", side_effect=OSError("fixture")):
-            fails(503, lambda: commit(report, ids=[25]))
         with patch.object(main.question_deletion, "_reorder_saved_papers", side_effect=RuntimeError("fixture")):
             fails(500, lambda: commit(report, ids=[25]))
         test.assertTrue(illustration.is_file())
         test.assertEqual(preview(ids=[25])["count"], 1)
         one = commit(report, ids=[25])
         test.assertEqual(one["ids"], [25])
-        copy = verify_full_backup(folder / one["backup_name"])
-        test.assertEqual(copy["database"]["row_counts"]["questions"], 73)
+        test.assertNotIn("backup_name",one)
         test.assertTrue(illustration.exists())
         fails(409, lambda: commit(report, ids=[25]))
         batch = preview(ids=[5, 26, 27, 5])
@@ -140,7 +136,7 @@ def check(work):
                 test.assertEqual(s.query(model).count(), 0)
             test.assertEqual(s.connection().exec_driver_sql("PRAGMA foreign_key_check").all(), [])
         test.assertTrue(shared.exists())
-        test.assertEqual(len(list(folder.glob("*.zip"))), 5)
+        test.assertEqual(len(list(folder.glob("*.zip"))), 0)
 
         # Multiple original papers share one impact report, transaction and backup.
         second = read_paper_package((paths.PROJECT_ROOT.parent / "examples/chsbo-full/chsbo-2025-full.biobank.json").read_bytes())
@@ -170,9 +166,8 @@ def check(work):
             fails(500, lambda: commit(plan, **selected))
         test.assertEqual(preview(**selected)["archives"], plan["archives"])
         keep_all = dict(paper_ids=origins, delete_archive=False)
-        with patch.object(main, "create_full_backup", wraps=main.create_full_backup) as backup:
-            commit(preview(**keep_all), **keep_all)
-            test.assertEqual(backup.call_count, 1)
+        commit(preview(**keep_all), **keep_all)
+        test.assertFalse(folder.exists())
         with db.SessionLocal() as s:
             test.assertEqual(s.get(db.Paper, combined).total_score, 2)
             test.assertEqual(s.query(db.BioSourcePaper).count(), 2)
@@ -183,14 +178,13 @@ def check(work):
         fails(409, lambda: commit(empty, **selected))
         mixed = preview(**selected)
         test.assertEqual(sorted(p["count"] for p in mixed["archives"]), [0,72])
-        with patch.object(main, "create_full_backup", wraps=main.create_full_backup) as backup:
-            commit(mixed, paper_ids=origins[::-1], delete_archive=True)
-            test.assertEqual(backup.call_count, 1)
+        commit(mixed, paper_ids=origins[::-1], delete_archive=True)
+        test.assertFalse(folder.exists())
         with db.SessionLocal() as s:
             test.assertEqual(s.query(db.Question).count(), 1)
             test.assertEqual(s.query(db.BioSourcePaper).count(), 0)
             test.assertEqual(s.connection().exec_driver_sql("PRAGMA foreign_key_check").all(), [])
-        print("原卷批量删除通过，覆盖多卷组合、跨卷分值、部分空档案、范围变化、事务回滚和单次备份。")
+        print("原卷批量删除通过，覆盖多卷组合、跨卷分值、部分空档案、范围变化及事务回滚。")
         with db.SessionLocal() as s:
             main.delete_question(extra, BackgroundTasks(), s)
             test.assertEqual(s.get(db.Paper, saved_id).total_score, 0)

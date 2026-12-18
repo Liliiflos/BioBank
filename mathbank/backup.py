@@ -31,6 +31,7 @@ from mathbank.content_sources import (
     content_source_export_files, validate_content_sources,
 )
 from mathbank.question_assets import embedded_question_assets, structured_question_assets
+from mathbank.data_location import BANK as LEGACY_MEMBER
 from mathbank.paths import (
     DATA_BACKUP_DIR,
     DATA_ROOT,
@@ -514,7 +515,7 @@ def _prune_backups(output_dir: Path, retention: int | None) -> None:
     if retention is None or retention <= 0:
         return
     backups = sorted(
-        output_dir.glob("mathbank-backup-*.zip"),
+        output_dir.glob("BioBank-data-*.zip"),
         key=lambda path: path.stat().st_mtime,
         reverse=True,
     )
@@ -554,15 +555,15 @@ def create_full_backup(
 
     now = dt.datetime.now(dt.timezone.utc)
     timestamp = now.strftime("%Y%m%dT%H%M%S%fZ")
-    output_path = output_dir / f"mathbank-backup-{timestamp}.zip"
+    output_path = output_dir / f"BioBank-data-{timestamp}.zip"
 
-    with tempfile.TemporaryDirectory(prefix=".mathbank-backup-", dir=output_dir,
+    with tempfile.TemporaryDirectory(prefix=".BioBank-data-", dir=output_dir,
                                      ignore_cleanup_errors=True) as temp:
         payload_dir = Path(temp) / "payload"
         payload_dir.mkdir()
         database_info = _snapshot_database(
             database_path,
-            payload_dir / "database" / DATABASE_FILE.name,
+            payload_dir / "database" / "BioBank.db",
         )
         referenced_uploads = set(database_info["referenced_uploads"])
         upload_count, missing_uploads = _copy_referenced_uploads(
@@ -629,7 +630,7 @@ def create_full_backup_if_due(
     with _automatic_backup_lock:
         output_dir.mkdir(parents=True, exist_ok=True)
         existing = []
-        for path in output_dir.glob("mathbank-backup-*.zip"):
+        for path in output_dir.glob("BioBank-data-*.zip"):
             try:
                 existing.append((path.stat().st_mtime, path))
             except OSError:
@@ -770,7 +771,7 @@ def _validated_manifest(
     if set(file_infos) != expected_names:
         raise RuntimeError("备份内容与文件清单不一致")
 
-    database_name = f"database/{DATABASE_FILE.name}"
+    database_name = database_member(files)
     if database_name not in files:
         raise RuntimeError("备份缺少数据库快照")
     upload_names = []
@@ -897,6 +898,11 @@ def backup_asset_warnings(archive_path: Path) -> list[dict[str, Any]]:
     return _asset_warnings_from_manifest(manifest)
 
 
+def database_member(files):
+    """Read earlier signed releases and write new packages under the BioBank name."""
+    return "database/BioBank.db" if "database/BioBank.db" in files else "database/"+LEGACY_MEMBER
+
+
 def verify_full_backup(archive_path: Path) -> dict[str, Any]:
     """Verify paths, hashes, sizes and SQLite integrity without restoring."""
 
@@ -925,9 +931,9 @@ def verify_full_backup(archive_path: Path) -> dict[str, Any]:
             except (UnicodeError, ValueError, RecursionError) as exc:
                 raise RuntimeError("备份资料来源声明格式无效") from exc
 
-        database_name = f"database/{DATABASE_FILE.name}"
-        with tempfile.TemporaryDirectory(prefix="mathbank-verify-", ignore_cleanup_errors=True) as temp:
-            database_copy = Path(temp) / DATABASE_FILE.name
+        database_name = database_member(manifest["files"])
+        with tempfile.TemporaryDirectory(prefix="BioBank-verify-", ignore_cleanup_errors=True) as temp:
+            database_copy = Path(temp) / "BioBank.db"
             with archive.open(file_infos[database_name], "r") as source, database_copy.open(
                 "xb"
             ) as output:
@@ -1184,7 +1190,7 @@ def _create_raw_recovery_archive(
     output_dir.mkdir(parents=True, exist_ok=True)
     output_dir.chmod(0o700)
     timestamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    output_path = output_dir / f"mathbank-raw-pre-restore-{timestamp}.zip"
+    output_path = output_dir / f"BioBank-recovery-{timestamp}.zip"
     with tempfile.TemporaryDirectory(prefix=".mathbank-raw-", dir=output_dir,
                                      ignore_cleanup_errors=True) as temp:
         payload = Path(temp) / "payload"
@@ -1239,6 +1245,10 @@ def _restore_profile():
             def check_writer(*, publish=False, data_version=""):
                 # The local lock covers other installations on this machine.
                 # A synchronizer can still replace the marker during staging.
+                if publish and data_location.split(DATA_ROOT):
+                    if data_location._marker(DATA_ROOT) != opened:
+                        raise data_location.LocationError("正在同步，请核对资料状态")
+                    data_location.blocks.flush(DATA_ROOT,previous["identity"])
                 files = data_location._stamp(DATA_ROOT) if publish else None
                 if data_location._marker(DATA_ROOT) != opened:
                     raise data_location.LocationError("同步期间目录清单已变化，请核对资料状态")
@@ -1252,6 +1262,8 @@ def _restore_profile():
                 yield check_writer
             except BaseException:
                 if data_location._marker(DATA_ROOT) == opened:
+                    if data_location.split(DATA_ROOT):
+                        data_location.blocks.flush(DATA_ROOT,previous["identity"],force=True)
                     data_location._replace(path, previous)
                 raise
 
@@ -1279,6 +1291,7 @@ def _restore_full_backup_unlocked(
     safety_backup_dir: Path | None = None,
     content_sources_dir: Path | None = None,
     check_writer: Callable | None = None,
+    temporary_update: bool = False,
 ) -> Path:
     """Restore a verified backup; callers must ensure the app is stopped."""
 
@@ -1317,76 +1330,83 @@ def _restore_full_backup_unlocked(
     uploads_dir.parent.mkdir(parents=True, exist_ok=True)
     metadata_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # SQLite may delete or rewrite -wal/-shm merely by opening a damaged main
-    # database.  Capture byte-for-byte recovery evidence before the lock probe
-    # or the verified online snapshot opens the current database in any way.
-    raw_candidate = _create_raw_recovery_archive(
-        output_dir=safety_backup_dir,
-        database_path=database_path,
-        uploads_dir=uploads_dir,
-        metadata_path=metadata_path,
-    )
-    try:
+    if temporary_update:
         manifest = verify_full_backup(archive_path)
-        from mathbank.db_migrations import LATEST_SCHEMA_VERSION
-
-        restore_schema_version = int(
-            manifest.get("database", {}).get("schema_version", 0)
-        )
-        if restore_schema_version > LATEST_SCHEMA_VERSION:
-            raise RuntimeError(
-                f"恢复包数据库版本 {restore_schema_version} 高于当前程序支持的 "
-                f"{LATEST_SCHEMA_VERSION}，请先升级 MathBank 再恢复。"
-            )
-    except Exception:
-        try:
-            raw_candidate.unlink()
-            _fsync_directory(raw_candidate.parent)
-        except OSError as cleanup_error:
-            print(
-                "[Restore Warning] 恢复包验证失败，且候选原始恢复包清理失败 "
-                f"(type={type(cleanup_error).__name__}): {raw_candidate}"
-            )
-        raise
-    for warning in _asset_warnings_from_manifest(manifest):
-        print(f"[Restore Warning] 恢复包原有 {warning['missing_count']} 张图片缺失；"
-              "将保留题目原文及图片引用，缺失图片仍需补回。")
-    try:
+        safety_backup_dir.mkdir(parents=True,exist_ok=True)
         if database_path.exists():
             _check_database_can_be_replaced(database_path)
-    except Exception as probe_error:
-        print(
-            "[Restore Warning] 当前数据库探测失败，恢复已停止；"
-            f"候选原始恢复包已保留: {raw_candidate} "
-            f"(type={type(probe_error).__name__})"
-        )
-        raise
-
-    try:
-        safety_backup = create_full_backup(
+        safety_backup = None
+    else:
+        # SQLite may delete or rewrite -wal/-shm merely by opening a damaged main
+        # database.  Capture byte-for-byte recovery evidence before the lock probe
+        # or the verified online snapshot opens the current database in any way.
+        raw_candidate = _create_raw_recovery_archive(
             output_dir=safety_backup_dir,
             database_path=database_path,
             uploads_dir=uploads_dir,
             metadata_path=metadata_path,
-            retention=None,
         )
-    except Exception as safety_error:
-        safety_backup = raw_candidate
-        print(
-            "[Restore Warning] 当前数据库无法生成已验证安全备份；"
-            f"已改为保留原始灾难恢复包: {safety_backup} "
-            f"(type={type(safety_error).__name__})"
-        )
-    else:
         try:
-            raw_candidate.unlink()
-            _fsync_directory(raw_candidate.parent)
-        except OSError as cleanup_error:
-            print(
-                "[Restore Warning] 已创建标准安全备份，但候选原始恢复包清理失败 "
-                f"(type={type(cleanup_error).__name__}): {raw_candidate}"
+            manifest = verify_full_backup(archive_path)
+            from mathbank.db_migrations import LATEST_SCHEMA_VERSION
+
+            restore_schema_version = int(
+                manifest.get("database", {}).get("schema_version", 0)
             )
-    with tempfile.TemporaryDirectory(prefix=".mathbank-restore-", dir=safety_backup_dir,
+            if restore_schema_version > LATEST_SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"恢复包数据库版本 {restore_schema_version} 高于当前程序支持的 "
+                    f"{LATEST_SCHEMA_VERSION}，请先升级 MathBank 再恢复。"
+                )
+        except Exception:
+            try:
+                raw_candidate.unlink()
+                _fsync_directory(raw_candidate.parent)
+            except OSError as cleanup_error:
+                print(
+                    "[Restore Warning] 恢复包验证失败，且候选原始恢复包清理失败 "
+                    f"(type={type(cleanup_error).__name__}): {raw_candidate}"
+                )
+            raise
+        for warning in _asset_warnings_from_manifest(manifest):
+            print(f"[Restore Warning] 恢复包原有 {warning['missing_count']} 张图片缺失；"
+                  "将保留题目原文及图片引用，缺失图片仍需补回。")
+        try:
+            if database_path.exists():
+                _check_database_can_be_replaced(database_path)
+        except Exception as probe_error:
+            print(
+                "[Restore Warning] 当前数据库探测失败，恢复已停止；"
+                f"候选原始恢复包已保留: {raw_candidate} "
+                f"(type={type(probe_error).__name__})"
+            )
+            raise
+
+        try:
+            safety_backup = create_full_backup(
+                output_dir=safety_backup_dir,
+                database_path=database_path,
+                uploads_dir=uploads_dir,
+                metadata_path=metadata_path,
+                retention=None,
+            )
+        except Exception as safety_error:
+            safety_backup = raw_candidate
+            print(
+                "[Restore Warning] 当前数据库无法生成已验证安全备份；"
+                f"已改为保留原始灾难恢复包: {safety_backup} "
+                f"(type={type(safety_error).__name__})"
+            )
+        else:
+            try:
+                raw_candidate.unlink()
+                _fsync_directory(raw_candidate.parent)
+            except OSError as cleanup_error:
+                print(
+                    "[Restore Warning] 已创建标准安全备份，但候选原始恢复包清理失败 "
+                    f"(type={type(cleanup_error).__name__}): {raw_candidate}"
+                )
+    with tempfile.TemporaryDirectory(prefix=".biobank-restore-", dir=safety_backup_dir,
                                      ignore_cleanup_errors=True) as temp:
         extracted = Path(temp) / "extracted"
         restore_names = set(manifest["files"])
@@ -1408,7 +1428,7 @@ def _restore_full_backup_unlocked(
                 restore_names,
             )
 
-        staged_database = extracted / "database" / DATABASE_FILE.name
+        staged_database = extracted / database_member(manifest["files"])
         staged_uploads = extracted / "uploads"
         metadata_names = [
             name for name in manifest["files"] if name.startswith("metadata/")
@@ -1467,7 +1487,7 @@ def _restore_full_backup_unlocked(
                 _preserve_draft_images(uploads_dir, uploads_temp)
             if CONTENT_SOURCES_JSON_NAME in manifest["files"]:
                 content_sources_dir.mkdir(parents=True, exist_ok=True)
-                sources_target = content_sources_dir / safety_backup.stem
+                sources_target = content_sources_dir / (token if temporary_update else safety_backup.stem)
                 if sources_target.exists() or sources_target.is_symlink():
                     raise RuntimeError("恢复资料来源声明目标已存在")
                 sources_temp = content_sources_dir / f".restore-new-{token}"

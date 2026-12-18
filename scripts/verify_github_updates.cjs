@@ -78,7 +78,7 @@ async function verify(context) {
     assert.match(await card.textContent(),/3\.1\.1\+biobank\.19/);
     await update('data').click();
     const planText = await get('Plan').innerText();
-    for (const detail of ['本机备份','全量替换','试题','原卷','配图','自定义分类','个人组卷','学生档案','成绩及关联','草稿','试题篮']) {
+    for (const detail of ['导出全部数据','全量替换','试题','原卷','配图','自定义分类','个人组卷','学生档案','成绩及关联','草稿','试题篮']) {
         assert(planText.includes(detail), detail);
     }
     assert(await get('Check').isDisabled() && await update('program').isDisabled());

@@ -4,7 +4,7 @@
     const state = { tab:'students', id:'', query:'', gradeSet:new Set(), gradeBasis:'current', group:'', status:'', awardYear:'', event:'', level:'',
         signal:'', start:'', end:'', metric:'rate', sort:'name', desc:false, page:0, checked:new Set(), size:30,
         awardMode:'events',awardSort:'year',awardDesc:true,awardChecks:new Set(),examSet:null,compareView:'trend',
-        lines:new Set(['rate','peerRate','avgRate']),fit:true,admin:'',comparedPaper:'',heatText:'value',heatSort:'',
+        lines:new Set(['rate','peerRate','avgRate']),fit:true,trendMode:'',admin:'',comparedPaper:'',heatText:'value',heatSort:'',
         people:[], exams:[], series:new Map(), info:{}, heatPage:0, heatCount:12 };
     let generation = 0, dialog, timer, uploadData;
     const h = value => String(value ?? '').replace(/[&<>"']/g, x => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
@@ -393,26 +393,106 @@
         draw();
     }
     const trendLines=[['rate','个人得分率','var(--camp-accent)'],['peerRate','同班均值','var(--viz-1)'],['gradeRate','同届均值','var(--viz-2)'],['avgRate','全场均值','var(--camp-muted)'],['percentile','百分等级','var(--viz-5)'],['t','T 值','var(--viz-3)']];
-    function spark(rows,active=null,title='个人成长') {
+    function trendReadout(info){
+        const {date,name,rank,count,values}=info;
+        return '<div class="rp-trend-exam"><time>'+h(date)+'</time><b title="'+h(name)+'">'+h(name)+'</b>'+
+            (rank?window.Campus.rankBadge(info,count):'')+'</div><div class="rp-series">'+
+            values.map(([label,value,color])=>'<span style="--color:'+color+'">'+h(label)+' <strong>'+h(value)+'</strong></span>').join('')+'</div>';
+    }
+    function spark(rows,active=null,title='个人成长'){
         if(!rows.length)return empty('暂无成绩');
-        const W=state.fit?740:Math.max(740,rows.length*58), H=255, x=i=>rows.length===1?W/2:46+(W-85)*i/(rows.length-1);
         const series=active||trendLines.filter(([key])=>state.lines.has(key));
+        const n=rows.length, split=series.length>1&&(state.trendMode?state.trendMode==='split':n>20||series.length>3);
+        const tracks=split?series.length:1, height=split?80:196, gap=26, top=15;
+        const left=split?134:48, W=state.fit?780:Math.max(780,left+40+48*(n-1)), H=top+(height+gap)*tracks+13;
+        const right=W-39, dx=n===1?right-left:(right-left)/(n-1);
+        const x=i=>n===1?(left+right)/2:left+i*dx;
         const vals=rows.flatMap(r=>series.map(([k])=>r[k])).filter(Number.isFinite);
-        const lo=Math.min(0,...vals),hi=Math.max(100,...vals),y=v=>202-178*(v-lo)/(hi-lo);
-        const axis=[0,25,50,75,100].map(v=>'<text x="5" y="'+(y(v)+4)+'">'+v+'</text><path d="M36 '+y(v)+' H'+W+'" class="rp-grid"/>').join('');
-        const step=Math.max(1,Math.ceil(rows.length/(state.fit?8:rows.length/2)));
-        const labels=rows.map((r,i)=>i%step?'':'<text x="'+x(i)+'" y="232" text-anchor="middle">'+h(r.date.slice(2))+'</text>').join('');
-        const paths=series.map(([key,name,color])=>{
-            const points=rows.map((r,i)=>({i,r,v:r[key]})).filter(p=>Number.isFinite(p.v));
-            const coords=points.map(p=>x(p.i)+','+y(p.v)).join(' ');
-            const dots=points.map(p=>{
-                const msg=p.r.date+' · '+p.r.name+' · '+name+' '+num(p.v);
-                return '<g role="button" tabindex="0" data-r="result" data-id="'+h(p.r.id)+'" aria-label="'+h(msg)+'" data-viz="'+h(p.r.name)+'" data-note="'+h(p.r.date)+'" data-stat="'+h(name+' '+num(p.v)+(['rate','peerRate','gradeRate','avgRate'].includes(key)?'%':''))+'">'+
-                    '<circle style="fill:'+color+'" cx="'+x(p.i)+'" cy="'+y(p.v)+'" r="'+(rows.length>30?3:4)+'"/></g>';
-            }).join('');
-            return '<g><polyline points="'+coords+'" style="stroke:'+color+'" class="'+(key==='avgRate'?'rp-average':'rp-line')+'" pathLength="'+(key==='avgRate'?W:1)+'"/>'+dots+'</g>';
+        const lo=25*Math.floor(Math.min(0,...vals)/25),hi=25*Math.ceil(Math.max(100,...vals)/25);
+        const y=(value,j=0)=>top+(split?j:0)*(height+gap)+height*(hi-value)/(hi-lo);
+        const ticks=split?[lo,(hi+lo)/2,hi]:[lo,lo+(hi-lo)/4,(hi+lo)/2,hi-(hi-lo)/4,hi];
+        // Shared exam positions and scale keep all rows aligned, including missing scores.
+        let grid='',scale='<rect width="'+(left-6)+'" height="'+(H-25)+'" fill="var(--camp-surface)"/>';
+        for(let j=0;j<tracks;j++)for(const v of ticks){
+            scale+='<text x="'+(left-9)+'" y="'+(y(v,j)+5)+'" text-anchor="end">'+num(v,2)+'</text>';
+            grid+='<path d="M'+left+' '+y(v,j)+' H'+right+'" class="rp-grid" '+(v>lo&&v<hi?'stroke-dasharray="4 4"':'')+'/>';
+        }
+        const intervals=Math.floor((n-1)/Math.ceil(88/dx));
+        const dates=Array.from({length:intervals+1},(_,j)=>{
+            const i=intervals?Math.round(j*(n-1)/intervals):0;
+            return '<text x="'+x(i)+'" y="'+(H-10)+'" text-anchor="middle">'+h(rows[i].date.slice(2))+'</text>';
         }).join('');
-        return '<div class="rp-chart"><svg viewBox="0 0 '+W+' '+H+'" style="min-width:'+(state.fit?'430':W)+'px" role="img" aria-label="'+h(title)+'">'+axis+labels+paths+'</svg></div>';
+        const dot=(i,j,v,color,r)=>'<circle style="fill:'+color+'" cx="'+x(i)+'" cy="'+y(v,j)+'" r="'+r+'"/>';
+        const traces=series.map(([key,name,color],j)=>{
+            let path='',dots='',area='';
+            rows.forEach((row,i)=>{
+                if(!Number.isFinite(row[key]))return;
+                const start=!Number.isFinite(rows[i-1]?.[key]),end=!Number.isFinite(rows[i+1]?.[key]);
+                const point=x(i)+' '+y(row[key],j);
+                path+=(start?'M':'L')+point;
+                if(split)area+=(start?'M'+x(i)+' '+y(lo,j):'')+'L'+point+(end?'V'+y(lo,j)+'Z':'');
+                if(dx>=28||start||end)dots+=dot(i,j,row[key],color,dx>=28?3.6:3);
+            });
+            if(split){
+                const lines=name.split(' · ').slice(0,2),center=y(hi,j)+height/2;
+                scale+='<rect x="1" y="'+(center-9*lines.length)+'" width="4" height="'+(18*lines.length)+'" rx="2" fill="'+color+'"/>'+
+                    '<text class="rp-trace-name">'+lines.map((label,k)=>'<tspan x="12" y="'+(center+5+18*k-9*(lines.length-1))+'">'+
+                        h(label.length>5?label.slice(0,4)+'…':label)+'</tspan>').join('')+'</text>';
+            }
+            const primary=split||j===0;
+            return (area?'<path d="'+area+'" fill="'+color+'" fill-opacity=".08"/>':'')+
+                '<path class="rp-trace" d="'+path+'" stroke="'+color+'" stroke-width="'+(primary?2.3:1.7)+'" stroke-opacity="'+(primary?1:.82)+'" '+
+                (key==='avgRate'&&!split?'stroke-dasharray="6 4"':'')+' fill="none" stroke-linejoin="round" stroke-linecap="round"/>'+dots;
+        }).reverse().join('');
+        // One hit area per exam supports dense histories and opens the original result.
+        let latest;
+        const hits=rows.map((r,i)=>{
+            const values=series.map(([key,label,color])=>[label,numeric(r[key],active?state.metric:key.toLowerCase().endsWith('rate')?'rate':key),color]);
+            const info={date:r.date,name:r.name,values};
+            if(!active)Object.assign(info,{rank:r.rank,count:r.count,percentile:r.percentile});
+            latest=info;
+            const aria=[r.date,r.name,...values.map(([name,v])=>name+' '+v)].join('，');
+            const start=i===0?left-6:x(i)-dx/2,end=i===n-1?right+6:x(i)+dx/2;
+            const points=series.map(([key,,color],j)=>Number.isFinite(r[key])?dot(i,j,r[key],color,4.8):'').join('');
+            return '<g class="rp-exam-hit" data-r="result" data-id="'+h(r.id)+'" data-info="'+h(JSON.stringify(info))+
+                '" role="button" tabindex="'+(i===n-1?0:-1)+'" aria-label="'+h(aria)+'">'+
+                '<rect x="'+start+'" y="0" width="'+(end-start)+'" height="'+(H-24)+'" fill="transparent"/>'+
+                '<g opacity="0" pointer-events="none"><path stroke="var(--camp-muted)" stroke-dasharray="3 3" d="M'+x(i)+' 3V'+(H-27)+'"/>'+points+'</g></g>';
+        }).join('');
+        const options=(series.length>1?choose([['split','分行'],['overlay','叠加']],'trend-mode',split?'split':'overlay'):'')+
+            button(state.fit?'宽屏查看':'适配页面','fit','','rp-plain',state.fit?'expand':'compress');
+        return '<div class="rp-trend"><div class="rp-trend-top"><div class="rp-trend-readout">'+trendReadout(latest)+'</div>'+
+            '<div class="rp-actions">'+options+'</div></div><div class="rp-chart rp-trend-plot"><svg viewBox="0 0 '+W+' '+H+
+            '" style="min-width:'+(state.fit?640:W)+'px" role="group" aria-label="'+h(title)+'，左右方向键切换考试，回车查看详情">'+
+            grid+dates+traces+'<g>'+hits+'</g><g class="rp-trend-scale">'+scale+'</g></svg></div></div>';
+    }
+    function pinTrendAxis(event){
+        const box=event.target;
+        if(!box.matches('.rp-trend-plot'))return;
+        const svg=box.querySelector('svg');
+        // A horizontal scroll moves the curves, while labels and tick marks stay in view.
+        if(svg.clientWidth)box.style.setProperty('--rp-shift',box.scrollLeft*svg.viewBox.baseVal.width/svg.clientWidth+'px');
+    }
+    function readTrend(event){
+        const hit=event.target.closest('.rp-exam-hit');
+        if(!hit)return;
+        const chart=hit.closest('.rp-trend');
+        if(hit.classList.contains('is-current'))return;
+        chart.querySelector('.is-current')?.classList.remove('is-current');
+        chart.querySelector('[tabindex="0"]').setAttribute('tabindex','-1');
+        hit.classList.add('is-current');
+        hit.setAttribute('tabindex','0');
+        chart.querySelector('.rp-trend-readout').innerHTML=trendReadout(JSON.parse(hit.dataset.info));
+    }
+    function trendKey(event){
+        const hit=event.target.closest('.rp-exam-hit');
+        if(!hit)return;
+        const step={ArrowLeft:hit.previousElementSibling,ArrowRight:hit.nextElementSibling,
+            Home:hit.parentNode.firstElementChild,End:hit.parentNode.lastElementChild}[event.key];
+        if(step?.matches('.rp-exam-hit')){
+            event.preventDefault();
+            step.focus({preventScroll:true});step.scrollIntoView({block:'nearest',inline:'center'});
+        }
     }
     function trajectory(person,data) {
         const cols=changes(data), number=v=>v>0?'+'+num(v):num(v);
@@ -442,7 +522,7 @@
             button('重置','all-dates','','rp-plain')+'</div><div class="rp-kpis">'+
             meters('考试次数',data.length,'file-lines')+meters('最近得分率',pct(latest?.rate),'chart-line')+
             meters('最近名次',latest?(latest.rank+' / '+latest.count):'—','ranking-star')+meters('累计获奖',awards.length,'medal')+'</div>'+
-            '<div class="rp-columns"><section class="rp-box"><div class="rp-heading"><h3>个人成长</h3>'+button(state.fit?'宽屏查看':'适配页面','fit','','rp-plain',state.fit?'expand':'compress')+'</div>'+
+            '<div class="rp-columns"><section class="rp-box"><div class="rp-heading"><h3>个人成长</h3></div>'+
             trendControls()+spark(data)+trajectory(s,data)+'</section>'+
             '<section class="rp-box"><div class="rp-heading"><h3>获奖记录</h3>'+button('新增','edit-award',s.id,'rp-plain','plus')+'</div>'+
             (awards.length?'<div class="rp-award-list">'+awards.map(a=>'<div>'+icon('medal')+'<b>'+h(a.year||'—')+'</b><span>'+h(a.name)+' · '+h(a.level)+'</span></div>').join('')+'</div>':empty('暂无获奖记录'))+'<div class="rp-contact">'+button('联系方式与备注','contact',s.id,'rp-plain','address-card')+'</div></section></div>'+
@@ -452,7 +532,7 @@
             '<section class="rp-box"><div class="rp-heading"><h3>考试记录</h3></div>'+
             table(['日期','考试','试卷编号','届别','得分 / 满分','得分率','名次','T 值','百分等级'],
                 [...data].reverse().map(r=>row([h(r.date),fmtExam(r),fmtPaper(r),'<span title="'+h(gradeOrigin(r.gradeSource))+'">'+h(r.effectiveGrade||'—')+'</span>',num(r.rawScore,4)+' / '+num(r.totalScore,4),
-                    pct(r.rate),r.rank+' / '+r.count,num(r.t),num(r.percentile)])))+'</section></div>';
+                    pct(r.rate),window.Campus.rankBadge(r,r.count),num(r.t),num(r.percentile)])))+'</section></div>';
     }
     function listContents() {
         let people=lists().filter(s=>state.tab!=='compare'||!compareIds.size||compareIds.has(s.id));
@@ -465,6 +545,8 @@
     function render(part=false) {
         if (part&&root().querySelector('.rp-contents')) {
             root().querySelector('.rp-contents').innerHTML=listContents();
+            const plot=root().querySelector('.rp-trend-plot');
+            if(plot)plot.scrollLeft=plot.scrollWidth;
             return;
         }
         root().innerHTML='<div class="rp-wrap"><div class="rp-note" role="status" hidden></div>'+(state.id?details():
@@ -475,7 +557,7 @@
         const graph=root().querySelector('.rp-chart');
         if(graph) graph.scrollLeft=graph.scrollWidth;
     }
-    const persisted=['tab','query','gradeBasis','group','status','awardYear','event','level','signal','start','end','metric','sort','desc','page','heatPage','comparedPaper','admin','awardMode','awardSort','awardDesc','compareView','heatSort','heatText','fit'];
+    const persisted=['tab','query','gradeBasis','group','status','awardYear','event','level','signal','start','end','metric','sort','desc','page','heatPage','comparedPaper','admin','awardMode','awardSort','awardDesc','compareView','heatSort','heatText','fit','trendMode'];
     function capture() {
         const controls=Object.fromEntries(persisted.map(k=>[k,state[k]]));
         const scroll=[...root().querySelectorAll('.rp-table,.rp-chart')].map(el=>[el.scrollTop,el.scrollLeft]);
@@ -499,6 +581,10 @@
         if(!root().dataset.rosterInit) {
             root().dataset.rosterInit='1';
             root().addEventListener('click',handleClick);
+            root().addEventListener('scroll',pinTrendAxis,true);
+            root().addEventListener('pointerover',readTrend);
+            root().addEventListener('focusin',readTrend);
+            root().addEventListener('keydown',trendKey);
             root().addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('g[data-r]')){e.preventDefault();handleClick(e);}});
             root().addEventListener('change',handleChange);
             root().addEventListener('input',e=>{
@@ -869,6 +955,7 @@
               case 'all-dates':state.start=state.end='';state.examSet=null;render();break;
               case 'exams':examPicker();break;
               case 'fit':state.fit=!state.fit;render();break;
+              case 'trend-mode':state.trendMode=id;render();break;
               case 'line':if(state.lines.has(id)){if(state.lines.size>1)state.lines.delete(id);}else state.lines.add(id);render();break;
               case 'edit':case 'edit-award':case 'new':await edit(id,r==='edit-award');break;
               case 'add-award':{
@@ -941,8 +1028,7 @@
             const vals=[...e.buckets.values()].flatMap(g=>g.map(x=>x.value));
             return {...e.exam,mean:mean(vals),median:quantile(vals,.5),max:Math.max(...vals),min:Math.min(...vals)};
         });
-        const legend=specs.map(([,title,color])=>'<span style="--color:'+color+'">'+title+'</span>').join('');
-        return '<div class="rp-series">'+legend+'</div>'+spark(rows,specs,'跨届统计趋势');
+        return spark(rows,specs,'跨届统计趋势');
     }
     function summaries(events){
         return summaryChart([...events].reverse())+table(['日期','考试','试卷编号','人数','均值','中位数','标准差','最低','最高'],events.map(e=>{
@@ -975,18 +1061,10 @@
         };
         const heads=['日期','考试','试卷编号',...names.map(key=>mode==='people'?fmtStudent(find(key)):h(key))];
         const palette=Array.from({length:10},(_,i)=>'var(--viz-'+i+')');
-        const legend=names.map((key,i)=>'<span style="--color:'+palette[i%palette.length]+'">'+h(label(key))+'</span>').join('');
-        const W=Math.max(720,ordered.length*42),x=i=>ordered.length===1?W/2:40+(W-82)*i/(ordered.length-1);
-        const limits=ordered.flatMap(event=>[...event.buckets.keys()].map(key=>average(event,key)));
-        const max=Math.max(100,...limits), min=Math.min(0,...limits), y=n=>189-164*(n-min)/(max-min);
-        const guides=[0,25,50,75,100].map(n=>'<path class="rp-grid" d="M35 '+y(n)+'H'+W+'"/><text x="3" y="'+(y(n)+4)+'">'+n+'</text>').join('');
-        const dates=ordered.map(({exam},i)=>i%2===0?'<text text-anchor="middle" x="'+x(i)+'" y="214">'+h(exam.date.slice(2))+'</text>':'').join('');
-        const lines=names.length<=palette.length ? names.map((key,k)=>{
-            const points=ordered.map((event,i)=>({id:event.exam.id,name:event.exam.name,v:average(event,key),i})).filter(p=>Number.isFinite(p.v));
-            return '<g style="--cluster:'+palette[k]+'"><polyline class="rp-line" style="stroke:var(--cluster)" pathLength="1" points="'+points.map(p=>x(p.i)+','+y(p.v)).join(' ')+'"/>'+
-                points.map(p=>'<g data-r="result" data-id="'+h(p.id)+'" tabindex="0" role="button" data-viz="'+h(label(key))+'" data-note="'+h(p.name)+'" data-stat="'+h(metricName(metric)+' '+numeric(p.v,metric))+'"><circle style="fill:var(--cluster)" r="4.7" cx="'+x(p.i)+'" cy="'+y(p.v)+'"/></g>').join('')+'</g>';
-        }).join(''):'';
-        const graph=lines?'<div class="rp-series">'+legend+'</div><div class="rp-chart"><svg viewBox="0 0 '+W+' 227" style="min-width:'+W+'px">'+guides+dates+lines+'</svg></div>':summaryChart(ordered);
+        const specs=names.map((key,i)=>['group'+i,label(key),palette[i]]);
+        const graph=names.length<=palette.length?spark(ordered.map(e=>({
+            ...e.exam,...Object.fromEntries(names.map((key,i)=>['group'+i,average(e,key)]))
+        })),specs,'分组趋势 · '+metricName(metric)):summaryChart(ordered);
         const rows=page([...ordered].reverse()).map(e=>row([h(e.exam.date),fmtExam(e.exam),fmtPaper(e.exam),...names.map(key=>cell(e,key))]));
         return controls+graph+table(heads,rows)+pager(ordered.length);
     }

@@ -392,10 +392,11 @@ def start_server(root: Path, python: Path) -> None:
     # First upgrade and manual switches both validate potentially large libraries.
     moving = not (state_dir / "data-location.json").exists() and (root / "math_question_bank.db").is_file()
     with contextlib.suppress(OSError, ValueError):
-        moving = bool(json.loads((state_dir / "data-location.json").read_text(encoding="utf8")).get("pending"))
+        current = json.loads((state_dir / "data-location.json").read_text(encoding="utf8"))
+        moving = bool(current.get("pending")) or (Path(current["active"])/"math_question_bank.db").is_file()
     if moving:
         print("正在核验并切换数据目录…", flush=True)
-    ready, detail = wait_until_ready(child, launch_id, timeout=3600) if moving else wait_until_ready(child, launch_id)
+    ready, detail = wait_until_ready(child, launch_id, timeout=3600) if moving else wait_until_ready(child, launch_id, timeout=600)
     if not ready:
         with contextlib.suppress(OSError):
             (state_dir / "probe.log").write_text(detail, encoding="utf-8")
@@ -505,7 +506,7 @@ def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if callable(getattr(stream, "reconfigure", None)):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    print("生物竞赛题库（BioBank）启动器")
+    print("BioBank 启动器")
     try:
         arguments = sys.argv[1:] if argv is None else argv
         if arguments == ["--check-write-access"]:

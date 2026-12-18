@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
+import shutil
 import stat
 import tempfile
 import time
@@ -21,7 +22,8 @@ from mathbank.data_location import backup_home
 from scripts import release_overlay as overlay
 
 PLATFORM = "windows-x64"
-PREFIX = "BioBank-融合版/"
+PREFIX = "BioBank/"
+LEGACY_PREFIX = "BioBank-融合版/"
 MANIFEST = overlay.MANIFEST_NAME
 STATE_MANIFEST = f"{overlay.STATE_DIRECTORY}/{overlay.INSTALLED_MANIFEST_NAME}"
 STATE_DIGEST = f"{overlay.STATE_DIRECTORY}/{overlay.INSTALLED_DIGEST_NAME}"
@@ -105,9 +107,10 @@ def _index(package):
     members, directories, seen = {}, set(), set()
     total = 0
     _require(len(package.filelist) <= 120000, "请核对更新包文件数量")
+    prefix = LEGACY_PREFIX if package.filelist and package.filelist[0].filename.startswith(LEGACY_PREFIX) else PREFIX
     for info in package.infolist():
         name = info.filename
-        _require(name.startswith(PREFIX) and info.orig_filename == name, "请选择 BioBank-融合版 程序压缩包")
+        _require(name.startswith(prefix) and info.orig_filename == name, "请选择 BioBank 程序压缩包")
         key = name.removesuffix("/")
         _safe_name(key)
         _require(key.casefold() not in seen, f"更新包出现重复路径 {name}")
@@ -123,7 +126,7 @@ def _index(package):
         else:
             total += info.file_size
             _require(info.file_size <= MAX_ITEM and total <= MAX_TOTAL, "请核对程序包解压大小")
-            members[name[len(PREFIX):]] = info
+            members[name[len(prefix):]] = info
     _require(MANIFEST in members and members[MANIFEST].file_size <= overlay.MAX_MANIFEST_BYTES,
              "请核对更新包内的发行清单")
     allowed = {str(p) for info in members.values() for p in PurePosixPath(info.filename).parents}
@@ -266,7 +269,8 @@ def _recover_locked(root, home):
 def _location(root):
     root = Path(root).absolute()
     _require(_normal(root, directory=True), "请选择已安装的程序目录")
-    home = backup_home(root) / "program"
+    legacy = backup_home(root) / "program"
+    home = legacy if (legacy/"pending.json").exists() else root / overlay.STATE_DIRECTORY / "update"
     _normal(home.parent, directory=True)
     _normal(home, directory=True)
     _normal(root / overlay.STATE_DIRECTORY, directory=True)
@@ -313,7 +317,9 @@ def install(root: Path, archive: Path, version: str) -> dict:
                     except Exception as restore:
                         raise InstallError(f"程序恢复需要核对备份 {folder}。{restore}") from exc
                     raise InstallError(f"已恢复更新前的程序，备份位于 {folder}。{exc}") from exc
-                result.update(status="updated", backup=str(folder),
+                if folder.resolve().parent==home.resolve() and not folder.is_symlink():
+                    shutil.rmtree(folder,ignore_errors=True)
+                result.update(status="updated",
                               updated=sum(bool(after) for _, _, after in changes),
                               deleted=sum(after is None for _, _, after in changes))
                 return result

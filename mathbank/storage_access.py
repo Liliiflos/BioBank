@@ -14,7 +14,7 @@ import stat
 import tempfile
 import time
 
-from mathbank.paths import PROJECT_ROOT, DATA_ROOT, UPLOADS_DIR, DATA_BACKUP_DIR
+from mathbank.paths import PROJECT_ROOT, DATA_ROOT, DATABASE_FILE, TEACHING_FILE, UPLOADS_DIR, DATA_BACKUP_DIR
 
 
 class StorageAccessError(OSError):
@@ -147,13 +147,11 @@ def check_startup_storage(root: Path = PROJECT_ROOT) -> None:
         # Precreating its directories here would defeat empty-target detection.
         check_directory_access(root.parent, label="数据与备份目录所在位置")
         return
-    check_database_write_access(data / "math_question_bank.db", label=f"题库数据库（{data / 'math_question_bank.db'}）")
-    check_database_write_access(data / "teaching.db", label="学生成绩数据库")
+    check_database_write_access(DATABASE_FILE if root==PROJECT_ROOT else data/"BioBank.db", label="题库工作文件")
+    check_database_write_access(TEACHING_FILE if root==PROJECT_ROOT else data/"teaching.db", label="学生成绩工作文件")
     uploads = UPLOADS_DIR if root == PROJECT_ROOT else data / "static/uploads"
     backup = DATA_BACKUP_DIR if root == PROJECT_ROOT else data / "data_backup"
-    for target, purpose in ((uploads, "题目图片目录"), (backup, "本机备份与导出目录"),
-                            (backup / "snapshots", "完整备份目录")):
-        check_directory_access(target, label=f"{purpose}（{target}）",
-                               require_subdirectory=target == backup / "snapshots")
+    check_directory_access(uploads,label="题目图片目录")
+    check_directory_access(data,label="同步数据目录")
     for name in ("launcher.lock", "runtime.lock", "server.log"):
         check_file_write_access(root / ".system_generated" / name, label=f"程序运行文件（.system_generated/{name}）")

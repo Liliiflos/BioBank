@@ -408,8 +408,6 @@ def upload(payload: dict):
     kind = payload.get("kind")
     with _connect(True) as db:
         if kind == "legacy":
-            from mathbank.study_backup import snapshot
-            snapshot(db, '导入学生系统 3.0 前')
             summary = import_legacy(db, payload.get("data"))
         elif kind in ("students", "awards"):
             summary = _paste(db, kind, _text(payload.get("data"), 6_000_000))

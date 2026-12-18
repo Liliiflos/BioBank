@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy.engine import Engine
 
 from mathbank.db_migrations import LATEST_SCHEMA_VERSION
-from mathbank.paths import DATA_BACKUP_DIR, SYSTEM_GENERATED_DIR, UPLOADS_DIR
+from mathbank.paths import DATA_ROOT, SYSTEM_GENERATED_DIR, UPLOADS_DIR
 
 
 def readiness_report(
@@ -36,7 +36,7 @@ def readiness_report(
 
     directories = required_directories or (
         UPLOADS_DIR,
-        DATA_BACKUP_DIR,
+        DATA_ROOT,
         SYSTEM_GENERATED_DIR,
     )
     directory_checks = {}

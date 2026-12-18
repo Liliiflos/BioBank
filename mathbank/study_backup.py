@@ -1,9 +1,8 @@
-"""Local checkpoints for student data. All operations share the teaching transaction."""
+"""Audit and transactional JSON replacement of teaching records."""
 import hashlib
 import json
-import zlib
 from contextlib import closing
-from datetime import datetime, date
+from datetime import date
 from fastapi import APIRouter, HTTPException
 from mathbank import roster, scores
 
@@ -12,9 +11,6 @@ _TABLES = ("students", "exam_results", "exam_marks", "result_receipts")
 
 
 def ensure_schema(db):
-    db.execute("""CREATE TABLE IF NOT EXISTS teaching_snapshots(
-        id INTEGER PRIMARY KEY, stamp TEXT, reason TEXT, people INTEGER, exams INTEGER, marks INTEGER,
-        checksum TEXT, content BLOB)""")
     # Keep a high-water mark even when a replacement temporarily removes an ID.
     db.execute("""CREATE TABLE IF NOT EXISTS teaching_generation(
         id INTEGER PRIMARY KEY CHECK(id=1), current INTEGER NOT NULL)""")
@@ -49,16 +45,6 @@ def _advance_versions(db, before):
 def _counts(rows):
     live = {r['id'] for r in rows['exam_results'] if not r['deleted']}
     return (len(rows['students']), len(live), sum(r['examId'] in live for r in rows['exam_marks']))
-
-
-def snapshot(db, reason, rows=None):
-    ensure_schema(db)
-    rows = rows or _rows(db)
-    raw = _pack(rows)
-    now = datetime.now().isoformat(' ', timespec='seconds')
-    cur = db.execute("""INSERT INTO teaching_snapshots(stamp,reason,people,exams,marks,checksum,content)
-        VALUES(?,?,?,?,?,?,?)""", (now, reason, *_counts(rows), hashlib.sha256(raw).hexdigest(), zlib.compress(raw, 3)))
-    return cur.lastrowid
 
 
 def _check(rows, expected):
@@ -99,8 +85,6 @@ def _invalid_marks(exam, row, positions):
 def overview():
     with roster._connect() as db:
         rows = _rows(db)
-        snaps = [dict(r) for r in db.execute("""SELECT id,stamp,reason,people,exams,marks FROM teaching_snapshots
-                                               ORDER BY id DESC""")]
         counts = _counts(rows)
         exams = [e for e in rows['exam_results'] if not e['deleted']]
         by_id = {e["id"]: e for e in exams}
@@ -153,99 +137,7 @@ def overview():
                 checks['试卷待关联'].append(item)
             if state in ('missing','changed'):
                 checks['卷面版本变化'].append(item)
-        return dict(counts=counts, snapshots=snaps, checks=checks, revision=_revision(rows))
-
-
-@router.post("/snapshot")
-def save():
-    with roster._connect(True) as db:
-        return dict(id=snapshot(db, '手动保存'))
-
-
-def _checkpoint(db, entry):
-    # Validate the complete snapshot before touching the active tables.
-    try:
-        decoder = zlib.decompressobj()
-        raw = decoder.decompress(entry["content"]) + decoder.flush()
-        if (not decoder.eof or decoder.unused_data or
-                hashlib.sha256(raw).hexdigest() != entry["checksum"]):
-            raise ValueError
-        data = json.loads(raw)
-        if not isinstance(data, dict):
-            raise ValueError
-        # Older local builds predate the replay-receipt table.
-        data.setdefault("result_receipts", [])
-        if set(data) != set(_TABLES):
-            raise ValueError
-        for table in _TABLES:
-            records = data[table]
-            if not isinstance(records, list):
-                raise ValueError
-            columns = list(db.execute(f"PRAGMA table_info({table})"))
-            allowed = {v[1] for v in columns}
-            required = {v[1] for v in columns if v[5] or (v[3] and v[4] is None)}
-            for record in records:
-                if not isinstance(record, dict) or not required <= record.keys() <= allowed:
-                    raise ValueError
-                if records[0].keys() != record.keys():
-                    raise ValueError
-                if 'version' in record and (type(record["version"]) is not int or record["version"] < 1):
-                    raise ValueError
-        if _counts(data) != (entry["people"], entry["exams"], entry["marks"]):
-            raise ValueError
-        students = set()
-        for row in data["students"]:
-            if not row["id"] or row["id"] in students:
-                raise ValueError
-            students.add(row["id"])
-            for key in ("awards", "gradeHistory"):
-                if key in row:
-                    roster._entries(json.loads(row[key]), key, row["id"])
-        exams, positions = {}, {}
-        for row in data["exam_results"]:
-            if not row["id"] or row["id"] in exams or type(row["total"]) is not int or row["total"] <= 0:
-                raise ValueError
-            exams[row["id"]] = row
-            positions[row["id"]] = scores._restore_items(json.loads(row["items"]))
-            if row.get("previous") is not None:
-                previous = json.loads(row["previous"])
-                if previous["exam"]["id"] != row["id"] or not isinstance(previous["rows"], list):
-                    raise ValueError
-        seen = set()
-        for row in data["exam_marks"]:
-            key = (row["studentId"], row["examId"])
-            exam = exams[row["examId"]]
-            if (row["studentId"] not in students or key in seen or type(row["raw"]) is not int
-                    or not 0 <= row["raw"] <= exam["total"] or _invalid_marks(exam, row, positions)):
-                raise ValueError
-            seen.add(key)
-        return data
-    except (TypeError, ValueError, KeyError, OverflowError, zlib.error) as exc:
-        raise HTTPException(409, "还原点校验异常，请选择其他还原点") from exc
-
-
-@router.post("/restore")
-def restore(payload:dict):
-    with roster._connect(True) as db:
-        before = _rows(db)
-        _check(before, payload.get('revision'))
-        if type(payload.get("id")) is not int or not 0 < payload["id"] < 2**63:
-            raise HTTPException(400, "请核对还原点编号")
-        entry = db.execute("SELECT * FROM teaching_snapshots WHERE id=?", (payload["id"],)).fetchone()
-        if not entry:
-            raise HTTPException(404, "还原点待刷新")
-        data = _checkpoint(db, entry)
-        undo = snapshot(db, "恢复历史资料前", before)
-        for table in reversed(_TABLES):
-            db.execute('DELETE FROM '+table)
-        for table in _TABLES:
-            if not data[table]:
-                continue
-            fields = list(data[table][0])
-            statement='INSERT INTO '+table+' ('+','.join(fields)+') VALUES ('+','.join('?' for _ in fields)+')'
-            db.executemany(statement, ([row[k] for k in fields] for row in data[table]))
-        _advance_versions(db, before)
-        return dict(counts=_counts(data), snapshotId=undo, revision=_revision(_rows(db)))
+        return dict(counts=counts, checks=checks, revision=_revision(rows))
 
 
 @router.post("/replace")
@@ -259,11 +151,9 @@ def replace(payload:dict):
             raise ValueError("请选择含名册、考试与成绩的完整 JSON")
         current = _rows(db)
         rev = _revision(current)
-        undo = None
         if commit:
             _check(current, payload.get('revision'))
             _check(data,payload.get('checksum'))
-            undo = snapshot(db,'整库替换前',current)
         for table in reversed(_TABLES):
             db.execute('DELETE FROM '+table)
         roster.import_legacy(db, data)
@@ -272,7 +162,7 @@ def replace(payload:dict):
         replacement = _rows(db)
         result = dict(before=_counts(current), after=_counts(replacement),
                       revision=_revision(replacement) if commit else rev,
-                      checksum=_revision(data), snapshotId=undo)
+                      checksum=_revision(data))
         if not commit:
             db.rollback()
         return result

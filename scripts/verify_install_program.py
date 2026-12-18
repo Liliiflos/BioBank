@@ -33,7 +33,7 @@ class InstallTest(unittest.TestCase):
         self.top = Path(tmp.name).resolve()
         self.root = self.top / "BioBank-融合版"
         self.root.mkdir()
-        self.home = self.top / "BioBank-备份" / "program"
+        self.home = self.root / overlay.STATE_DIRECTORY / "update"
         self.archive = self.top / "更新.zip"
         self.old = {name: b"initial" for name in overlay.REQUIRED_FILES[app.PLATFORM]}
         self.old.update({"scripts/obsolete.py": b"retire", "scripts/edited.py": b"original",
@@ -88,11 +88,8 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(result["status"], "updated")
         self.assertEqual(result["version"], NEW)
         self.assertEqual(result["deleted"], 1)
-        backup = Path(result["backup"])
-        self.assertEqual(backup.parent, self.home)
-        self.assertTrue((backup / "installed.json").is_file())
-        self.assertEqual((backup / "previous/main.py").read_bytes(), b"initial")
-        self.assertEqual((backup / "previous/scripts/obsolete.py").read_bytes(), b"retire")
+        self.assertFalse(result["backup"])
+        self.assertFalse(list(self.home.glob("*/installed.json")))
         self.assertFalse((self.root / "scripts/obsolete.py").exists())
         self.assertEqual((self.root / "scripts/new.py").read_bytes(), b"new file")
         self.assertEqual((self.root / "main.py").read_bytes(), b"new version")

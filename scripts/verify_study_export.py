@@ -6,7 +6,6 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-import zlib
 from zipfile import ZipFile
 
 from fastapi import HTTPException
@@ -29,7 +28,7 @@ def dataset():
                 dict(studentId="b", examId="items", marks=[None, 2, 0], rawScore=3)])
 
 
-class Checkpoints(unittest.TestCase):
+class TeachingArchive(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -66,30 +65,12 @@ class Checkpoints(unittest.TestCase):
         trial = backup.replace(dict(data=data))
         return backup.replace(dict(data=data, revision=trial["revision"], checksum=trial["checksum"], commit=True))
 
-    def test_backup_restore_including_trash_receipts_and_undo(self):
-        payload = dict(id="items", version=1, rows=[dict(studentId="a", marks=[1.0, 2, 0])])
-        token = json.loads(scores.preview(payload).body)["token"]
-        scores.import_results(dict(payload, token=token))
-        scores.remove_result("legacy", 1)
-        original = self.checkpoint()
-        point = backup.save()["id"]
-        self.assertEqual(backup.overview()["counts"], (2, 1, 2))
-        scores.undo("legacy", dict(version=2))
-        scores.undo("items", dict(version=2))
-        changed = self.export()
-        restored = backup.restore(dict(id=point, revision=self.revision()))
-        records = self.checkpoint()
-        self.assertEqual(records["result_receipts"], original["result_receipts"])
-        self.assertEqual(records["exam_marks"], original["exam_marks"])
-        for table in ("students","exam_results"):
-            for old, new in zip(original[table], records[table]):
-                self.assertGreater(new.pop("version"), old.pop("version"))
-                self.assertEqual(new, old)
-        self.assertEqual(restored["revision"], self.revision())
-        self.assertEqual(len(backup.overview()["snapshots"]), 2)
-        self.assertEqual(backup.overview()["checks"]["小题分待核"], [])
-        backup.restore(dict(id=restored["snapshotId"], revision=restored["revision"]))
-        self.assertEqual(self.export(), changed)
+    def test_replacement_has_only_live_records(self):
+        self.commit(self.export())
+        self.assertNotIn('snapshots',backup.overview())
+        self.assertEqual({route.path for route in backup.router.routes},{"/api/study/replace","/api/study/overview"})
+        with roster._connect() as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name='teaching_snapshots'").fetchone())
 
     def test_json_preview_commit_undo_and_versions(self):
         previous = self.export()
@@ -100,7 +81,6 @@ class Checkpoints(unittest.TestCase):
         trial = backup.replace(dict(data=data))
         self.assertEqual(trial["before"], trial["after"])
         self.assertEqual(self.checkpoint(), before)
-        self.assertEqual(backup.overview()["snapshots"], [])
         commit = dict(commit=True, data=data, checksum=trial["checksum"], revision=trial["revision"])
         changed = backup.replace(commit)
         self.assertNotEqual(changed["revision"], trial["revision"])
@@ -108,7 +88,7 @@ class Checkpoints(unittest.TestCase):
         self.assertHttp(409, backup.replace, commit)
         self.assertHttp(409, roster.save, dict(id="a", name="过期", version=1))
         self.assertHttp(409, scores.remove_result, "legacy", 1)
-        backup.restore(dict(id=changed["snapshotId"], revision=changed["revision"]))
+        self.commit(previous)
         self.assertEqual(self.export(), previous)
         self.assertHttp(409, scores.remove_result, "items", 2)
 
@@ -121,7 +101,6 @@ class Checkpoints(unittest.TestCase):
         self.assertEqual(self.export(), start)
 
     def test_races_and_invalid_import_are_atomic(self):
-        point = backup.save()["id"]
         data = self.export()
         trial = backup.replace(dict(data=data))
         commit = dict(commit=True, revision=trial["revision"], checksum=trial["checksum"], data=deepcopy(data))
@@ -131,7 +110,6 @@ class Checkpoints(unittest.TestCase):
         roster.save(dict(id="a", version=1, name="另一窗口"))
         before = self.checkpoint()
         self.assertHttp(409, backup.replace, commit)
-        self.assertHttp(409, backup.restore, dict(id=point, revision=trial["revision"]))
         broken = deepcopy(data)
         broken["scores"][0]["studentId"] = "missing"
         self.assertHttp(422, backup.replace, dict(data=broken))
@@ -139,45 +117,6 @@ class Checkpoints(unittest.TestCase):
                                                revision=self.revision(), checksum=backup._revision(broken)))
         self.assertHttp(400, backup.replace, dict(data=data,commit="false"))
         self.assertEqual(self.checkpoint(), before)
-        self.assertEqual(len(backup.overview()["snapshots"]), 1)
-
-    def test_corrupt_snapshots(self):
-        original = self.checkpoint()
-        point = backup.save()["id"]
-        version = self.revision()
-        self.assertHttp(404, backup.restore, dict(id=point+1,revision=version))
-        self.assertHttp(400, backup.restore, dict(id="?",revision=version))
-        for content in (b"bad", zlib.compress(b"{}"), zlib.compress(backup._pack(original))[:-3]):
-            with roster._connect(True) as db:
-                db.execute("UPDATE teaching_snapshots SET content=? WHERE id=?", (content, point))
-            self.assertHttp(409, backup.restore, dict(id=point, revision=version))
-        for key, value in (("marks", "[1,1]"), ("raw", 55), ("studentId", "missing"), ("raw", -1)):
-            damaged = deepcopy(original)
-            damaged["exam_marks"][1][key] = value
-            with roster._connect(True) as db:
-                db.execute("UPDATE teaching_snapshots SET checksum=?, content=? WHERE id=?",
-                           (backup._revision(damaged),zlib.compress(backup._pack(damaged)),point))
-            self.assertHttp(409, backup.restore, dict(id=point, revision=version))
-            self.assertEqual(self.checkpoint(),original)
-        self.assertEqual(len(backup.overview()["snapshots"]), 1)
-
-    def test_upgrade_older_snapshot_columns(self):
-        data = self.checkpoint()
-        data.pop("result_receipts")
-        for row in data["students"]:
-            row.pop("studentNo")
-            row.pop("version")
-        for row in data["exam_results"]:
-            row.pop("paperRevision")
-            row.pop("version")
-        with roster._connect(True) as db:
-            point = backup.snapshot(db, "旧版本", data)
-        backup.restore(dict(id=point,revision=self.revision()))
-        migrated = self.checkpoint()
-        self.assertEqual(migrated['exam_marks'],data['exam_marks'])
-        self.assertEqual(migrated["students"][0]["studentNo"], "")
-        self.assertGreater(migrated["students"][0]["version"], 1)
-        self.assertEqual(len(backup.overview()['checks']['卷面版本变化']), 1)
 
     def test_audit_reads_partial_scores_and_corruption_without_writes(self):
         with roster._connect(True) as db:

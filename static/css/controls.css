@@ -1,0 +1,46 @@
+/* Screen controls only. Keep document content, grid cards, menus and
+   vertical navigation independent of the toolbar's inline layout. */
+@media screen {
+    body button:where(
+        .glass-btn, .glass-btn-primary, .glass-btn-success, .glass-btn-danger,
+        .studio-button, .studio-link, .studio-cart, .camp-return,
+        .gb-btn, .rp-btn, .iv-button, .ot-btn, .cart-batch-button,
+        .records-primary-action, .records-secondary-action,
+        .paper-quick-preview, .paper-clear-action, .paper-panel-toggle,
+        .bank-filter-toggle, .question-filter-action, .qa-reset, .qa-categories > *,
+        .saved-paper-card-actions > *, .mb-transfer-pane-header > *,
+        .camp-home-actions > *, .camp-quick > *, .an-actions > *, .an-tabs > *,
+        .ph-head *, .ph-mode *, .ph-years *, .archive-title-search *,
+        .storage-actions > *, .storage-path > *, #settingsNightMode, #githubUpdates *,
+        .paper-mobile-switch > *, #paperQuestionStream nav *, #paperQuestionStreamTop [aria-pressed],
+        #autoPaperDialog footer *, #paperChoiceDialog footer *
+    ):where(:not([hidden], .hidden, .flex-col, .justify-between, .text-left, .rp-link, .iv-kpi, .iv-link)) {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        vertical-align: middle;
+        /* Whole CSS pixels remove fractional leading for 13px labels.
+           Each control's own size and padding still set its hit area. */
+        line-height: round(nearest, 1.5em, 1px);
+
+        & > i:where(.fa-solid, .fa-regular, .fa-brands, .fas, .far) {
+            line-height: 1;
+            flex-shrink: 0;
+            align-self: center;
+        }
+    }
+
+    :where(.camp-home-actions, .storage-actions) > button,
+    #statsRefreshBtn {
+        gap: .45em;
+    }
+
+    #exportView .ot-btn, #rosterView .rp-btn {
+        line-height: round(nearest, 1.5em, 1px);
+    }
+
+    /* Preserve the header arrows' text-line height and mobile touch target. */
+    button.camp-return > i {
+        line-height: inherit;
+    }
+}

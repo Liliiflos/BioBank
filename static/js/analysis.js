@@ -43,7 +43,7 @@
         return catalogueRequest;
     }
 
-    let papers = [];
+    let papers = [], picker = null, matching = [];
     let selected = null;
     let requestedKey;
     let chooseOriginals = false;
@@ -78,6 +78,7 @@
             const [data] = await Promise.all([read('/api/bio/analysis/papers'), catalogue(), window.Campus.refresh(false,false).catch(()=>{})]);
             if (revision !== generation) return;
             papers = data.papers;
+            for (const p of papers) if (p.kind==='source' && window.BioSources?.corrected) p.title=BioSources.corrected(p.title);
             const cart = window.PaperStore?.cart || [];
             if (cart.length) papers.push({key: 'cart', kind: 'cart', title: '当前试题篮', count: cart.length});
             if (chooseOriginals) {
@@ -102,7 +103,16 @@
                 if (!selected.length) selected = papers.filter(paper => paper.count).slice(-1);
             }
             el('anSearch').value = returnView?.search||'';
-            el('anOriginals').textContent = papers.filter(p => p.kind === 'source').length > 30 ? '选中最近 30 份原卷' : '选中全部原卷';
+            el('anSearch').placeholder = '卷名、卷号、来源或年份';
+            if (window.BioSources?.paperFilter) {
+                let filters = el('anPaperFilters');
+                if (!filters) {
+                    filters = make('div');
+                    filters.id = 'anPaperFilters';
+                    el('anAvailable').before(filters);
+                }
+                picker = BioSources.paperFilter(filters, {papers, search:el('anSearch'), onChange:renderChoices, state:returnView?.filters});
+            }
             togglePicker(returnView?.picker??!selected.length);
             chooseOriginals = false;
             renderChoices();
@@ -121,9 +131,14 @@
         const query = el('anSearch').value.trim().toLowerCase();
         const list = el('anAvailable');
         list.replaceChildren();
-        for (const [type, heading] of [['source', '原卷'], ['saved', '已保存试卷'], ['cart', '正在组卷']]) {
-            const inGroup = papers.filter(paper => paper.kind === type &&
+        const visible = picker?.filter() || papers.filter(paper =>
                 `${label(paper)} ${paper.year || ''}`.toLowerCase().includes(query));
+        matching = visible.filter(p=>p.count);
+        el('anOriginals').textContent = matching.length>30 ?
+            (picker?.snapshot().sort ? '选中前 30 份' : '选中最近 30 份') : '选中筛选结果（'+matching.length+'）';
+        el('anOriginals').disabled = !matching.length;
+        for (const [type, heading] of [['source', '原卷'], ['saved', '已保存试卷'], ['cart', '正在组卷']]) {
+            const inGroup = visible.filter(paper=>paper.kind===type);
             if (!inGroup.length) continue;
             list.append(make('h3', heading));
             for (const paper of inGroup) {
@@ -142,7 +157,7 @@
                 };
                 const name = make('span', label(paper));
                 name.title = name.textContent;
-                item.append(check, name, make('small', `${paper.count} 题`));
+                item.append(check, name, make('small', picker?.summary(paper) || `${paper.count} 题`));
                 list.append(item);
             }
         }
@@ -677,7 +692,9 @@
     el('anDone').onclick = () => togglePicker(false);
     el('anSearch').oninput = renderChoices;
     el('anOriginals').onclick = () => {
-        selected = papers.filter(p => p.kind === 'source' && p.count).slice(-30);
+        const chosen = picker?.snapshot().sort ? matching.slice(0,30) :
+            [...matching].sort((a,b)=>(b.year||0)-(a.year||0)).slice(0,30);
+        selected = papers.filter(p=>chosen.includes(p));
         renderChoices();
         loadCoverage();
     };
@@ -691,7 +708,7 @@
     el('anExport').onclick = () => ExportCenter.open('analysis');
     const viewFields=['anKeyword','anLevel','anMetric','anRole','anSort','anDiscipline'];
     function capture() {
-        return {selected,focus,graph,dimension,picker:!el('anPicker').hidden,search:el('anSearch').value,values:viewFields.map(k=>el(k).value)};
+        return {selected,focus,graph,dimension,picker:!el('anPicker').hidden,filters:picker?.snapshot(),search:el('anSearch').value,values:viewFields.map(k=>el(k).value)};
     }
     function restore(view){
         returnView=view;selected=view.selected; focus=view.focus; graph=view.graph; dimension=view.dimension;

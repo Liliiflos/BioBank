@@ -14,6 +14,10 @@
 .gb-rank-actions {padding:12px 18px 14px}
 #gbChosen {margin-right:auto;min-height:32px;color:var(--camp-muted)}
 #gbChosen b {font-weight:600;color:var(--camp-ink)}
+.gb-rank-key {display:inline-flex;align-items:center;gap:7px;font-size:13px;white-space:nowrap}
+.gb-rank-key i {width:84px;height:9px;border-radius:3px;background:linear-gradient(to right,var(--heat-0),var(--heat-20),var(--heat-40))}
+#gbRanks :is(td,th):nth-child(2) {text-align:center}
+#gbRanks tbody {font-variant-numeric:tabular-nums}
 .gb-plots {
     display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
     gap:12px;padding:0 18px 4px;

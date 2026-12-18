@@ -132,11 +132,7 @@ from mathbank.runtime_components import (
     PANDOC_INSTALL_MANAGER,
     pandoc_status,
 )
-from mathbank.sync_helper import export_database_to_files
-from mathbank.background_export import DatabaseExportQueue
-from mathbank.backup import (
-    acquire_runtime_lock, backup_asset_warnings, create_full_backup, create_full_backup_if_due,
-)
+from mathbank.backup import acquire_runtime_lock
 from mathbank.library_transfer import (
     MAX_ARCHIVE_BYTES as MAX_LIBRARY_ARCHIVE_BYTES,
     MAX_QUESTIONS as MAX_LIBRARY_QUESTIONS,
@@ -253,44 +249,10 @@ if not IS_TESTING:
             print(f"[BioBank] 已按考查范围修订版更新 {reviewed_count} 道联赛题。")
 
 
-def _report_database_export_error(exc: Exception, operation: str) -> None:
-    print(
-        f"[Database Export] Post-commit export failed for {operation} "
-        f"(type={type(exc).__name__}); the next write can retry."
-    )
-
-
-DATABASE_EXPORT_QUEUE = DatabaseExportQueue(
-    lambda: export_database_to_files(), on_error=_report_database_export_error
-)
-
-
-def schedule_database_export(
-    background_tasks: BackgroundTasks, *, operation: str
-) -> None:
-    """Best-effort export scheduling after a database transaction commits."""
-
-    def run_export_safely() -> None:
-        try:
-            if IS_TESTING:
-                # Isolated API tests finish their export before disposing the
-                # request's in-memory database; production uses one worker.
-                export_database_to_files()
-            else:
-                DATABASE_EXPORT_QUEUE.request(operation=operation)
-        except Exception as exc:
-            print(
-                f"[Database Export] Post-commit export failed for {operation} "
-                f"(type={type(exc).__name__}); the next write/startup export can retry."
-            )
-
-    try:
-        background_tasks.add_task(run_export_safely)
-    except Exception as exc:
-        print(
-            f"[Database Export] Post-commit scheduling failed for {operation} "
-            f"(type={type(exc).__name__}); the next write/startup export can retry."
-        )
+def schedule_database_export(background_tasks: BackgroundTasks, *, operation: str) -> None:
+    # DataSession groups recent writes into one incremental synchronization pass.
+    if _DATA_SESSION and _DATA_SESSION.error:
+        print("[BioBank]", _DATA_SESSION.error)
 
 
 def schedule_question_fingerprint_retry(
@@ -338,7 +300,7 @@ def print_startup_diagnostics():
     env_type = f"虚拟环境 ({os.path.basename(sys.prefix)})" if is_venv else "全局/系统环境"
 
     print("=" * 64, flush=True)
-    print("      生物竞赛题库 (BioBank) 启动诊断", flush=True)
+    print("      BioBank 启动诊断", flush=True)
     print("=" * 64, flush=True)
     print(f"  • Python 运行环境   : {sys.version.split()[0]} [{env_type}]", flush=True)
     print(f"  • Python 可执行路径 : {sys.executable}", flush=True)
@@ -483,10 +445,6 @@ async def app_lifespan(_app: FastAPI):
             # Accepted append operations drain before the service exits. A
             # forceful external interruption is recovered without replay.
             await asyncio.to_thread(_LIBRARY_TRANSFER_TASKS.close)
-        if DATABASE_EXPORT_QUEUE.started:
-            import asyncio
-
-            await asyncio.to_thread(DATABASE_EXPORT_QUEUE.close)
         await asyncio.to_thread(engine.dispose)
         await asyncio.to_thread(_DATA_SESSION.close)
 
@@ -494,11 +452,13 @@ async def app_lifespan(_app: FastAPI):
 from mathbank.bio_analysis import router as biology_analysis_router
 from mathbank.bio_selection import router as biology_selection_router
 
-app = FastAPI(title="生物竞赛题库 API", lifespan=app_lifespan)
+app = FastAPI(title="BioBank API", lifespan=app_lifespan)
 from mathbank import campus, preferences
 campus.register(app)
 preferences.register(app, SERVER_INSTANCE_ID)
 data_location.register(app, _DATA_SESSION)
+from mathbank import portable
+portable.register(app, _DATA_SESSION)
 from mathbank import github_updates
 github_updates.register(app)
 app.include_router(biology_analysis_router)
@@ -652,14 +612,6 @@ def recalibrate_usage_counts():
 def start_startup_cleanup():
     # Lifespan 已确保模块完整导入；再让出短暂时间给首屏请求。
     time.sleep(2.5)
-    try:
-        backup_path = create_full_backup_if_due()
-        if backup_path:
-            print(f"[Backup] 已创建并验证每日完整备份: {backup_path.name}")
-    except Exception as exc:
-        print(f"[Backup Error] 每日完整备份失败: {type(exc).__name__}: {exc}")
-        print_optional_tool_diagnostics()
-        return
     heal_database_curriculum_names()
     clean_orphaned_images()
     recalibrate_usage_counts()
@@ -727,7 +679,7 @@ def read_index():
             # Also handle plain scripts references if they exist
             html_content = html_content.replace(f'src="/static/js/{js}"', f'src="/static/js/{js}?v={mtime}"')
             
-        for name in ("github-updates.css", "flow.css", "visual-theme.css", "math-fonts.css", "image-viewer.css", "paper-choices.css", "auto-paper.css", "app.css", "bio.css", "studio.css", "source-tags.css", "bio-sources.css", "paper-layout.css", "bank-delete.css", "analysis.css", "campus.css", "roster.css", "insights.css", "study-export.css", "gradebook.css"):
+        for name in ("controls.css", "github-updates.css", "flow.css", "visual-theme.css", "math-fonts.css", "image-viewer.css", "paper-choices.css", "auto-paper.css", "app.css", "bio.css", "studio.css", "source-tags.css", "bio-sources.css", "paper-layout.css", "bank-delete.css", "analysis.css", "campus.css", "roster.css", "insights.css", "study-export.css", "gradebook.css"):
             css_path = STATIC_CSS_DIR / name
             css_mtime = int(css_path.stat().st_mtime) if css_path.is_file() else 0
             html_content = html_content.replace(f'/static/css/{name}', f'/static/css/{name}?v={css_mtime}')
@@ -1218,30 +1170,8 @@ _LIBRARY_TRANSFER_UPLOAD_ROUTER = create_library_transfer_upload_router(
 )
 
 
-def _sharing_backup():
-    try:
-        return create_full_backup(
-            database_path=Path(DATABASE_PATH), uploads_dir=Path(UPLOAD_DIR),
-            metadata_path=USER_METADATA_FILE,
-            output_dir=DATA_BACKUP_DIR / "snapshots", retention=None, allow_missing_uploads=True,
-        )
-    except Exception as exc:
-        raise TransferTaskError("backup", "导入前自动备份失败，尚未导入题目。请检查备份目录、存储空间和现有图片。") from exc
-
-
-def _sharing_post_commit_export():
-    try:
-        if IS_TESTING:
-            export_database_to_files()
-        else:
-            DATABASE_EXPORT_QUEUE.request(operation="library_transfer")
-    except Exception as exc:
-        # A derived export failure must never invite a second append.
-        log_transfer_error("post-commit", "import", "database_export", exc)
-
-
 def _check_library_import_storage(prepared):
-    # Do this before the full backup and any destination image/SQL writes.
+    # Check writable destinations before any writes.
     # A readonly input image directory is sufficient for export/text-only ZIPs.
     check_database_write_access(Path(DATABASE_PATH))
     if prepared.summary["image_count"]:
@@ -1262,22 +1192,13 @@ def _run_library_import_task(directory, progress, *, confirm_repeat_sha256=None)
             )
             _check_library_import_storage(prepared)
             import_version = get_active_version_code()
-            progress("backup")
-            backup_path = _sharing_backup()
-            backup_warnings = backup_asset_warnings(backup_path)
-            progress("backup", current=1, total=1, result={
-                "backup_path": str(backup_path), "active_version_code": import_version,
-                "backup_warnings": backup_warnings,
-            })
             with SessionLocal() as db:
                 result = import_library_zip(
                     db, archive, uploads_dir=Path(UPLOAD_DIR), active_version=import_version,
                     prepared=prepared, progress=progress,
                 )
-    _sharing_post_commit_export()
     return {"imported_count": result["imported_count"], "image_count": result["image_count"],
-            "backup_path": str(backup_path), "active_version_code": import_version,
-            "backup_warnings": backup_warnings}
+            "active_version_code": import_version}
 
 
 def _run_library_export_task(directory, payload, progress):
@@ -1483,8 +1404,6 @@ def import_library_transfer(
                     raise ValueError("分享包在接收后发生变化，请重新选择文件。")
                 _check_library_import_storage(prepared)
                 import_version = get_active_version_code()
-                backup_path = _sharing_backup()
-                backup_warnings = backup_asset_warnings(backup_path)
                 result = import_library_zip(
                     db, archive, uploads_dir=Path(UPLOAD_DIR), active_version=import_version,
                     prepared=prepared,
@@ -1494,9 +1413,8 @@ def import_library_transfer(
         schedule_database_export(background_tasks, operation="library_transfer")
         return {
             "status": "success", "imported_count": result["imported_count"],
-            "image_count": result["image_count"], "backup_path": str(backup_path),
+            "image_count": result["image_count"],
             "active_version_code": import_version,
-            "backup_warnings": backup_warnings,
         }
     except HTTPException:
         raise
@@ -3103,22 +3021,6 @@ def preview_question_deletion(payload: dict, db: Session = Depends(get_db)):
         db.rollback()
 
 
-def _backup_before_delete(db):
-    try:
-        database = Path(db.get_bind().url.database).resolve()
-        if database != Path(DATABASE_PATH).resolve():
-            raise ValueError("题库路径已变化")
-        return create_full_backup(
-            database_path=database, uploads_dir=Path(UPLOAD_DIR),
-            metadata_path=USER_METADATA_FILE,
-            output_dir=DATA_BACKUP_DIR / "before-question-delete", retention=5,
-            allow_missing_uploads=True, fast=True,
-        )
-    except Exception as exc:
-        print(f"[Delete backup] {type(exc).__name__}: {exc}")
-        raise HTTPException(503, "删除已暂停。请检查备份目录、磁盘空间和试题配图后重试。") from exc
-
-
 @serialize_asset_lifecycle
 def _delete_questions(payload, background_tasks, db, *, legacy=False):
     with _METADATA_SAVE_LOCK:
@@ -3127,7 +3029,6 @@ def _delete_questions(payload, background_tasks, db, *, legacy=False):
             if legacy and not db.query(Question.id).filter_by(id=payload["ids"][0]).first():
                 raise HTTPException(404, "请刷新题库，核对题目编号。")
             change = question_deletion.plan(db, payload, confirm=not legacy)
-            backup = _backup_before_delete(db)
             question_deletion.apply(db, change)
             db.commit()
         except HTTPException:
@@ -3150,7 +3051,7 @@ def _delete_questions(payload, background_tasks, db, *, legacy=False):
         label = f"{len(change.paper_ids)} 份原卷档案"
         message = message + "及 " + label if summary["count"] else "已删除 " + label
     return dict(status="success", message=message, count=summary["count"], ids=summary["ids"],
-                delete_archive=summary["delete_archive"], backup_name=backup.name)
+                delete_archive=summary["delete_archive"])
 
 
 @app.post("/api/questions/delete/confirm")

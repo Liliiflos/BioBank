@@ -115,7 +115,7 @@ class AgentArgumentParser(argparse.ArgumentParser):
 
 def build_parser():
     parser = AgentArgumentParser(
-        description="只读检索数学题库，按知识点找题、按ID取题和读取图片清单。"
+        description="只读检索 BioBank，按知识点找题、按 ID 取题和读取图片清单。"
     )
     parser.add_argument("-q", "--query", help="字面关键词；保留原册/章/小节、正文、来源和标签检索")
     parser.add_argument("-t", "--type", dest="qtype", help="题型值；通过 --capabilities 查看当前可用值")

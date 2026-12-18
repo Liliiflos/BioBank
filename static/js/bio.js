@@ -270,6 +270,45 @@
             focus: () => (lookup.disabled ? status.querySelector('button') : lookup)?.focus()};
     }
 
+    async function chooseOriginal(current, select) {
+        const dialog = node('dialog', '', 'bb-original-picker');
+        dialog.setAttribute('aria-label','按原卷选题');
+        const header = node('header');
+        const search = node('input');
+        search.type = 'search';
+        search.placeholder = '卷名、卷号、来源或年份';
+        search.setAttribute('aria-label','查找原卷');
+        const filterHost = node('div'), list = node('div','正在读取原卷…','bb-original-list');
+        header.append(node('strong','按原卷选题'), search,
+            button('全部原卷',()=>{ select('',''); dialog.close(); }),
+            button('关闭',()=>dialog.close()));
+        dialog.append(header, filterHost, list);
+        (byId('appContentShell') || document.body).append(dialog);
+        dialog.onclose = ()=>dialog.remove();
+        dialog.showModal();
+        search.focus();
+        try {
+            const index = await getJson('/api/bio/analysis/papers');
+            if (!dialog.open) return;
+            const papers = index.papers.filter(p=>p.kind==='source');
+            const picker = BioSources.paperFilter(filterHost,{papers,search,onChange:paint,state:{sort:'year_desc'}});
+            function paint() {
+                const rows = document.createDocumentFragment();
+                for (const p of picker.filter()) {
+                    const id = p.key.slice(7), title = BioSources.corrected(p.title);
+                    const choose = button('',()=>{ select(id,title); dialog.close(); });
+                    choose.setAttribute('aria-pressed', String(id===current));
+                    choose.disabled = !p.count;
+                    choose.append(node('strong',title),node('span',codeOf(id)+' · '+picker.summary(p)));
+                    rows.append(choose);
+                }
+                list.replaceChildren(rows.childNodes.length ? rows : node('p','匹配原卷 0 份'));
+            }
+            search.oninput=paint;
+            paint();
+        } catch(error) { list.textContent=error.message; }
+    }
+
     function mountFilters(scope, host, onChange) {
         if (!host) return;
         const panel = host.closest('.question-filter-popover');
@@ -388,7 +427,14 @@
         const message = node('p', '', 'facet-error');
         message.hidden = true;
         refreshYears();
-        provenance.append(sourceField, numberField, yearFields, message);
+        const paperButton = button('',()=>chooseOriginal(state.paper_id?.value,(id,title)=>{
+            setFilter('paper_id',id,title);
+            paperButton.textContent = title ? '原卷 · '+title : '按原卷选题';
+            onChange();
+        }));
+        paperButton.classList.add('bb-choose-original');
+        paperButton.textContent = state.paper_id ? '原卷 · '+state.paper_id.label : '按原卷选题';
+        provenance.append(sourceField, numberField, yearFields, paperButton, message);
         const groups = [basic, provenance, knowledge, keywords];
         const tabs = node('nav', '', 'facet-tabs');
         tabs.setAttribute('aria-label', '筛选类别');
@@ -874,12 +920,13 @@
 
     function appendQuestionBadges(host, question) {
         if (question) {
-            const source = question.source || question.source_paper?.source || '手工录入';
+            const citation = question.source || question.source_paper?.source || '手工录入';
+            const source = BioSources.label?.(citation) || citation;
             const year = Object.hasOwn(question, 'source_year') ? question.source_year : question.source_paper?.year;
             const sourceBadge = node('span', source, 'bio-badge bio-source-badge');
-            sourceBadge.classList.toggle('bio-league-source', source === '联赛题目');
+            sourceBadge.classList.toggle('bio-league-source', source === '联赛真题');
             sourceBadge.classList.toggle('bio-author-source', source === '自主命题');
-            sourceBadge.title = question.source_paper?.title || `来源 · ${source}`;
+            sourceBadge.title = BioSources.corrected?.(question.source_paper?.title || citation) || `来源 · ${source}`;
             sourceBadge.setAttribute('aria-label', `来源 · ${source}`);
             const yearBadge = node('span', year ? `${year} 年` : '年份待补', 'bio-badge bio-year-badge');
             const numberBadge = node('span', `原题号 ${question.original_number || '待补'}`, 'bio-badge bio-number-badge');
@@ -1007,7 +1054,7 @@
             && !['待补', '待补充', '待定', '未知', '未分类', '手工录入', '来源待补', '原题号待补'].includes(value);
         const name = source.normalize('NFKC').replace(/(?<!\d)(?:19|20|21)\d{2}(?!\d)\s*(?:年度?)?/g, '').trim();
         return [
-            ['editSource', '来源', hasValue(name), '入库前请填写来源，例如联赛题目或校内选拔赛。'],
+            ['editSource', '来源', hasValue(name), '入库前请填写来源，例如联赛真题或学校考试。'],
             ['editSourceYear', '年份', /^[1-9]\d{3}$/.test(current.source_year), '入库前请填写四位年份。'],
             ['editOriginalNumber', '原题号', hasValue(current.original_number), '入库前请填写原题号，例如 30 或 2（1）。'],
         ].filter(([, , valid]) => !valid);
@@ -1031,7 +1078,7 @@
         row.classList.add('bio-source-fields');
         const choices = node('datalist');
         choices.id = 'bioSourceChoices';
-        for (const value of BioSources.presets) choices.append(new Option(value, value));
+        for (const value of BioSources.choices) choices.append(new Option(value, value));
         source.after(choices);
         source.placeholder = '选择或自填来源';
         source.required = true;
@@ -1050,17 +1097,12 @@
         source.parentElement.append(presets);
         refreshSourcePresets = () => {
             for (const preset of buttons) {
-                preset.setAttribute('aria-pressed', String(source.value.trim() === preset.textContent));
+                const selected = source.value.trim() && BioSources.category(BioSources.label(source.value));
+                preset.setAttribute('aria-pressed', String(selected === preset.textContent));
             }
         };
         refreshSourcePresets();
         source.addEventListener('input', refreshSourcePresets);
-        source.addEventListener('focus', () => {
-            getJson('/api/sources').then(sources => {
-                const names = new Set([...BioSources.presets, ...sources]);
-                choices.replaceChildren(...Array.from(names, value => new Option(value, value)));
-            }).catch(() => {});
-        });
         for (const [id, title, placeholder] of [
             ['editSourceYear', '年份', '例如 2026'],
             ['editOriginalNumber', '原题号', '例如 30'],
@@ -1719,7 +1761,7 @@
             if (activeScope === 'used' && !usageOf(p.id).count) return false;
             if (activeScope === 'fresh' && usageOf(p.id).count) return false;
             if (terms.length) {
-                const target = [p.title, p.source, p.id, codeOf(p.id), p.year??''].join(' ').normalize('NFKC').toLowerCase().replace(/\s/g,'');
+                const target = [p.title, BioSources.corrected(p.title), p.source, BioSources.label(p.source), BioSources.category(BioSources.label(p.source)), p.id, codeOf(p.id), p.year??''].join(' ').normalize('NFKC').toLowerCase().replace(/\s/g,'');
                 if (!terms.every(t=>target.includes(t))) return false;
             }
             return matchRange('phCount', p.expected_count)
@@ -1883,11 +1925,11 @@
         top.append(node('span', codeOf(paper.id), 'ph-code'), node('span', yearLabel(paper.year)));
         const info = node('span', '', 'ph-card-meta');
         const count = size === paper.question_count ? size + ' 题' : '在库 ' + paper.question_count + ' / ' + size + ' 题';
-        info.append(node('span', kindLabel(paper),'ph-kind'), node('span', count),
+        info.append(node('span', kindLabel(paper),'ph-kind'), node('span', BioSources.label(paper.source)), node('span', count),
             node('span', difficultyLabel(paper)));
         if (paper.matching_ids) info.append(node('span', '匹配 ' + paper.matching_ids.length + ' 题', 'ph-highlight'));
         if (usage.count) info.append(node('span', '成绩 ' + usage.count + ' 次', 'ph-highlight'));
-        entry.append(top, node('strong', paper.title), info);
+        entry.append(top, node('strong', BioSources.corrected(paper.title)), info);
         if (usage.count && usage.lastDate) entry.append(node('span', '最近成绩 ' + usage.lastDate, 'ph-card-date'));
         return entry;
     }
@@ -1994,6 +2036,11 @@
         if (Number.isFinite(q.score)) metadata.push(`${q.score} 分`);
         item.append(node('h3', metadata.filter(Boolean).join(' · ')));
         const badges = node('div', '', 'bio-actions');
+        const level = q.bio_difficulty || q.difficulty_estimate?.level || q.difficulty;
+        const difficulty = node('span', paperLevels[level] || '待评估', 'bio-badge bb-question-level');
+        difficulty.dataset.level = level || 'unrated';
+        badges.append(difficulty);
+        if (q.seq_num) badges.append(node('span', '#'+q.seq_num, 'bio-badge'));
         appendQuestionBadges(badges, {...q, bio_group: grouped ? null : q.bio_group});
         if (badges.childElementCount) item.append(badges);
         const body = node('div', '', 'preview-box');
@@ -2111,10 +2158,10 @@
         const key = archiveKey(id);
         const header = node('header', '', 'ph-reader-header');
         const label = node('div', '', 'ph-label');
-        label.append(node('span', codeOf(id), 'ph-code'), node('span', paper.source), node('span', yearLabel(paper.year)));
+        label.append(node('span', codeOf(id), 'ph-code'), node('span', BioSources.label(paper.source)), node('span', yearLabel(paper.year)));
         const counts = node('div', '', 'ph-card-meta');
         const caption = node('div', '', 'ph-caption');
-        caption.append(node('h2', paper.title), starButton(id));
+        caption.append(node('h2', BioSources.corrected(paper.title)), starButton(id));
         const actions = node('div', '', 'bio-actions ph-actions');
         const entry = button('录入成绩', () => window.Campus.importScores(key), true);
         entry.prepend(icon('file-import'));

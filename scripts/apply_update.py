@@ -25,8 +25,6 @@ def apply_pending():
             from mathbank.release_data import apply
             result=apply(archive,version=version)
         message=("软件" if kind=="program" else "题库")+"已更新至 "+version
-        if result.get("backup"):
-            message+="。更新前备份位于 "+str(result["backup"])
         gh.notify(kind,version,"applied",message)
     except Exception as exc:
         message=str(exc) if isinstance(exc,(gh.UpdateError,RuntimeError)) else "请核对文件完整性、磁盘空间和版本信息后重试。"

@@ -41,14 +41,20 @@ def verify(project):
     loc._replace(root / loc.MARKER, identity)
     loc._replace(project / loc.POINTER, dict(active=str(root), identity=identity["identity"]))
 
+    if os.environ.get("TEST_BLOCKS"):
+        identity=loc.convert(root,identity)
+    def refresh():
+        if loc.split(root):
+            loc.blocks.flush(root,identity["identity"])
+        loc._replace(root / loc.MARKER, dict(identity, files=loc._stamp(root)))
     from mathbank import backup, database, paths, release_data as rel
 
     check.assertEqual(paths.PROJECT_ROOT, project)
-    check.assertEqual(paths.DATABASE_FILE, root / loc.BANK)
-    check.assertEqual(Path(database.engine.url.database), root / loc.BANK)
+    check.assertEqual(paths.DATABASE_FILE, loc.database(root,loc.BANK))
+    check.assertEqual(Path(database.engine.url.database), loc.database(root,loc.BANK))
     database.Base.metadata.create_all(database.engine)
     database.engine.dispose()
-    with closing(sqlite3.connect(root / loc.BANK)) as db:
+    with closing(sqlite3.connect(loc.database(root,loc.BANK))) as db:
         db.executescript(f"""
             PRAGMA user_version={rel.LATEST_SCHEMA_VERSION};
             INSERT INTO questions(id,content,created_at,usage_count)
@@ -66,7 +72,7 @@ def verify(project):
             INSERT INTO library_import_receipts VALUES ('import-history','2026-01-01',3);
         """)
     loc._replace(paths.METADATA_FILE, {"version": "new"})
-    loc._replace(root / loc.MARKER, dict(identity, files=loc._stamp(root)))
+    refresh()
     releases = project.parent / "发布"
     package = rel.create_release(releases)
     loc._check_clean(root)
@@ -74,16 +80,16 @@ def verify(project):
     for table in rel._LOCAL:
         check.assertEqual(manifest["database"]["row_counts"][table], 0)
     with ZipFile(package) as archive:
-        raw = archive.read("database/" + loc.BANK)
+        raw = archive.read("database/BioBank.db")
         for phrase in [b"personal-paper", b"import-history", b"private-student", b"campus_counter"]:
             check.assertNotIn(phrase, raw)
         check.assertEqual({name for name in archive.namelist() if name.startswith("uploads/")},
                           {"uploads/figure.png"})
 
     def change(sql):
-        with closing(sqlite3.connect(root / loc.BANK)) as db:
+        with closing(sqlite3.connect(loc.database(root,loc.BANK))) as db:
             db.executescript(sql)
-        loc._replace(root / loc.MARKER, dict(identity, files=loc._stamp(root)))
+        refresh()
 
     loc._replace(paths.METADATA_FILE, {"version": "old"})
     change("""UPDATE questions SET created_at='2025-01-10' WHERE id=1;
@@ -131,13 +137,13 @@ def verify(project):
     result = rel.apply(package,version="2026.12.16.1")
     restored = loc._check_clean(root)
     check.assertEqual(restored["dataVersion"],"2026.12.16.1")
-    for key in [loc.TEACHING, loc.SETTINGS]:
+    for key in ["teaching/index.json" if loc.split(root) else loc.TEACHING, loc.SETTINGS]:
         check.assertEqual(restored["files"][key], original["files"][key])
     check.assertEqual(loc._json(paths.METADATA_FILE)["version"], "new")
     check.assertEqual((images / "tmp/draft.png").read_bytes(), b"draft")
     check.assertEqual((images / "local.png").read_bytes(), b"local")
-    check.assertEqual(backup.verify_full_backup(Path(result["backup"]))["database"]["row_counts"]["papers"], 1)
-    with closing(loc._read(root / loc.BANK)) as db:
+    check.assertNotIn("backup",result)
+    with closing(loc._read(loc.database(root,loc.BANK))) as db:
         check.assertEqual(db.execute("SELECT title FROM papers").fetchone(), ("personal-paper",))
         check.assertEqual(db.execute("SELECT name,value FROM campus_counter").fetchone(), ("paper", 77))
         check.assertEqual(db.execute("SELECT id FROM questions ORDER BY id").fetchall(), [(1,), (2,), (3,)])
@@ -150,7 +156,8 @@ def verify(project):
 
 if __name__ == "__main__":
     source = Path(__file__).resolve().parent.parent
-    with TemporaryDirectory() as tmp:
+    for split in ("","yes"):
+      with TemporaryDirectory() as tmp:
         project = Path(tmp).resolve() / "BioBank"
         shutil.copytree(source / "mathbank", project / "mathbank",
                         ignore=shutil.ignore_patterns("__pycache__"))
@@ -159,4 +166,4 @@ if __name__ == "__main__":
             "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
             "from scripts.verify_release_data import verify; verify(Path(sys.argv[1]))",
             str(project),
-        ], check=True, cwd=source, env=dict(os.environ, LOCALAPPDATA=tmp))
+        ], check=True, cwd=source, env=dict(os.environ, LOCALAPPDATA=tmp,TEST_BLOCKS=split))

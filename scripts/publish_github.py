@@ -54,14 +54,16 @@ def inspect_files(program, data):
     from scripts.release_overlay import _verify_files, _load_manifest
     raw,entries,_=_load_manifest(PROJECT_ROOT/"RELEASE-MANIFEST.json","windows-x64","BioBank")
     _verify_files(PROJECT_ROOT,entries)
-    prefix="BioBank-融合版/"
+    prefix="BioBank/"
     with zipfile.ZipFile(program) as z:
         require(set(z.namelist())=={prefix+n for n in [*entries,"RELEASE-MANIFEST.json"]} and
                 z.read(prefix+"RELEASE-MANIFEST.json")==raw,"请使用当前版本的发行压缩包")
         for name,(size,h) in entries.items():
             require(hashlib.sha256(z.read(prefix+name)).hexdigest()==h,"请核对发行程序 "+name)
     with zipfile.ZipFile(data) as z:
-        require("database/math_question_bank.db" in z.namelist(),"请使用经过清理的题库快照")
+        from mathbank.backup import database_member
+        member=database_member(z.namelist())
+        require([n for n in z.namelist() if n.startswith("database/")]==[member],"请使用经过清理的题库快照")
         for name in z.namelist():
             require(name.startswith(("uploads/","metadata/","database/","sources/")) or
                     name in ("manifest.json","recovery.json","content_sources.json","CONTENT_SOURCES.txt"), "请核对题库文件 " + name)
@@ -69,7 +71,7 @@ def inspect_files(program, data):
         import sqlite3
         from contextlib import closing
         with tempfile.TemporaryDirectory() as temp:
-            db=Path(z.extract("database/math_question_bank.db",temp))
+            db=Path(z.extract(member,temp))
             with closing(sqlite3.connect(db.as_uri()+"?mode=ro",uri=True)) as c:
                 for t in ("papers","paper_questions","document_import_receipts","library_import_receipts"):
                     require(c.execute("SELECT count(*) FROM "+t).fetchone()==(0,), "请先清理个人组卷和导入日志")
@@ -169,7 +171,7 @@ def publish(client,sha,assets,tag):
             return existing
         require(release["target_commitish"]==sha,"草稿对应其他提交，请先核对版本号")
     else:
-        release=client.write(gh.BASE+"/releases",dict(tag_name=tag,target_commitish=sha,name="BioBank "+tag,
+        release=client.write(gh.BASE+"/releases",dict(tag_name=tag,target_commitish=sha,name="BioBank",
               draft=True,prerelease=False,body="请使用系统设置中的 GitHub 更新功能。程序和题库分开下载，下载完成后重启应用。"))
     path=gh.BASE+"/releases/"+str(release["id"])
     def upload(f):
@@ -209,7 +211,7 @@ def main():
     files=inspect_files(args.program,args.data)
     dest=args.work/"assets"
     assets=signed_parts(args.program,dest,"program",__version__,"独立数据文件夹、页内题图放大及私有 GitHub 更新。")
-    assets+=signed_parts(args.data,dest,"data",args.data_version,"覆盖当前题库与原卷。自动备份并保留本机个人组卷、成绩、草稿和设置。")
+    assets+=signed_parts(args.data,dest,"data",args.data_version,"覆盖当前题库与原卷。保留本机个人组卷、成绩、草稿和设置。")
     print("已校验",len(files),"个程序文件，已签名",len(assets),"个版本文件",flush=True)
     if args.publish:
         client=Owner()

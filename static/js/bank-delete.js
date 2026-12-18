@@ -262,7 +262,7 @@
                 line(`移除 ${paper.removed} 题 · 剩余 ${paper.remaining} 题`, row, 'span');
             }
         } else line('涉及已组试卷 0 份。');
-        line('删除前会在本机备份目录创建完整快照，保留最近 5 份。', summary, 'small');
+        line('确认后将永久删除所选试题。可先在设置中导出全部数据。', summary, 'small');
     }
 
     function reportError(error) {
@@ -359,7 +359,7 @@
         if (!approved || committing || confirm.disabled || !dialog.open) return;
         committing = true;
         cancel.disabled = archive.disabled = confirm.disabled = true;
-        confirm.textContent = '正在备份并删除…';
+        confirm.textContent = '正在删除…';
         let data;
         try {
             data = await request('/api/questions/delete/confirm', approved);
@@ -377,10 +377,10 @@
         close();
         try {
             refresh(data);
-            window.showToast(data.message ? `${data.message}，已自动备份` : `已删除 ${data.count} 题并完成备份`);
+            window.showToast(data.message || `已删除 ${data.count} 题`);
         } catch (error) {
             console.error('刷新删除后的题库视图时出错', error);
-            window.showToast('已完成删除和备份，请刷新页面同步最新题库。', 'info');
+            window.showToast('已完成删除，请刷新页面同步最新题库。', 'info');
         }
     };
     archive.onchange = retry.onclick = preview;

@@ -1302,7 +1302,7 @@
         let libraryTransferRefreshedTask = '';
         const libraryTransferTerminal = new Set(['completed', 'failed']);
         const libraryTransferStages = {
-            queued: '等待执行', uploading: '正在上传分享包', validating: '校验分享包', backup: '创建导入前备份',
+            queued: '等待执行', uploading: '正在上传分享包', validating: '校验分享包', backup: '准备导入',
             installing: '安装配图', writing: '写入题目与关系', fingerprinting: '生成查重指纹',
             committing: '提交事务', reading: '读取选中题目', packaging: '打包题目与配图', verifying: '核验分享包'
         };
@@ -1433,7 +1433,7 @@
                 batch.completed++;
                 batch.imported += result.imported_count;
                 row.state.textContent = '新增 ' + result.imported_count + ' 题 · ' + result.image_count + ' 图';
-                if (result.backup_path) notes.push('导入前备份 ' + result.backup_path);
+                if (result.backup_path) notes.push('导入记录 ' + result.backup_path);
                 if (Array.isArray(result.backup_warnings)) {
                     for (const warning of result.backup_warnings) if (warning?.message) notes.push(warning.message);
                 }
@@ -1756,7 +1756,7 @@
             document.getElementById('libraryTransferMessage').textContent = message;
             document.getElementById('libraryTransferSpinner').classList.toggle('hidden', state !== 'busy');
             const backup = document.getElementById('libraryTransferBackup');
-            backup.textContent = backupPath ? '导入前备份：' + backupPath : '';
+            backup.textContent = backupPath ? '导入记录：' + backupPath : '';
             backup.classList.toggle('hidden', !backupPath);
             const warnings = document.getElementById('libraryTransferWarnings');
             warnings.textContent = ''; warnings.classList.add('hidden');

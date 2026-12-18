@@ -101,7 +101,7 @@
                 const question = await get(`/api/questions/${q.id}`, request.signal);
                 if (request.signal.aborted) return;
                 if (question.id !== q.id || !question.content?.trim()) throw Error('请重新打开换题窗口刷新候选。');
-                preview.replaceChildren(node('strong', info(q)), node('p', q.source, 'pc-source'));
+                preview.replaceChildren(node('strong', info(q)), node('p', window.BioSources.label(q.source), 'pc-source'));
                 const tags = node('div', '', 'pc-topics');
                 for (const code of topics(q)) {
                     const label = code === q.primary ? '主考点' : '次考点';

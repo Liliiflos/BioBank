@@ -98,11 +98,35 @@
 #rosterView .rp-chart svg {display:block;width:100%;max-height:300px;min-height:195px;}
 #rosterView .rp-chart text {font:12px system-ui;fill:var(--camp-muted);}
 #rosterView .rp-chart polyline {fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;}
-#rosterView .rp-line {stroke:var(--camp-accent);stroke-dasharray:1;animation:rp-draw .65s ease-out;}
-#rosterView .rp-average {stroke:var(--camp-muted);stroke-dasharray:4 6;opacity:.7;}
 #rosterView .rp-grid {stroke:var(--camp-edge);}
 #rosterView .rp-chart g {cursor:pointer;}
 #rosterView .rp-chart circle {stroke:var(--camp-surface);stroke-width:1.5;fill:var(--camp-accent);transition:r .17s;}
+#rosterView .rp-trend {margin:15px 0;min-width:0;}
+#rosterView .rp-trend-top {display:flex;flex-wrap:wrap;align-items:center;gap:10px;border-block:1px solid var(--camp-edge);padding:12px 0;}
+#rosterView .rp-trend-top .rp-actions {gap:6px;margin:0;padding:0;background:transparent;}
+#rosterView .rp-trend-readout {min-width:0;flex:1 1 390px;}
+#rosterView .rp-trend-exam {display:flex;align-items:center;gap:9px;}
+#rosterView .rp-trend-exam time {flex:none;color:var(--camp-muted);}
+#rosterView .rp-trend-exam b {font-size:15px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;}
+#rosterView .rp-trend-exam .camp-rank {font-size:12px;padding:3px 6px;min-width:63px;flex:none;}
+#rosterView .rp-trend-exam .camp-rank strong {font-size:14px;}
+#rosterView .rp-trend-exam .camp-rank-count {margin-left:-5px;}
+#rosterView .rp-trend .rp-series {gap:4px 12px;margin-top:9px;color:var(--camp-muted);font-size:13px;}
+#rosterView .rp-trend .rp-series strong {font-size:14px;color:var(--camp-ink);min-width:6ch;font-variant-numeric:tabular-nums;}
+#rosterView .rp-trend-plot {--rp-shift:0px;}
+#rosterView .rp-trend-plot svg {height:auto;max-width:1080px;max-height:none;min-height:0;margin-inline:auto;}
+#rosterView .rp-trend-plot .rp-trend-scale {transform:translateX(var(--rp-shift));cursor:default;}
+#rosterView .rp-trend-plot text {font-size:14px;}
+#rosterView .rp-trend-plot .rp-trace-name {font-weight:600;fill:var(--camp-ink);}
+#rosterView .rp-exam-hit {outline:none;}
+#rosterView .rp-exam-hit.is-current>g {opacity:1;}
+#rosterView .rp-exam-hit:focus-visible>rect {fill:var(--camp-accent);fill-opacity:.08;}
+@container roster (max-width:610px){
+    #rosterView .rp-trend-top .rp-actions {flex-wrap:nowrap;}
+    #rosterView .rp-trend-top .rp-switch {width:auto;}
+    #rosterView .rp-trend-top .rp-switch .rp-btn {flex:0 0 auto;padding:5px 9px;}
+    #rosterView .rp-trend-exam .camp-rank-count {display:none;}
+}
 
 #rosterView .rp-legend {color:var(--camp-muted);margin-top:10px;font-size:13px;}
 #rosterView .rp-legend span::before {content:"";display:inline-block;width:17px;vertical-align:middle;margin-right:7px;border-bottom:2px solid var(--camp-accent);}
@@ -134,7 +158,6 @@
 #rosterView .rp-error {color:var(--rp-red);word-break:break-all;}
 #rosterView .rp-preview {margin-top:14px;color:var(--camp-accent);}
 @keyframes rp-in {from {opacity:0;transform:translateY(6px)} to {opacity:1;transform:none}}
-@keyframes rp-draw {from {stroke-dashoffset:1} to {stroke-dashoffset:0}}
 @container roster (max-width:850px){
     #rosterView .rp-wrap {padding:14px;}
     #rosterView .rp-columns {grid-template-columns:minmax(0,1fr);}

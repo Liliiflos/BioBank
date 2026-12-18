@@ -521,6 +521,7 @@ function choose(){
         <div class="iv-tools">${option(years,'全部年份','year')}${option(data.exams.map(nameOf),'全部试卷','paper')}</div>
         <div class="iv-tools"><input type="date" data-key="start" aria-label="考试起始日期">至<input type="date" data-key="end" aria-label="考试结束日期"></div>
         <div class="iv-tools">${quick.map(([id,t])=>button('quick',t,id)).join('')}</div>
+        <div id="ivLinkedPapers"></div>
         <div class="iv-checks" data-list="exams"></div></section>
         <section><div class="iv-head"><h3>学生</h3>${tools('students')}</div>
         <input type="search" data-key="searchStudent" placeholder="姓名、学号、当前届别、竞赛班" aria-label="查找学生">
@@ -539,9 +540,11 @@ function choose(){
         pane.innerHTML=rows.map(r=>`<label><input type="checkbox" data-check="${key}" value="${H(r.id)}" ${selection[key].has(r.id)?'checked':''}><span>${describe(r)}</span></label>`).join('')||empty('匹配 0 条');
         pane.scrollTop=pos;
     };
+    let linked;
     const update=()=>{
         const eWords=tokens(value('searchExam')),sWords=tokens(value('searchStudent'));
-        const examRows=data.exams.filter(e=>(!value('year')||e.date.startsWith(value('year')))&&(!value('paper')||nameOf(e)===value('paper'))&&
+        const examRows=data.exams.filter(e=>(!linked || (e.paperState==='current' && linked.has(e.paperKey))) &&
+            (!value('year')||e.date.startsWith(value('year')))&&(!value('paper')||nameOf(e)===value('paper'))&&
             (!value('start')||e.date>=value('start'))&&(!value('end')||e.date<=value('end'))&&match([e.name,e.date,nameOf(e),e.paperType,...e.groups,...e.grades],eWords)).reverse();
         const eligible=new Map();
         for(const e of data.exams)if(exams.has(e.id))for(const id of e.byStudent.keys())eligible.set(id,(eligible.get(id)||0)+1);
@@ -554,8 +557,13 @@ function choose(){
         dialog.querySelector('#ivPicked').textContent=exams.size+' 场 · '+n+' 人';
         dialog.querySelector('[data-iv=apply]').disabled=!exams.size||!n;
     };
-    dialog.oninput=e=>{if(!e.target.dataset.check)update();};
+    window.BioSources?.examFilter?.(dialog.querySelector('#ivLinkedPapers'),data.exams,keys=>{
+        linked=keys && new Set(keys);
+        update();
+    });
+    dialog.oninput=e=>{if(!e.target.dataset.check && !e.target.closest('#ivLinkedPapers'))update();};
     dialog.onchange=e=>{
+        if(e.target.closest('#ivLinkedPapers'))return;
         const {check}=e.target.dataset;
         if(check){
             const key=e.target.value;

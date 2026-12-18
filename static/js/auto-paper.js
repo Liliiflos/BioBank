@@ -181,7 +181,7 @@
                 report.append(element('p',Object.entries(difficultyNames).filter(([k])=>counts[k]).map(([k,v])=>v+' '+counts[k]+' 题').join('　')));
                 const list=element('details');
                 list.append(element('summary','查看拟选题目'));
-                for (const q of plan.items) list.append(element('p',['#'+q.seq_num,q.source,q.year && q.year+' 年',kinds[q.question_type],difficultyNames[q.difficulty]].filter(Boolean).join(' · ')+'　'+q.excerpt));
+                for (const q of plan.items) list.append(element('p',['#'+q.seq_num,window.BioSources.label(q.source),q.year && q.year+' 年',kinds[q.question_type],difficultyNames[q.difficulty]].filter(Boolean).join(' · ')+'　'+q.excerpt));
                 report.append(list);
             }
             report.hidden=false;

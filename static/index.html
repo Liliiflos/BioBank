@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BioBank · 生物竞赛题库与成绩分析</title>
+    <title>BioBank</title>
+    <meta name="application-name" content="BioBank">
     <link rel="icon" type="image/x-icon" sizes="16x16 24x24 32x32 48x48 64x64 128x128 256x256" href="/favicon.ico">
     <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg">
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
@@ -86,19 +87,19 @@
     <link rel="stylesheet" href="/static/css/math-fonts.css">
     <link rel="stylesheet" href="/static/css/image-viewer.css">
     <link rel="stylesheet" href="/static/css/github-updates.css">
+    <link rel="stylesheet" href="/static/css/controls.css">
 </head>
 <body class="h-screen overflow-hidden text-slate-800 font-sans antialiased flex">
 
     <!-- Persistent application navigation. Core actions continue to call the
          existing workspace and modal functions; this is a UI shell only. -->
-    <aside id="appNavigation" class="app-navigation" aria-label="生物竞赛题库主导航">
+    <aside id="appNavigation" class="app-navigation" aria-label="BioBank 主导航">
         <div class="app-nav-brand">
             <span class="app-nav-logo" aria-hidden="true">
                 <img class="biobank-emblem" src="/static/favicon.png" width="38" height="38" alt="">
             </span>
             <span class="app-nav-brand-copy">
                 <strong>BioBank</strong>
-                <small>生物竞赛题库</small>
             </span>
         </div>
 
@@ -176,7 +177,7 @@
             <button class="camp-return" type="button" aria-label="前进到下一页" id="campForward" onclick="Campus.forward()" hidden><i class="fa-solid fa-arrow-right"></i></button>
             <strong id="studioPageTitle">工作台</strong>
             <div id="appLogoMark" class="shrink-0 items-center justify-center">
-                <img class="biobank-emblem" src="/static/favicon.png" width="30" height="30" alt="生物竞赛题库">
+                <img class="biobank-emblem" src="/static/favicon.png" width="30" height="30" alt="BioBank">
             </div>
             <div class="relative" id="workspaceDropdownContainer">
                 <div onclick="toggleWorkspaceDropdown(event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleWorkspaceDropdown(event)}" id="workspaceDropdownBtn" role="button" tabindex="0" aria-label="切换工作台" aria-haspopup="menu" aria-expanded="false" class="group cursor-pointer rounded-xl px-2 py-1 -mx-2 hover:bg-slate-200/50 dark:hover:bg-slate-800/60 active:scale-95 transition-all" title="点击切换工作台">
@@ -1221,12 +1222,12 @@
                             <button type="button" id="storageCopy" disabled><i class="fa-regular fa-copy" aria-hidden="true"></i> 复制路径</button>
                         </div>
                     </div>
-                    <p class="storage-help">跨电脑使用时，请同步上方整个文件夹。它包含题库、原卷、组卷、图片、学生成绩和个人设置。</p>
+                    <p class="storage-help">跨电脑使用时，请同步上方整个文件夹。它包含题库、原卷、组卷、图片、学生成绩和个人设置。试题和成绩按变化分块保存，配图逐张保存。</p>
                     <details class="storage-files">
                         <summary>查看数据文件说明</summary>
                         <dl>
-                            <dt>math_question_bank.db</dt><dd>试题、原卷、知识点和组卷记录</dd>
-                            <dt>teaching.db</dt><dd>班级、学生、考试和成绩</dd>
+                            <dt>questions / 题库分块</dt><dd>试题、原卷、知识点和组卷记录</dd>
+                            <dt>teaching / 教学分块</dt><dd>班级、学生、考试和成绩</dd>
                             <dt id="storageImageDir">images</dt><dd>题目和题组配图</dd>
                             <dt>preferences.json</dt><dd>配色、排版偏好和草稿</dd>
                             <dt id="storageMetadata">custom_metadata.json</dt><dd>自定义分类和标签</dd>
@@ -1245,11 +1246,12 @@
                 </section>
                 <section class="storage-card">
                     <div class="storage-heading"><h2><i class="fa-solid fa-database"></i> 数据管理</h2></div>
-                    <div>本机备份文件夹</div>
-                    <div id="storageBackupPath" dir="ltr"></div>
+                    <p class="storage-help">将题库、原卷、组卷、图片、教学档案、成绩和设置打包为 ZIP。解压后，选择含 biobank.json 的文件夹即可接入。</p>
                     <div class="storage-actions">
-                        <button onclick="ExportCenter.open('backup')">体检与备份</button>
+                        <button id="storageExport" class="primary" type="button" onclick="DataLocation.exportAll(this)"><i class="fa-solid fa-file-zipper"></i> 导出全部数据</button>
+                        <button onclick="ExportCenter.open('backup')">教学档案与体检</button>
                     </div>
+                    <div id="storageExportStatus" role="status"></div>
                 </section>
                 <section id="githubUpdates" class="storage-card" aria-labelledby="githubUpdateTitle">
                     <div class="storage-heading">
@@ -1279,7 +1281,7 @@
                     <div id="githubUpdatePlan" class="storage-check" hidden>
                         <strong tabindex="-1"></strong>
                         <p class="gh-info"></p>
-                        <p class="gh-replace" hidden>系统先在本机备份，再全量替换试题、原卷、配图和自定义分类。个人组卷、学生档案、成绩及关联、偏好设置、草稿和试题篮均保留。</p>
+                        <p class="gh-replace" hidden>请按需先导出全部数据。此操作将全量替换试题、原卷、配图和自定义分类。个人组卷、学生档案、成绩及关联、偏好设置、草稿和试题篮均保留。</p>
                         <progress aria-label="更新下载进度" hidden></progress>
                         <div class="storage-actions" hidden>
                             <button id="githubUpdateConfirm" type="button" class="primary"></button>

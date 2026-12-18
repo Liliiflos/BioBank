@@ -21,6 +21,7 @@ import tempfile
 import threading
 import time
 import uuid
+from mathbank import blocks
 
 
 POINTER = ".system_generated/data-location.json"
@@ -117,7 +118,7 @@ def _legacy_project(project):
 
 
 def compact(root: Path):
-    return (root / MARKER).is_file() and _marker(root)["format"] == FORMAT
+    return (root / MARKER).is_file() and _marker(root)["format"] in (FORMAT,blocks.FORMAT)
 
 
 def backup_path(project: Path, root: Path):
@@ -125,7 +126,10 @@ def backup_path(project: Path, root: Path):
     if root == project:
         return project / "data_backup"
     identity = _marker(root)["identity"] if (root / MARKER).is_file() else "initial"
-    return backup_home(project) / hashlib.sha256(identity.encode()).hexdigest()[:16]
+    key=hashlib.sha256(identity.encode()).hexdigest()[:16]
+    if split(root):
+        return blocks.cache(root,identity)/"recovery"/key
+    return backup_home(project) / key
 
 
 def active_path(project: Path) -> Path:
@@ -145,9 +149,25 @@ def active_path(project: Path) -> Path:
     return root
 
 
+def split(root):
+    return (root/MARKER).is_file() and _marker(root)["format"]==blocks.FORMAT
+
+
+def database(root,key):
+    if split(root):
+        return blocks.dbfile(root,_marker(root)["identity"],"questions" if key==BANK else "teaching")
+    return root/key
+
+
+def hydrate(root):
+    if split(root):
+        blocks.materialize(root,_marker(root)["identity"])
+
+
 def _required(root):
     images = IMAGES if compact(root) else UPLOADS
-    for rel in (BANK, TEACHING, images):
+    indexes = [(key+"/"+blocks.INDEX) for key in blocks.STORES] if split(root) else [BANK,TEACHING]
+    for rel in (*indexes, images):
         target = root / rel
         if _link(target) or not (target.is_dir() if rel == images else target.is_file()):
             raise LocationError(f"请等待 {target} 同步完成后重试")
@@ -155,7 +175,7 @@ def _required(root):
 
 def _marker(root: Path) -> dict:
     marker = _json(root / MARKER)
-    if marker.get("format") not in (FORMAT, LEGACY_FORMAT) or not isinstance(marker.get("identity"), str) or not marker["identity"]:
+    if marker.get("format") not in (FORMAT, LEGACY_FORMAT,blocks.FORMAT) or not isinstance(marker.get("identity"), str) or not marker["identity"]:
         raise LocationError("请选择带有 BioBank 数据清单的资料目录")
     return marker
 
@@ -189,7 +209,7 @@ def _check_path(root, path):
 
 def _validate_tree(root: Path):
     items = (*PORTABLE_FILES, IMAGES, *DOCUMENTS) if compact(root) else (*FILES, *FOLDERS)
-    for rel in (*items, BANK, TEACHING):
+    for rel in (*items, BANK, TEACHING, *(blocks.STORES if split(root) else ())):
         _check_path(root, root / rel)
 
 
@@ -197,7 +217,8 @@ def _validate_attachment(root: Path):
     """Adopt only a dedicated library, leaving other user files in place."""
     if not compact(root):
         return
-    allowed = {MARKER, BANK, TEACHING, *PORTABLE_FILES, IMAGES, *DOCUMENTS,
+    stores = blocks.STORES if split(root) else (BANK,TEACHING)
+    allowed = {MARKER, *stores, *PORTABLE_FILES, IMAGES, *DOCUMENTS,
                ".ds_store", "thumbs.db", "desktop.ini"}
     for file in root.iterdir():
         if file.name.lower() not in allowed:
@@ -270,12 +291,15 @@ def _portable_items(root):
             yield file, Path(dest) / file.relative_to(folder)
 
 
-def _stamp(root: Path, *, current=None):
+def _stamp(root: Path, *, current=None, segmented=None):
     """Verify databases and preferences by hash, pictures by filename/size inventory."""
     if current is None:
         current = compact(root)
     if current:
-        result = {k: _digest(root / k) for k in (BANK, TEACHING, *PORTABLE_FILES) if (root / k).is_file()}
+        if segmented is None:
+            segmented=split(root)
+        keys=[s+"/"+blocks.INDEX for s in blocks.STORES] if segmented else [BANK,TEACHING]
+        result = {k: _digest(root / k) for k in (*keys, *PORTABLE_FILES) if (root / k).is_file()}
         packed = sorted((f.relative_to(root).as_posix(), f.stat().st_size)
                         for rel in (IMAGES, *DOCUMENTS) for f in _walk(root / rel, uploads=rel == IMAGES))
         for name in sorted(draft_images(root)):
@@ -322,6 +346,7 @@ def _check_clean(root: Path, identity="", owner=""):
         stamp.pop("metadata", None)
     if mark.get("files") != stamp:
         raise LocationError("数据库、图片或偏好设置与上次关库记录有差异，请等待同步完成并核对冲突文件")
+    hydrate(root)
     return mark
 
 
@@ -335,7 +360,7 @@ def _counts(root: Path, *, verify=False):
                                 ("saved", "papers"))),
                         (TEACHING, (("students", "students"), ("exams", "exam_results WHERE deleted=0"),
                                     ("marks", "exam_marks WHERE examId IN (SELECT id FROM exam_results WHERE deleted=0)")))]:
-        with closing(_read(root / db)) as conn:
+        with closing(_read(database(root,db))) as conn:
             if verify and conn.execute("PRAGMA quick_check").fetchone() != ("ok",):
                 raise LocationError(f"数据库完整性检查出现异常 {db}")
             for key, source in sources:
@@ -380,7 +405,11 @@ def preview(project, active, raw):
     path, mode, identity = _plan(project, active, raw)
     source = path if mode == "attach" else active
     result = _counts(source, verify=mode == "attach")
-    size = sum((source / rel).stat().st_size for rel in (BANK, TEACHING))
+    if split(source):
+        size=sum((source/store/blocks.INDEX).stat().st_size+sum(row[2] for row in blocks.read_index(source,store)["blocks"])
+                 for store in blocks.STORES)
+    else:
+        size = sum(database(source,rel).stat().st_size for rel in (BANK, TEACHING))
     result["images"] = 0
     for item, dest in _portable_items(source):
         size += item.stat().st_size
@@ -397,7 +426,7 @@ def status(project, active):
     state = local_state(project)
     pending = state.get("pending")
     return dict(path=str(active), defaultPath=str(default_path(project)),
-                external=active != default_path(project), backupPath=str(backup_path(project, active)),
+                external=active != default_path(project), segmented=split(active),
                 imagePath=IMAGES if compact(active) else UPLOADS,
                 pending={k: pending[k] for k in ("path", "mode")} if pending else None,
                 error=state.get("error", ""))
@@ -438,14 +467,28 @@ def _copy(source: Path, dest: Path):
     if any(dest.iterdir()):
         raise LocationError("目标目录已写入其他文件，请重新预览")
     _required(source)
-    counts = _counts(source)
+    counts = _counts(source,verify=split(source))
+    segmented=split(source)
     with tempfile.TemporaryDirectory(prefix=".biobank-prepare-", dir=dest) as private:
         draft = Path(private)
         (draft / IMAGES).mkdir()
-        for key in (BANK, TEACHING):
-            _snapshot(source / key, draft / key)
-        if counts != _counts(draft, verify=True):
-            raise LocationError("复制前后记录数发生变化，请重新核对")
+        if segmented:
+            for store in blocks.STORES:
+                folder=draft/store
+                folder.mkdir()
+                info=blocks.read_index(source,store)
+                for i,row in enumerate(info["blocks"]):
+                    file=source/store/blocks.name(i,row)
+                    _check_path(source,file)
+                    shutil.copy2(file,folder/file.name)
+                shutil.copy2(source/store/blocks.INDEX,folder/blocks.INDEX)
+                blocks.check(blocks.read_index(draft,store)==info)
+                blocks.unpack(draft,store,info)
+        else:
+            for key in (BANK, TEACHING):
+                _snapshot(database(source,key), draft / key)
+            if counts != _counts(draft, verify=True):
+                raise LocationError("复制前后记录数发生变化，请重新核对")
         for item, relative in _portable_items(source):
             result = draft / relative
             result.parent.mkdir(parents=True, exist_ok=True)
@@ -476,7 +519,8 @@ def _copy(source: Path, dest: Path):
             if target.exists():
                 raise LocationError(f"目标已包含 {item.name}")
             item.rename(target)
-    mark = dict(format=FORMAT, identity=uuid.uuid4().hex, status="ready", files=_stamp(dest, current=True))
+    mark = dict(format=blocks.FORMAT if segmented else FORMAT, identity=uuid.uuid4().hex, status="ready",
+                files=_stamp(dest, current=True,segmented=segmented))
     if compact(source):
         mark["dataVersion"] = _marker(source).get("dataVersion", "")
     _replace(dest / MARKER, mark)
@@ -506,8 +550,38 @@ def _machine_lock(root):
         yield
 
 
+def convert(root, mark):
+    """Build and round-trip both stores before switching the data format."""
+    if mark["format"]!=FORMAT:
+        return mark
+    for key,store in ((BANK,"questions"),(TEACHING,"teaching")):
+        original=root/key
+        if original.stat().st_size:
+            with blocks.stable(original) as source:
+                blocks.write(root,store,source,force=True)
+        else:
+            blocks.write(root,store,original,force=True)
+    blocks.materialize(root,mark["identity"])
+    updated=dict(mark,format=blocks.FORMAT,files=_stamp(root,current=True,segmented=True))
+    _replace(root/MARKER,updated)
+    for key in (BANK,TEACHING):
+        original=root/key
+        if original.is_file() and _digest(original)==_digest(database(root,key)):
+            original.unlink()
+            for suffix in ("-wal","-journal","-shm"):
+                f=Path(str(original)+suffix)
+                if f.exists() and not f.stat().st_size:
+                    f.unlink()
+    return updated
+
+
 class DataSession:
-    def __init__(self, project):
+    def __init__(self, project, *, incremental=True):
+        self.incremental=incremental
+        self._stop=threading.Event()
+        self._worker=None
+        self._seen={}
+        self.error=""
         self.project = project.resolve()
         self.state = local_state(self.project)
         self.active = active_path(self.project)
@@ -524,6 +598,19 @@ class DataSession:
             self._locks[directory] = lock
 
     def _apply(self, pending):
+        if self.active != self.project:
+            prior = _marker(self.active)
+            if prior["status"]=="open" and prior["format"]==blocks.FORMAT:
+                # Finish the last writer's commits before copying or leaving the old folder.
+                identity = self.state["identity"]
+                _check_clean(self.active,identity,self.state.get("owner"))
+                blocks.materialize(self.active,identity,recover=True)
+                blocks.flush(self.active,identity,force=True)
+                files = _stamp(self.active)
+                if prior != _marker(self.active):
+                    raise LocationError("同步期间目录状态已变化，请核对原目录")
+                _replace(self.active / MARKER, dict(format=blocks.FORMAT,identity=identity,
+                    dataVersion=prior.get("dataVersion",""),status="ready",files=files,closed=int(time.time())))
         dest, mode, identity = _plan(self.project, self.active, pending["path"], verify=False)
         if mode != pending["mode"] or identity != pending["identity"]:
             raise LocationError("待切换的资料目录已变化，请重新预览")
@@ -587,6 +674,14 @@ class DataSession:
             if self.active != self.project:
                 owner = self.state.setdefault("owner", uuid.uuid4().hex)
                 mark = _check_clean(self.active, self.state["identity"], owner)
+                if self.incremental and mark["format"]==FORMAT:
+                    mark=convert(self.active,mark)
+                if mark["format"]==blocks.FORMAT:
+                    recovering=mark["status"]=="open"
+                    if recovering:
+                        blocks.materialize(self.active,mark["identity"],recover=True)
+                        blocks.flush(self.active,mark["identity"],force=True)
+                    self._seen={k:blocks.fingerprint(self.active,mark["identity"],k) for k in blocks.STORES}
                 mark.update(status="open", owner=owner, writer=self.writer, opened=int(time.time()))
                 _replace(self.project / POINTER, self.state)
                 _replace(self.active / MARKER, mark)
@@ -598,8 +693,29 @@ class DataSession:
             self.close()
             raise
 
+    def flush(self, *, force=False):
+        if self._opened and split(self.active):
+            with blocks.lock:
+                if not self.writable():
+                    raise LocationError("题库正在另一台电脑使用，请先核对同步状态")
+                changes=blocks.flush(self.active,self.state["identity"],self._seen,force=force)
+                self.error=""
+                return changes
+        return {}
+
+    def _sync(self):
+        while not self._stop.wait(4):
+            try:
+                self.flush()
+            except Exception as exc:
+                self.error="写入题库数据时遇到问题，系统将自动重试。"+str(exc)
+                print(self.error,flush=True)
+
     def ready(self):
         self._ready = True
+        if self._opened and split(self.active):
+            self._worker=threading.Thread(target=self._sync,name="BioBank-data",daemon=True)
+            self._worker.start()
         for directory in list(self._locks):
             if directory not in {self.project, self.active}:
                 self._locks.pop(directory).__exit__(None, None, None)
@@ -615,9 +731,15 @@ class DataSession:
             return False
 
     def close(self):
+        self._stop.set()
+        if self._worker:
+            self._worker.join()
         try:
             if self._opened and self.writable():
+                self.flush(force=True)
                 prior = _marker(self.active)
+                if not self.writable():
+                    raise LocationError("同步期间目录状态已变化，请核对写入状态")
                 _replace(self.active / MARKER, dict(format=prior["format"], identity=self.state["identity"],
                     dataVersion=prior.get("dataVersion",""), status="ready", files=_stamp(self.active), closed=int(time.time())))
         finally:
@@ -693,6 +815,10 @@ def register(app, session):
 
     @app.get("/api/storage")
     def get_location():
+        if session and session.error:
+            result=status(PROJECT_ROOT,DATA_ROOT)
+            result["error"]=session.error
+            return JSONResponse(result,headers={"Cache-Control":"no-store"})
         return call(status)
 
     @app.post("/api/storage/browse")
