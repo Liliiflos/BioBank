@@ -67,12 +67,18 @@ def verify(work, print_files=False):
             check.assertEqual(first_metrics()["difficulty_counts"]["medium"], 1)
             with db.SessionLocal() as other:
                 qid = other.query(db.BioQuestionOrigin.question_id).filter_by(paper_id=first).scalar()
+                origin = other.get(db.BioQuestionOrigin, qid)
+                original_score = origin.score
+                origin.score = 12.5
                 other.get(db.Question, qid).difficulty = "hard"
                 other.commit()
                 check.assertEqual(first_metrics()["difficulty_counts"]["hard"], 1)
+                check.assertEqual(first_metrics()["total_score"], 12.5)
+                origin.score = original_score
                 other.get(db.Question, qid).difficulty = "medium"
                 other.commit()
                 check.assertEqual(first_metrics()["difficulty_counts"]["medium"], 1)
+                check.assertEqual(first_metrics()["total_score"], before["total_score"])
             check.assertEqual(first_metrics(), query(bio_source=["校本"])["papers"][0])
             for pid, count in [(second, 1), (third, 6)]:
                 for index, topic in enumerate(topic_ids[:count], 2):

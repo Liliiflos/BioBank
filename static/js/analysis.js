@@ -127,42 +127,56 @@
         el('anChoose').setAttribute('aria-expanded', String(open));
         el('anChoose').textContent = open ? '收起选卷' : '选择试卷';
     }
+    const choiceRows = new WeakMap();
+    const groupHeadings = [['source','原卷'],['saved','已保存试卷'],['cart','正在组卷']]
+        .map(([type,title])=>[type,make('h3',title)]);
+    function choiceRow(paper) {
+        if (!choiceRows.has(paper)) {
+            const item = make('label');
+            const check = make('input');
+            check.type = 'checkbox';
+            check.disabled = !paper.count;
+            check.onchange = () => {
+                if (check.checked && selected.length >= 30) {
+                    check.checked = false;
+                    return showToast('每次可选择 30 份试卷', 'info');
+                }
+                selected = papers.filter(p => p === paper ? check.checked : selected.includes(p));
+                loadCoverage();
+            };
+            const name = make('span', label(paper));
+            name.title = name.textContent;
+            const meta = make('small');
+            item.append(check, name, meta);
+            choiceRows.set(paper,{item,check,meta});
+        }
+        const {item,check,meta} = choiceRows.get(paper);
+        check.checked = selected.includes(paper);
+        const summary = picker?.summary(paper) || `${paper.count} 题`;
+        if (meta.textContent !== summary) meta.textContent = summary;
+        return item;
+    }
     function renderChoices() {
         window.Campus?.analysisLinks((selected||[]).map(p=>p.key));
         const query = el('anSearch').value.trim().toLowerCase();
         const list = el('anAvailable');
-        list.replaceChildren();
+        const rows = [];
         const visible = picker?.filter() || papers.filter(paper =>
                 `${label(paper)} ${paper.year || ''}`.toLowerCase().includes(query));
         matching = visible.filter(p=>p.count);
         el('anOriginals').textContent = matching.length>30 ?
             (picker?.snapshot().sort ? '选中前 30 份' : '选中最近 30 份') : '选中筛选结果（'+matching.length+'）';
         el('anOriginals').disabled = !matching.length;
-        for (const [type, heading] of [['source', '原卷'], ['saved', '已保存试卷'], ['cart', '正在组卷']]) {
+        for (const [type, heading] of groupHeadings) {
             const inGroup = visible.filter(paper=>paper.kind===type);
             if (!inGroup.length) continue;
-            list.append(make('h3', heading));
-            for (const paper of inGroup) {
-                const item = make('label');
-                const check = make('input');
-                check.type = 'checkbox';
-                check.checked = selected.includes(paper);
-                check.disabled = !paper.count;
-                check.onchange = () => {
-                    if (check.checked && selected.length >= 30) {
-                        check.checked = false;
-                        return showToast('每次可选择 30 份试卷', 'info');
-                    }
-                    selected = papers.filter(p => p === paper ? check.checked : selected.includes(p));
-                    loadCoverage();
-                };
-                const name = make('span', label(paper));
-                name.title = name.textContent;
-                item.append(check, name, make('small', picker?.summary(paper) || `${paper.count} 题`));
-                list.append(item);
-            }
+            rows.push(heading);
+            for (const paper of inGroup) rows.push(choiceRow(paper));
         }
-        if (!list.childElementCount) list.append(make('p', '当前条件下有 0 份试卷'));
+        if (!rows.length) rows.push(make('p', '当前条件下有 0 份试卷'));
+        if (list.childElementCount !== rows.length || rows.some((row,i)=>row !== list.children[i])) {
+            list.replaceChildren(...rows);
+        }
     }
     async function loadCoverage() {
         const revision = ++generation;

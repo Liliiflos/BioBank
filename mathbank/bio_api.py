@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from .asset_lifecycle import serialize_asset_lifecycle
 from .asset_security import AssetSecurityError, UploadTooLargeError, read_stream_limited, resolve_upload_asset
-from .bio_archive import annotate as annotate_archive
+from .bio_archive import annotate as annotate_archive, cached_projection
 from .bio_difficulty import LEVEL_IDS, UNRATED, difficulty_rubric
 from .bio_groups import manifest_groups
 from .bio_group_layout import FORM_RULES
@@ -465,8 +465,17 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
             origin.paper_id, func.count(origin.score), func.sum(origin.score),
             func.count(profile.question_id),
         ).outerjoin(profile, (profile.question_id == origin.question_id) & profile.has_visual.is_(True)
-        ).filter(in_archive).group_by(origin.paper_id)
-        for pid, scored, score, visuals in counts:
+        ).group_by(origin.paper_id)
+        if not whole:
+            counts = counts.filter(in_archive)
+
+        def read_counts():
+            return [tuple(row) for row in counts]
+
+        totals = cached_projection(db, "paper_totals", read_counts) if whole else read_counts()
+        for pid, scored, score, visuals in totals:
+            if pid not in indexed:
+                continue
             p = indexed[pid]
             if scored == p["expected_count"] and scored == p["question_count"] and score is not None:
                 p["total_score"] = round(score, 6)

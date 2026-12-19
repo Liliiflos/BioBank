@@ -190,7 +190,7 @@
         const rec=el('campRecent');
         try {
             const token=++homeToken;
-            const [data,people] = await Promise.all([refresh(),api('/api/roster/summary')]);
+            const people = await api('/api/roster/summary?dashboard=true');
             if(token!==homeToken)return;
             const options=el('campGroups').querySelectorAll('[data-by]');
             options.forEach(btn=>btn.onclick=()=>{
@@ -199,15 +199,15 @@
             });
             cohortView(people,el('campGroups').querySelector('[aria-pressed=true]').dataset.by);
             el('homePeople').textContent=people.students.length;
-            el('homeGrades').textContent=data.exams.length;
-            rec.replaceChildren(...data.exams.slice(0,4).map(e=>{
+            el('homeGrades').textContent=people.exams.length;
+            rec.replaceChildren(...people.exams.slice(-4).reverse().map(e=>{
                 const btn=document.createElement('button');
                 btn.type='button';
                 btn.innerHTML='<time>'+esc(e.date.slice(5))+'</time><span>'+esc(e.name)+'</span><b>'+e.count+' 人</b><i class="fa-solid fa-arrow-right"></i>';
                 btn.onclick=()=>results(e.id);
                 return btn;
             }));
-            if(!data.exams.length) rec.textContent='暂无成绩';
+            if(!people.exams.length) rec.textContent='暂无成绩';
         }catch(err){rec.textContent=err.message;}
     }
     // A history restore can outlive a slow data request. A newer visit or

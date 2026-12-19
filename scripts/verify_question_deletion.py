@@ -189,6 +189,44 @@ def check(work):
             main.delete_question(extra, BackgroundTasks(), s)
             test.assertEqual(s.get(db.Paper, saved_id).total_score, 0)
         test.assertFalse(shared.exists())
+        # The slow pass releases image readers. A concurrent change on another
+        # connection must cancel the old retention decision.
+        import os
+        import threading
+        import time
+        candidate = Path(main.UPLOAD_DIR) / "edited-during-scan.png"
+        candidate.write_bytes(b"local-test")
+        old = time.time() - 7200
+        os.utime(candidate, (old, old))
+        scan = main._referenced_question_assets
+        acquired = threading.Event()
+
+        def read_lock():
+            with main.ASSET_LIFECYCLE_LOCK:
+                acquired.set()
+
+        def edit(session, **options):
+            result = scan(session, **options)
+            reader = threading.Thread(target=read_lock)
+            reader.start()
+            reader.join(1)
+            with db.SessionLocal.begin() as writer:
+                writer.add(db.Question(content="![图](/static/uploads/edited-during-scan.png)"))
+            return result
+
+        with patch.object(main, "_referenced_question_assets", side_effect=edit):
+            main.clean_orphaned_images()
+        test.assertTrue(acquired.is_set())
+        test.assertTrue(candidate.is_file())
+        orphan = candidate.with_name("retention.png")
+        orphan.write_bytes(b"unregistered")
+        os.utime(orphan, (old, old))
+        main.clean_orphaned_images()
+        test.assertTrue(candidate.is_file())
+        test.assertFalse(orphan.exists())
+        restored = main.resolve_upload_asset("/static/uploads/retention.png",
+            uploads_dir=main.UPLOAD_DIR, url_prefix=main.UPLOAD_DIR_REL)
+        test.assertEqual(restored.read_bytes(), b"unregistered")
         print("删除验收通过，覆盖预检变化、写入回滚、备份、共享图片、组题、题序与分值、原卷保留及移除、再次导入。")
     finally:
         db.engine.dispose()

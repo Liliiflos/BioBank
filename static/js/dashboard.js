@@ -60,7 +60,7 @@
         el('homeStatus').replaceChildren();
         try {
             const [stats, index, totals, disciplines] = await Promise.all([
-                get('/api/stats?summary=true'), get('/api/bio/analysis/papers'), get('/api/bio/analysis/subjects'),
+                get('/api/stats?summary=true'), get('/api/bio/analysis/papers?dashboard=true'), get('/api/bio/analysis/subjects'),
                 window.BioAnalysis.catalogue()
             ]);
             if (token !== revision) return;
@@ -70,8 +70,8 @@
             el('homeSummary').textContent = `知识目录覆盖 ${disciplines.length} 个学科，共 ${topicCount.toLocaleString()} 个知识点`;
             el('homeTotal').textContent = stats.total_count.toLocaleString();
             el('homeVisual').textContent = stats.visual_count.toLocaleString();
-            el('homeOriginal').textContent = originals.length;
-            el('homeSaved').textContent = saved.length;
+            el('homeOriginal').textContent = index.original_count ?? originals.length;
+            el('homeSaved').textContent = index.saved_count ?? saved.length;
             const cart = window.PaperStore?.cart || [];
             const score = cart.reduce((total, item) => total + (Number(item.score) || 0), 0);
             el('homeCartInfo').textContent = cart.length

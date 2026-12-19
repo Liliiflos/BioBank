@@ -173,9 +173,7 @@ from mathbank.paths import (
     METADATA_FILE as USER_METADATA_FILE,
     ENV_FILE,
     PROJECT_ROOT,
-    STATIC_CSS_DIR,
     STATIC_DIR,
-    STATIC_JS_DIR,
     SYSTEM_GENERATED_DIR,
     TRANSFER_STATE_DIR,
     TEST_UPLOADS_DIR,
@@ -201,6 +199,7 @@ from mathbank.asset_lifecycle import (
     ASSET_LIFECYCLE_LOCK,
     AssetLifecycleError,
     RetainedUploadStaticFiles,
+    version_assets,
     quarantine_asset,
     register_asset_store,
     serialize_asset_lifecycle,
@@ -425,8 +424,10 @@ async def app_lifespan(_app: FastAPI):
         # Recover durable receipts before accepting requests, without replaying
         # any previously queued or potentially committed import.
         _library_transfer_tasks()
+    stop_maintenance = threading.Event()
     maintenance = threading.Thread(
         target=start_startup_cleanup,
+        args=(stop_maintenance,),
         name="mathbank-post-startup-maintenance",
         daemon=True,
     )
@@ -435,6 +436,9 @@ async def app_lifespan(_app: FastAPI):
         yield
     finally:
         import asyncio
+        # Finish the in-flight maintenance step before disposing its database.
+        # Queued imports, exports and the final data flush still drain below.
+        stop_maintenance.set()
         await asyncio.to_thread(maintenance.join)
         await asyncio.to_thread(word_native.shutdown)
         if tiered_storage:
@@ -531,61 +535,58 @@ def watchdog_loop():
 # threading.Thread(target=watchdog_loop, daemon=True).start()
 
 # ----------------- 启动自愈：后台静默清理孤儿临时图片 -----------------
-@serialize_asset_lifecycle
-def clean_orphaned_images():
-    """Retain unregistered images recoverably; old browser drafts remain usable."""
+def clean_orphaned_images(stop=None):
+    """Scan in the background and serialize only verified retention work."""
     try:
-        from mathbank.database import SessionLocal, Question
-        db = SessionLocal()
-        try:
-            referenced_images = _referenced_question_assets(db)
-            # 2. 遍历本地图片目录及 tmp 子目录
-            upload_dir = UPLOAD_DIR
-            if not os.path.exists(upload_dir):
+        from mathbank.database import SessionLocal
+        root = Path(UPLOAD_DIR).resolve()
+        now = time.time()
+        with SessionLocal() as db:
+            # Use one physical SQLite connection for both revision reads.
+            # The scan consists of autocommit reads. A change during the
+            # scan postpones retention until a later startup.
+            raw = db.connection().connection.driver_connection
+            revision = raw.execute("PRAGMA data_version").fetchone()[0]
+            referenced = _referenced_question_assets(db, stop=stop)
+            if stop and stop.is_set():
                 return
-                
-            cleaned_count = 0
-            now = time.time()
-            one_hour_seconds = 3600
-            
-            # 清理 static/uploads/ 根目录下未引用的孤儿图片
-            for filename in os.listdir(upload_dir):
-                full_path = os.path.join(upload_dir, filename)
-                if os.path.isfile(full_path) and not filename.startswith("."):
-                    if Path(full_path).resolve() not in referenced_images:
-                        try:
-                            mtime = os.path.getmtime(full_path)
-                            if now - mtime > one_hour_seconds:
-                                cleaned_count += int(quarantine_asset(
-                                    f"/{UPLOAD_DIR_REL}/{filename}", uploads_dir=UPLOAD_DIR,
-                                    url_prefix=UPLOAD_DIR_REL, reason="startup-unregistered",
-                                ))
-                        except Exception:
-                            pass
+            candidates = []
+            for folder, age, reason in ((root, 3600, "startup-unregistered"),
+                                        (root / "tmp", 600, "startup-temporary")):
+                if not folder.is_dir() or folder.is_symlink():
+                    continue
+                with os.scandir(folder) as entries:
+                    for entry in entries:
+                        if entry.name.startswith(".") or not entry.is_file(follow_symlinks=False):
+                            continue
+                        path = folder / entry.name
+                        if path not in referenced and now - entry.stat().st_mtime > age:
+                            candidates.append((path, age, reason))
+            if not candidates or (stop and stop.is_set()):
+                return
+            with ASSET_LIFECYCLE_LOCK:
+                if raw.in_transaction or raw.execute("PRAGMA data_version").fetchone()[0] != revision:
+                    return
+                drafts = set() if IS_TESTING else {root / name for name in data_location.draft_images(DATA_ROOT)}
+                cleaned = 0
+                for path, age, reason in candidates:
+                    try:
+                        if path in drafts or now - path.stat().st_mtime <= age:
+                            continue
+                        reference = f"/{UPLOAD_DIR_REL}/{path.relative_to(root).as_posix()}"
+                        checked = resolve_upload_asset(reference, uploads_dir=root,
+                                                       url_prefix=UPLOAD_DIR_REL, require_file=False)
+                        if checked != path or checked in referenced:
+                            continue
+                        cleaned += int(quarantine_asset(reference, uploads_dir=root,
+                                                        url_prefix=UPLOAD_DIR_REL, reason=reason))
+                    except (OSError, AssetSecurityError, AssetLifecycleError):
+                        continue
+                if cleaned:
+                    print(f"[Storage Retention] 已保留 {cleaned} 个图片文件，可通过原地址恢复。")
+    except Exception as exc:
+        print(f"[Storage Cleanup] 图片核对将在下次启动时重试 ({type(exc).__name__})")
 
-            # 清理 static/uploads/tmp/ 子目录下残留的所有旧拆卷/OCR临时切片图
-            tmp_dir = os.path.join(upload_dir, "tmp")
-            if os.path.exists(tmp_dir):
-                for filename in os.listdir(tmp_dir):
-                    full_path = os.path.join(tmp_dir, filename)
-                    if os.path.isfile(full_path) and not filename.startswith("."):
-                        if Path(full_path).resolve() not in referenced_images:
-                            try:
-                                mtime = os.path.getmtime(full_path)
-                                if now - mtime > 600:  # 超过 10 分钟未被使用的 tmp 切片立即清理
-                                    cleaned_count += int(quarantine_asset(
-                                        f"/{UPLOAD_DIR_REL}/tmp/{filename}", uploads_dir=UPLOAD_DIR,
-                                        url_prefix=UPLOAD_DIR_REL, reason="startup-temporary",
-                                    ))
-                            except Exception:
-                                pass
-                        
-            if cleaned_count > 0:
-                print(f"[Storage Retention] 已将 {cleaned_count} 个暂未登记图片移入可恢复保留区；原地址访问时自动恢复，未永久删除。")
-        finally:
-            db.close()
-    except Exception as e:
-        print(f"[Storage Cleanup Error] 执行静默图片净化时发生异常: {str(e)}")
 
 def recalibrate_usage_counts():
     """自动校准全库题目的引用频次 usage_count，修正由于历史删除试卷遗留的计数差异"""
@@ -609,12 +610,16 @@ def recalibrate_usage_counts():
     except Exception as e:
         print(f"[Usage Calibration Error] {e}")
 
-def start_startup_cleanup():
-    # Lifespan 已确保模块完整导入；再让出短暂时间给首屏请求。
-    time.sleep(2.5)
-    heal_database_curriculum_names()
-    clean_orphaned_images()
-    recalibrate_usage_counts()
+def start_startup_cleanup(stop: threading.Event):
+    """Defer optional work for the first page. Finish each started step atomically."""
+    if stop.wait(2.5):
+        return
+    for task in (heal_database_curriculum_names, lambda: clean_orphaned_images(stop), recalibrate_usage_counts):
+        if stop.is_set():
+            return
+        task()
+    if stop.is_set():
+        return
     try:
         from mathbank.database import SessionLocal
 
@@ -629,13 +634,16 @@ def start_startup_cleanup():
                 "[Duplicate Index] Backfill complete: "
                 f"{fingerprint_result['indexed']}/{fingerprint_result['total']}"
             )
+        if stop.is_set():
+            return
         pending_duplicate_backfill(SessionLocal, uploads_dir=UPLOAD_DIR, url_prefix=UPLOAD_DIR_REL)
     except Exception as exc:
         print(
             "[Duplicate Index] Background backfill failed "
             f"(type={type(exc).__name__}); duplicate checks will report partial coverage."
         )
-    print_optional_tool_diagnostics()
+    if not stop.is_set():
+        print_optional_tool_diagnostics()
 
 
 # Ensure directories exist
@@ -665,24 +673,7 @@ def read_index():
         with open(index_path, "r", encoding="utf-8") as f:
             html_content = f.read()
         html_content = html_content.replace('</body>', '<script src="/static/js/storage-status.js"></script></body>')
-        # Inject dynamic cache-busting version parameter based on file mtime
-        js_files = [
-            "preferences.js", "data-location.js", "github-updates.js", "storage-status.js", "visual-theme.js", "paper-choices.js", "auto-paper.js",
-            "api.js", "editor.js", "question-actions.js", "image-tools.js", "image-viewer.js", "bio.js",
-            "paper.js", "print-proof.js", "bank-delete.js", "dashboard.js", "analysis.js", "workspace.js", "bio-sources.js", "campus.js", "gradebook.js", "roster.js", "insights.js", "study-export.js",
-        ]
-        for js in js_files:
-            js_path = str(STATIC_JS_DIR / js)
-            mtime = int(os.path.getmtime(js_path)) if os.path.exists(js_path) else 0
-            # Replace template version parameter
-            html_content = html_content.replace(f"/static/js/{js}?v=1.0.1", f"/static/js/{js}?v={mtime}")
-            # Also handle plain scripts references if they exist
-            html_content = html_content.replace(f'src="/static/js/{js}"', f'src="/static/js/{js}?v={mtime}"')
-            
-        for name in ("controls.css", "github-updates.css", "flow.css", "visual-theme.css", "math-fonts.css", "image-viewer.css", "paper-choices.css", "auto-paper.css", "app.css", "bio.css", "studio.css", "source-tags.css", "bio-sources.css", "paper-layout.css", "bank-delete.css", "analysis.css", "campus.css", "roster.css", "insights.css", "study-export.css", "gradebook.css"):
-            css_path = STATIC_CSS_DIR / name
-            css_mtime = int(css_path.stat().st_mtime) if css_path.is_file() else 0
-            html_content = html_content.replace(f'/static/css/{name}', f'/static/css/{name}?v={css_mtime}')
+        html_content = version_assets(html_content, STATIC_DIR)
 
         for icon in ("/static/favicon.png", "/favicon.ico", "/favicon.svg", "/apple-touch-icon.png"):
             path = STATIC_DIR / Path(icon).name
@@ -1513,6 +1504,7 @@ def list_questions(
         query = db.query(Question)
         if page is not None:
             query = query.options(*question_summary_load_options())
+            summary_query = query
         else:
             # Legacy consumers of the unpaginated API retain full evidence.
             query = query.options(
@@ -1568,7 +1560,8 @@ def list_questions(
         if source_year is not None:
             query = query.filter(citation_match(year=source_year))
         if has_visual is not None:
-            query = query.filter(Question.bio_profile.has(BioQuestionProfile.has_visual.is_(has_visual)))
+            query = query.filter(Question.id.in_(db.query(BioQuestionProfile.question_id).filter(
+                BioQuestionProfile.has_visual.is_(has_visual))))
         if duplicate_level in ("exact", "probable", "possible_variant"):
             from mathbank.database import BioDuplicatePair
             pairs = BioDuplicatePair.__table__
@@ -1602,6 +1595,7 @@ def list_questions(
             result = page_questions(
                 query, read_snapshot, page=page, page_size=page_size,
                 descending=descending, single_scan=bool(search_rule or str(search_q or "").strip()),
+                summary_query=summary_query,
             )
             questions = result.items
         else:
@@ -3548,10 +3542,11 @@ def rollback_question_asset_promotions(promotions: list[tuple[Path, Path]]) -> N
             print(f"[Storage Rollback] Failed to restore a promoted asset: {type(exc).__name__}")
 
 
-def _referenced_question_assets(db: Session) -> set[Path]:
+def _referenced_question_assets(db: Session, *, stop=None) -> set[Path]:
     """Resolve every stored question image reference with one database query."""
 
     resolved_references: set[Path] = set()
+    checked_urls = set()
     if not IS_TESTING:
         for name in data_location.draft_images(DATA_ROOT):
             resolved_references.add(resolve_upload_asset(
@@ -3568,6 +3563,8 @@ def _referenced_question_assets(db: Session) -> set[Path]:
         Question.tikz_reference_image_path,
     ).yield_per(250)
     for raw_paths, content, answer_markdown, review, content_assets, answer_assets, legacy_reference in rows:
+        if stop and stop.is_set():
+            return set()
         references = []
         try:
             parsed = json.loads(raw_paths or "[]")
@@ -3587,6 +3584,9 @@ def _referenced_question_assets(db: Session) -> set[Path]:
             )
         )
         for reference in references:
+            if not isinstance(reference, str) or reference in checked_urls:
+                continue
+            checked_urls.add(reference)
             try:
                 resolved = resolve_upload_asset(
                     reference,
@@ -3598,7 +3598,12 @@ def _referenced_question_assets(db: Session) -> set[Path]:
                 continue
             resolved_references.add(resolved)
     for (material,) in db.query(BioQuestionGroup.content).yield_per(250):
+        if stop and stop.is_set():
+            return set()
         for reference in embedded_question_assets(material):
+            if reference in checked_urls:
+                continue
+            checked_urls.add(reference)
             try:
                 resolved_references.add(resolve_upload_asset(
                     reference, uploads_dir=UPLOAD_DIR, url_prefix=UPLOAD_DIR_REL, require_file=False,

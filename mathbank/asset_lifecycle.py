@@ -301,6 +301,32 @@ def restore_asset(candidate_path, *, uploads_dir) -> bool:
         return True
 
 
+_PROGRAM_ASSET = re.compile(r"(?:js|css|lib)/[\w./-]+\.(?:js|css|ttf)")
+
+
+@functools.lru_cache(maxsize=128)
+def _program_digest(filename, mtime_ns, ctime_ns, size):
+    return hashlib.sha256(Path(filename).read_bytes()).hexdigest()[:24]
+
+
+def _asset_key(filename, info):
+    return _program_digest(os.path.normcase(str(filename)), info.st_mtime_ns,
+                           info.st_ctime_ns, info.st_size)
+
+
+def version_assets(html, static_dir):
+    """Version only program resources. Keep preferences, API and uploads separate."""
+    def rewrite(match):
+        path = static_dir / match[1]
+        try:
+            token = _asset_key(path, path.stat())
+        except OSError:
+            return match[0]
+        return f'"/static/{match[1]}?v={token}"'
+
+    return re.sub(r'"/static/(' + _PROGRAM_ASSET.pattern + r')(?:\?v=[\w.]+)?"', rewrite, html)
+
+
 class RetainedUploadStaticFiles(StaticFiles):
     """Serve upload bytes under the lifecycle lock, restoring retired URLs."""
 
@@ -348,4 +374,12 @@ class RetainedUploadStaticFiles(StaticFiles):
         upload_path = path.replace(os.sep, "/")
         if upload_path.startswith(self.upload_static_prefix):
             return await anyio.to_thread.run_sync(self._upload_response, upload_path, scope)
-        return await super().get_response(path, scope)
+        response = await super().get_response(path, scope)
+        version = scope.get("query_string", b"")
+        if (response.status_code == 200 and _PROGRAM_ASSET.fullmatch(upload_path)
+                and re.fullmatch(rb"v=[0-9a-f]{24}", version)
+                and isinstance(response, FileResponse) and response.stat_result):
+            digest = await anyio.to_thread.run_sync(_asset_key, response.path, response.stat_result)
+            if version == b"v=" + digest.encode("ascii"):
+                response.headers["Cache-Control"] = "private, max-age=31536000, immutable"
+        return response

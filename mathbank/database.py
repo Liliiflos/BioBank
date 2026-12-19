@@ -48,7 +48,9 @@ def normalize_figure_size(value) -> str:
 SQLALCHEMY_DATABASE_URL = sqlite_url(DATABASE_FILE)
 
 engine = create_engine(
-    SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
+    # Reuse the most recent SQLite connection for adjacent page requests so
+    # their version-checked search and archive projections stay warm.
+    SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}, pool_use_lifo=True,
 )
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 

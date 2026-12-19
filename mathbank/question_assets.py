@@ -236,6 +236,8 @@ def image_reference_spans(text: str, *, local_only=True, tex_comments=True, mark
     signs. Existing question lifecycle callers retain the local/TeX defaults.
     """
     value = str(text or "")
+    if local_only and "static/" not in value:
+        return
     masked = _mask_literals(value, tex_comments=tex_comments)
     if markdown_mode:
         masked = _markdown_masked_image_source(value, masked)

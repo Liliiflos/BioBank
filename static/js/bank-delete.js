@@ -134,17 +134,20 @@
     // The archive service returns all matches. Lock the actual ID set from this
     // result, independent of the detail panel and of later imports.
     const archiveRowsById = new Map(), checkedPapers = new Set();
+    const archiveRowsByEntry = new WeakMap();
     const archiveAll = byId('archiveSelectAll'), archiveBar = byId('archiveSelectionBar');
     const archiveRemove = byId('archiveDeleteSelected'), archiveAnalyze = byId('archiveAnalyzeSelected');
     let archiveFilter = null, archivesReady = false;
 
     function syncArchives() {
         let questions = 0;
+        const disabled = !archivesReady;
         for (const [id, {row, input, count}] of archiveRowsById) {
-            input.checked = checkedPapers.has(id);
-            input.disabled = !archivesReady;
-            row.classList.toggle('archive-checked', input.checked);
-            if (input.checked) questions += count;
+            const checked = checkedPapers.has(id);
+            if (input.checked !== checked) input.checked = checked;
+            if (input.disabled !== disabled) input.disabled = disabled;
+            row.classList.toggle('archive-checked', checked);
+            if (checked) questions += count;
         }
         const size = checkedPapers.size;
         archiveAll.disabled = !archivesReady || !archiveRowsById.size;
@@ -169,6 +172,12 @@
         archiveFilter = next;
         archiveRowsById.clear();
         const rows = papers.map(paper => {
+            const entry = render(paper);
+            const cached = archiveRowsByEntry.get(entry);
+            if (cached) {
+                archiveRowsById.set(paper.id,cached);
+                return cached.row;
+            }
             const row = document.createElement('div');
             row.className = 'archive-row';
             const label = document.createElement('label');
@@ -183,8 +192,10 @@
                 syncArchives();
             };
             label.append(input);
-            row.append(label, render(paper));
-            archiveRowsById.set(paper.id, {row, input, count:paper.question_count});
+            row.append(label, entry);
+            const record = {row, input, count:paper.question_count};
+            archiveRowsById.set(paper.id, record);
+            archiveRowsByEntry.set(entry,record);
             return row;
         });
         for (const id of checkedPapers) if (!archiveRowsById.has(id)) checkedPapers.delete(id);

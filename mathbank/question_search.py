@@ -12,7 +12,7 @@ from collections import Counter
 from sqlalchemy import and_, case, false, func, or_, select
 from sqlalchemy.orm import aliased
 
-from mathbank.question_assets import image_search_spans
+from mathbank.question_assets import _HTML_IMAGE_TAG, _IMAGE, image_search_spans
 from mathbank.bio_sources import classify_source, source_fields
 
 
@@ -22,12 +22,13 @@ _SQLITE_MAX_INTEGER = (1 << 63) - 1
 MAX_SEARCH_RULES = 8
 MAX_SEARCH_RULE_KEYWORD = 64
 _TEXT_FIELDS = ("content", "answer_markdown", "review", "source", "tags")
+_IMAGE_START = re.compile(r"!\[|\\includegraphics|<img", re.IGNORECASE)
 
 
 def searchable_question_text(value: str | None) -> str:
     """Mask actual image URI targets; keep visible alt text and literal code."""
     source = str(value or "")
-    if "![" not in source and "\\includegraphics" not in source and "<img" not in source.lower():
+    if not _IMAGE_START.search(source):
         return source
     chars = list(source)
     for start, end in image_search_spans(source):
@@ -35,11 +36,30 @@ def searchable_question_text(value: str | None) -> str:
     return "".join(chars)
 
 
+def _search_candidate(value, keyword):
+    """Skip Markdown parsing when an exact hit lies outside every possible image.
+
+    The two image patterns cover all destinations considered by image_search_spans.
+    Uncertain matches (alt text, code, case folding) retain the full parser.
+    """
+    source = str(value or "")
+    if not _IMAGE_START.search(source):
+        return source
+    hit = source.find(keyword)
+    if hit >= 0 and "\0" not in source:
+        end = hit + len(keyword)
+        if not any(m.start() < end and m.end() > hit
+                   for pattern in (_IMAGE, _HTML_IMAGE_TAG) for m in pattern.finditer(source)):
+            return source
+    return searchable_question_text(source)
+
+
 def register_search_functions(connection) -> None:
     """Register a deterministic, read-only projection on a SQLite connection."""
     connection.create_function(
         SQLITE_SEARCH_FUNCTION, 1, searchable_question_text, deterministic=True,
     )
+    connection.create_function(SQLITE_SEARCH_FUNCTION, 2, _search_candidate, deterministic=True)
     # Metadata-free archives retain their original strings, with the same
     # classifier used by the cleaner and the paper selectors.
     connection.create_function("biobank_category", 1, lambda src: classify_source(src)[0], deterministic=True)
@@ -54,7 +74,7 @@ def literal_text_match(column, keyword: str, *, mask_image_targets=False):
     # CASE guarantees SQLite does not run Python's image parser for every field
     # in every question, unlike an unguarded UDF around each full-text column.
     return case(
-        (raw_match, getattr(func, SQLITE_SEARCH_FUNCTION)(column).contains(keyword, autoescape=True)),
+        (raw_match, getattr(func, SQLITE_SEARCH_FUNCTION)(column, keyword).contains(keyword, autoescape=True)),
         else_=False,
     )
 
@@ -198,9 +218,9 @@ def _text_conditions(keyword, fields=_TEXT_FIELDS):
         for field in fields
     ]
     if "source" in fields:
-        conditions.append(Question.bio_origin.has(BioQuestionOrigin.paper.has(
-            literal_text_match(BioSourcePaper.title, keyword)
-        )))
+        titled = select(BioSourcePaper.id).where(literal_text_match(BioSourcePaper.title, keyword))
+        conditions.append(Question.id.in_(select(BioQuestionOrigin.question_id).where(
+            BioQuestionOrigin.paper_id.in_(titled))))
         if match := re.fullmatch(r"([0-9]{4})\s*年?", keyword):
             conditions.append(citation_match(year=int(match[1])))
         if match := re.fullmatch(r"原题号[\s:：]*(.+)", keyword):
@@ -210,7 +230,8 @@ def _text_conditions(keyword, fields=_TEXT_FIELDS):
 
         matching_topics = topic_ids_matching_label(keyword)
         if matching_topics:
-            conditions.append(Question.bio_topics.any(BioQuestionTopic.topic_id.in_(matching_topics)))
+            conditions.append(Question.id.in_(select(BioQuestionTopic.question_id).where(
+                BioQuestionTopic.topic_id.in_(matching_topics))))
     return conditions
 
 

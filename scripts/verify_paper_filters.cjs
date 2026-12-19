@@ -54,6 +54,8 @@ assert.equal(matches({include:['category:培训机构'],exclude:['institution:�
 papers.push({title:'我的练习',key:'saved:1',kind:'saved',count:1,year:2025});
 const q={id:1,seq_num:34,source:'远程根基计划1',content:'选择正确的选项',difficulty:'hard',bio_difficulty:'hard',question_type:'single_choice',
     number:'1',score:1,topics:[{id:'A.1.1',role:'primary'}]};
+let archiveRequests=0, examCount=3;
+let holdVisual;
 async function route(r) {
     const u=new URL(r.request().url()), p=u.pathname;
     if (u.origin!==origin) return r.abort();
@@ -69,11 +71,16 @@ async function route(r) {
         scores:Array.from({length:12},(_,i)=>({studentId:'s'+(i%4),examId:'e'+Math.floor(i/4),rawScore:60+i}))
     });
     if (p==='/api/results/paper') return json({items:[q]});
-    if (p==='/api/results') return json({exams:papers.slice(0,3).map((p,i)=>({id:'e'+i,groups:[],paperKey:p.key,paperType:'',paperTitle:p.title,paperState:'current',name:p.title,date:'2026-01-01',count:2,totalScore:100,mean:80})),papers:papers.map(p=>({...p,paperKey:p.key}))});
+    if (p==='/api/results') return json({exams:papers.slice(0,examCount).map((p,i)=>({id:'e'+i,groups:[],paperKey:p.key,paperType:'',paperTitle:p.title,paperState:'current',name:p.title,date:'2026-01-01',count:2,totalScore:100,mean:80})),papers:papers.map(p=>({...p,paperKey:p.key}))});
     if (p==='/api/bio/filter-options') return json({source_catalog,years:rows.map(p=>p.year),sources:rows.map(p=>p.source)});
     if (p==='/api/bio/papers') {
+        ++archiveRequests;
         const a=u.searchParams.getAll('bio_source'),b=u.searchParams.getAll('bio_exclude_source');
-        return json({source_catalog,papers:rows.filter(p=>matches({include:a,exclude:b},p)),total:rows.length,
+        const visual=u.searchParams.get('visual');
+        if (visual==='true' && holdVisual) await holdVisual;
+        const visible=rows.filter(p=>matches({include:a,exclude:b},p));
+        const results=visual==null?visible:visible.filter(p=>String(!!p.visual_count)===visual).map(p=>({...p,matching_ids:[1]}));
+        return json({source_catalog,papers:results,total:rows.length,
             years:rows.map(p=>p.year),sources:rows.map(p=>p.source),source_counts:Object.fromEntries(rows.map(p=>[p.source,1]))});
     }
     if (p.startsWith('/api/bio/papers/')) return json({paper:rows.find(r=>p.endsWith('/'+r.id)),questions:[q],expected_count:1});
@@ -193,6 +200,93 @@ async function route(r) {
         });
         await page.locator('#bioPaperDetail .bb-question-level').first().waitFor({state:'visible'});
         assert.equal(await page.locator('#bioPaperDetail .bb-question-level').first().textContent(),'困难');
+        const loaded=archiveRequests;
+        const ids=()=>page.evaluate(()=>PaperHub.exportKeys('filtered').map(key=>key.slice(7)));
+        const setFilter=(id,value,event='change')=>page.evaluate(([id,value,event])=>{
+            const input=document.getElementById(id);
+            input.value=value;
+            input.dispatchEvent(new Event(event));
+        },[id,value,event]);
+        const waitCount=n=>page.waitForFunction(expected=>document.querySelectorAll('#bioPapersList .archive-row').length===expected,n);
+        const list=page.locator('#bioPapersList');
+        const archived=await list.locator('.archive-row').first().elementHandle();
+        await list.locator('input').first().check();
+        await setFilter('bioPapersSort','difficulty_desc');
+        assert.equal((await ids())[0],'p1');
+        assert.ok(await archived.evaluate(el=>el.isConnected && el.querySelector('input').checked));
+        await setFilter('bioPapersTitle','愿程','input');
+        await waitCount(1);
+        assert.deepEqual(await ids(),['p1']);
+        await setFilter('bioPapersTitle','','input');
+        await waitCount(rows.length);
+        assert.ok(await archived.evaluate(el=>el.isConnected && !el.querySelector('input').checked));
+        await setFilter('phCoefficientMin','0.55','input');
+        await waitCount(1);
+        await setFilter('phCoefficientMin','','input');
+        await waitCount(rows.length);
+        await setFilter('bioPapersYear','2024');
+        assert.deepEqual(await ids(),['p2']);
+        await setFilter('bioPapersYear','');
+        await setFilter('phPaperKind','single');
+        assert.deepEqual(await ids(),['p1','p0']);
+        await setFilter('phPaperKind','');
+        await page.evaluate(()=>document.querySelector('#phScope [data-scope=used]').click());
+        assert.deepEqual(await ids(),['p1','p0','p2']);
+        examCount=4;
+        await page.evaluate(()=>Campus.refresh(true));
+        assert.deepEqual(await ids(),['p1','p0','p2','p3']);
+        assert.match(await list.locator('[data-paper-id=p3]').textContent(),/成绩 1 次/);
+        await page.evaluate(()=>document.querySelector('#bioPapersList [data-ph-star="p1"]').click());
+        await page.evaluate(()=>document.querySelector('#phScope [data-scope=star]').click());
+        assert.deepEqual(await ids(),['p1']);
+        await page.evaluate(()=>document.getElementById('bioPapersReset').click());
+        await waitCount(rows.length);
+        assert.equal(archiveRequests,loaded);
+        // A keyword change while an item filter is loading shares that request.
+        let release;
+        holdVisual=new Promise(resolve=>{release=resolve;});
+        const waiting=page.waitForRequest(req=>req.url().includes('visual=true'));
+        await setFilter('phVisual','true');
+        await waiting;
+        await setFilter('bioPapersTitle','愿程','input');
+        await page.waitForTimeout(100);
+        release();
+        await waitCount(1);
+        assert.deepEqual(await ids(),['p1']);
+        assert.equal(archiveRequests,loaded+1);
+        await page.evaluate(()=>document.getElementById('bioPapersReset').click());
+        await waitCount(rows.length);
+        assert.equal(archiveRequests,loaded+1);
+        rows[0].title='更新后的原卷';
+        await page.evaluate(()=>window.dispatchEvent(new Event('mathbank-question-mutated')));
+        await list.getByText('更新后的原卷').waitFor();
+        assert.equal(archiveRequests,loaded+2);
+        // Switching question-level filters while an earlier request waits must publish only the last selection.
+        holdVisual=new Promise(resolve=>{release=resolve;});
+        const started=page.waitForRequest(req=>req.url().includes('visual=true'));
+        await setFilter('phVisual','true');
+        await started;
+        await setFilter('phVisual','false');
+        await waitCount(rows.length-1);
+        release();
+        await page.waitForTimeout(50);
+        assert.ok(!(await ids()).includes('p1'));
+        assert.equal(archiveRequests,loaded+4);
+        await page.evaluate(()=>document.getElementById('bioPapersReset').click());
+        await waitCount(rows.length);
+        const restored=await page.evaluate(async ()=>{
+            const list=document.getElementById('bioPapersList');
+            list.style.cssText='height:155px;overflow:auto';
+            list.scrollTop=106;
+            const view=PaperHub.capture();
+            list.scrollTop=0;
+            PaperHub.restore(view);
+            await BioBank.loadPapers();
+            return [view.listTop,list.scrollTop,view.id,PaperHub.capture().id];
+        });
+        assert.ok(restored[0]>0);
+        assert.equal(restored[0],restored[1]);
+        assert.equal(restored[2],restored[3]);
         await page.locator('#bioPapersSource .ph-source-trigger').click();
         const original = page.locator('#phSourceList');
         assert.deepEqual(await original.locator('.ph-institution span').allTextContents(),order);
@@ -201,6 +295,7 @@ async function route(r) {
         await original.locator('[data-choice="institution:新机构"]').click();
         await original.locator('[role=option]').filter({hasText:'北斗学友'}).click();
         await page.waitForFunction(()=>document.querySelectorAll('#bioPapersList .bio-paper-result').length===2);
+        assert.equal(archiveRequests,loaded+5);
         await page.keyboard.press('Escape');
         await page.evaluate(()=>{
             const bankHost = document.getElementById('bankBioFilters');

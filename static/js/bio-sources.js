@@ -428,6 +428,7 @@
     const paperKey = p => p.key || p.paperKey || 'source:' + p.id;
     const paperType = p => paperKey(p).split(':')[0];
     const cleanTerm = value => String(value || '').normalize('NFKC').toLowerCase().replace(/\s/g,'');
+    const byTitle = new Intl.Collator('zh-CN', {numeric:true});
     let metricsRequest;
     function paperMetrics() {
         if (!metricsRequest) {
@@ -541,19 +542,30 @@
         function snapshot() {
             return {open:details.open,sources:source?.value(),...Object.fromEntries(Object.keys(fields).map(key=>[key,value(key)]))};
         }
-        function inRange(key,n) {
-            const low = value(key+'Min'), high = value(key+'Max');
-            return (!low && !high) || (n!=null && (!low || n>=+low) && (!high || n<=+high));
+        const searchIndex = new WeakMap();
+        function searchable(p, key, kind) {
+            if (!searchIndex.has(p)) {
+                const origin = kind==='source' ? labelsForSearch(p) : '';
+                const code = kind==='cart' ? '' : window.Campus?.paperCode?.(key);
+                searchIndex.set(p,cleanTerm([p.title,corrected(p.title),key,code,p.year,origin].join(' ')));
+            }
+            return searchIndex.get(p) + cleanTerm(aliases(p));
         }
         function usage(p) { return window.Campus?.usage?.(paperKey(p)) || {}; }
         const count = p => p.count ?? p.question_count ?? 0;
         function filter() {
             const terms = search.value.split(/\s+/).map(searchTerm).filter(Boolean);
-            const selection = source?.value();
+            const conditions = snapshot();
+            const selection = conditions.sources;
+            const value = key => conditions[key] || '';
+            function inRange(key,n) {
+                const low = value(key+'Min'), high = value(key+'Max');
+                return (!low && !high) || (n!=null && (!low || n>=+low) && (!high || n<=+high));
+            }
             const hasSource = selection && (selection.include.length || selection.exclude.length);
-            let favorites = [];
+            let favorites = new Set();
             if (value('usage')==='star') {
-                try { favorites = JSON.parse(window.BioPreferences.getItem('biobank.archive.favorites') || '[]'); } catch {}
+                try { favorites = new Set(JSON.parse(window.BioPreferences.getItem('biobank.archive.favorites') || '[]')); } catch {}
             }
             const visible = papers.filter(p=>{
                 const key = paperKey(p), kind = paperType(p);
@@ -562,7 +574,7 @@
                 if (value('year') && value('year')!==String(p.year||'unknown')) return false;
                 if (value('from') && !(p.year>=+value('from'))) return false;
                 if (value('to') && !(p.year && p.year<=+value('to'))) return false;
-                if (value('usage')==='star' && (kind!=='source' || !favorites.includes(key.slice(7)))) return false;
+                if (value('usage')==='star' && (kind!=='source' || !favorites.has(key.slice(7)))) return false;
                 if (value('usage')==='used' && !usage(p).count) return false;
                 if (value('usage')==='fresh' && usage(p).count) return false;
                 if (!inRange('count',count(p))) return false;
@@ -574,9 +586,7 @@
                 if (!inRange('coefficient',info?.difficulty_coefficient)) return false;
                 if (!inRange('visual',info?.question_count ? 100*info.visual_count/info.question_count : null)) return false;
                 if (terms.length) {
-                    const origin = kind==='source' ? labelsForSearch(p) : '';
-                    const code = kind==='cart' ? '' : window.Campus?.paperCode?.(key);
-                    const haystack = cleanTerm([p.title,corrected(p.title),key,code,p.year,origin,aliases(p)].join(' '));
+                    const haystack = searchable(p,key,kind);
                     if (!terms.every(term=>haystack.includes(term))) return false;
                 }
                 return true;
@@ -588,7 +598,7 @@
             };
             const compare = {
                 year_desc:(a,b)=>(b.year||0)-(a.year||0), year_asc:(a,b)=>(a.year||Infinity)-(b.year||Infinity),
-                count_desc:(a,b)=>count(b)-count(a), title_asc:(a,b)=>a.title.localeCompare(b.title,'zh-CN',{numeric:true}),
+                count_desc:(a,b)=>count(b)-count(a), title_asc:(a,b)=>byTitle.compare(a.title,b.title),
                 recent:(a,b)=>String(usage(b).lastDate||'').localeCompare(usage(a).lastDate||''),
                 used:(a,b)=>(usage(b).count||0)-(usage(a).count||0),
                 difficulty_asc:(a,b)=>byDifficulty(a,b,1), difficulty_desc:(a,b)=>byDifficulty(a,b,-1)

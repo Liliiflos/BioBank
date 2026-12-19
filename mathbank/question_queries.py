@@ -1,5 +1,6 @@
-"""Request-local question reads; no persistent indexes, cache or migration."""
+"""Question reads with a bounded, connection-local ID list for filtered pages."""
 
+from array import array
 from dataclasses import dataclass
 import sqlite3
 
@@ -26,7 +27,8 @@ class QuestionReadSnapshot:
         self.db = db
         self.connection = db.connection()
         self.raw = self.connection.connection.dbapi_connection
-        if isinstance(self.raw, sqlite3.Connection) and not self.raw.in_transaction:
+        self.fresh_read = isinstance(self.raw, sqlite3.Connection) and not self.raw.in_transaction
+        if self.fresh_read:
             self.connection.exec_driver_sql("BEGIN")
         # BEGIN alone does not pin a SQLite WAL snapshot. Read the table before
         # releasing the caller's metadata lock or inspecting ordering facts.
@@ -61,8 +63,19 @@ class QuestionReadSnapshot:
         ids = {int(qid) for qid in question_ids}
         missing = ids - self._numbered
         if missing:
-            self._sequences.update(sequence_mapping(
-                self.db, missing, order_plan=self.order_plan))
+            # Adjacent rows usually fit in one small ID range. Count preceding
+            # IDs and then walk just that range so deletions do not shift labels.
+            low, high = min(missing), max(missing)
+            if not self.order_plan.custom and high - low <= 256:
+                preceding = self.connection.scalar(select(func.count()).select_from(Question).where(
+                    Question.id < low))
+                nearby = self.connection.scalars(select(Question.id).where(
+                    Question.id.between(low, high)).order_by(Question.id))
+                self._sequences.update((qid, number) for number, qid in enumerate(nearby, preceding + 1)
+                                       if qid in missing)
+            else:
+                self._sequences.update(sequence_mapping(
+                    self.db, missing, order_plan=self.order_plan))
             self._numbered.update(missing)
         return {qid: self._sequences[qid] for qid in ids if qid in self._sequences}
 
@@ -91,15 +104,52 @@ def supports_materialized_cte(db):
 def _hydrate(query, ids):
     if not ids:
         return []
-    # Preserve the caller's compact/full relationship loaders. Rechecking the
-    # predicates touches only these IDs, and all reads share the same snapshot.
+    # Preserve the caller's compact/full relationship loaders and pinned snapshot.
     by_id = {item.id: item for item in query.filter(
         Question.id.in_(ids)).order_by(None).all()}
     return [by_id[qid] for qid in ids]
 
 
+def _filtered_page(query, snapshot, columns, requested, size):
+    """Scan once. Keep just the latest ordered IDs (512 KiB per pooled connection).
+
+    SQLite data_version observes commits from other connections; total_changes
+    handles local writes. A pre-existing write transaction bypasses the cache.
+    """
+    conn = snapshot.connection
+    statement = select(Question.id).where(query.whereclause).order_by(*columns)
+    compiled = statement.compile(dialect=conn.dialect)
+    params = compiled.params
+    values = repr([params[k] for k in compiled.positiontup] if compiled.positiontup is not None else params)
+    key = (str(compiled), values, snapshot._schema, snapshot._changes,
+           conn.exec_driver_sql("PRAGMA data_version").scalar_one())
+    cached = conn.info.get("biobank.filtered_ids")
+    if cached and cached[0] == key:
+        ids = cached[1]
+        start = min(requested - 1, max(0, (len(ids) - 1) // size)) * size
+        return len(ids), list(ids[start:start + size])
+
+    # Large archives still stream once. Keep the requested and final page so
+    # out-of-range page requests resolve to the last page without a second scan.
+    ids = array("q")
+    selected, last = [], []
+    total = 0
+    for qid, in conn.execute(statement):
+        if total < 65536:
+            ids.append(qid)
+        if total % size == 0:
+            last = []
+            if total // size + 1 == requested:
+                selected = last
+        last.append(qid)
+        total += 1
+    if total == len(ids) and len(values) <= 16384:
+        conn.info["biobank.filtered_ids"] = key, ids
+    return total, selected or last
+
+
 def page_questions(query, snapshot, *, page, page_size=20, descending=True,
-                   single_scan=False):
+                   single_scan=False, summary_query=None):
     """Page an unjoined Question query with WHERE filters, preserving loaders.
 
     Relationship predicates remain EXISTS/IN subqueries, as used by the list
@@ -112,7 +162,10 @@ def page_questions(query, snapshot, *, page, page_size=20, descending=True,
     requested = max(1, min(int(page), _MAX_SQLITE_INTEGER))
     columns = library_list_order(db, descending=descending, order_plan=snapshot.order_plan)
 
-    if single_scan and supports_materialized_cte(db):
+    loader = summary_query if summary_query is not None else query
+    if summary_query is not None and query.whereclause is not None and snapshot.fresh_read:
+        total, ids = _filtered_page(query, snapshot, columns, requested, size)
+    elif single_scan and supports_materialized_cte(db):
         # Scalar CTEs deliberately have no ORM loader options. The same filtered
         # Query supplies both the predicates and, later, the loaded Question rows.
         key = snapshot.order_plan.sequence_key if snapshot.order_plan.custom else Question.created_at
@@ -143,4 +196,4 @@ def page_questions(query, snapshot, *, page, page_size=20, descending=True,
             Question.id).order_by(*columns).offset((current - 1) * size).limit(size).all()]
                if total else [])
     pages = max(1, (total + size - 1) // size)
-    return QuestionPage(_hydrate(query, ids), total, min(requested, pages), size, pages)
+    return QuestionPage(_hydrate(loader, ids), total, min(requested, pages), size, pages)

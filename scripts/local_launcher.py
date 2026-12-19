@@ -31,6 +31,18 @@ IMPORT_CHECK = (
     "requests,PIL,docx,lxml,defusedxml,exceptiongroup,sniffio;"
     "import pymupdf as fitz"
 )
+# The portable interpreter performs the same preflight in the process that
+# serves the app. An import failure occurs before main opens the data folder.
+# Keep launcher imports (especially mathbank.paths) out of this process so
+# DataSession resolves any pending directory change before paths are frozen.
+PORTABLE_SERVER = f"""import sys
+try:
+    {IMPORT_CHECK}
+except Exception:
+    print("请重新解压完整的 BioBank Windows 程序包，核对以下运行组件。", file=sys.stderr)
+    raise
+uvicorn.main()
+"""
 
 
 class LauncherError(RuntimeError):
@@ -107,18 +119,18 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def read_local(route: str) -> bytes:
+def read_local(route: str, *, timeout: float = 2) -> bytes:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
-    with opener.open(BASE_URL + route, timeout=2) as response:
+    with opener.open(BASE_URL + route, timeout=timeout) as response:
         raw = response.read(1024 * 1024 + 1)
         if len(raw) > 1024 * 1024:
             raise ValueError("local response too large")
         return raw
 
 
-def read_json(route: str):
+def read_json(route: str, *, timeout: float = 2):
     # Local service requests must not go through a system/network proxy.
-    return json.loads(read_local(route))
+    return json.loads(read_local(route, timeout=timeout))
 
 
 def runtime_is_busy(root: Path) -> bool:
@@ -348,11 +360,16 @@ def ensure_dependencies(root: Path, python: Path) -> None:
 
 
 def wait_until_ready(child, launch_id: str, timeout: float = 60) -> tuple[bool, str]:
-    deadline = time.monotonic() + timeout
+    started = time.monotonic()
+    deadline = started + timeout
     detail = "服务尚未响应"
     while time.monotonic() < deadline:
         try:
-            health = read_json("/healthz")
+            # A refused Windows loopback connection can linger for two
+            # seconds. Keep early polls short; allow slow responses during
+            # long migrations or when the machine is under heavy load.
+            early = time.monotonic() - started < 15
+            health = read_json("/healthz", timeout=0.16 if early else 2)
             if isinstance(health, dict) and health.get("ready") is True:
                 if health.get("server_instance_id") == launch_id:
                     # Windows venv may delegate to another Python process. The
@@ -365,7 +382,7 @@ def wait_until_ready(child, launch_id: str, timeout: float = 60) -> tuple[bool, 
             detail = str(exc)
         if child.poll() not in (None, 0):
             return False, f"服务进程已退出（退出码 {child.returncode}）：{detail}"
-        time.sleep(0.5)
+        time.sleep(0.08 if early else 0.5)
     return False, f"等待服务启动超过 {int(timeout)} 秒：{detail}"
 
 
@@ -375,7 +392,8 @@ def start_server(root: Path, python: Path) -> None:
     launch_id = uuid.uuid4().hex
     environment = os.environ.copy()
     environment["MATHBANK_LAUNCH_ID"] = launch_id
-    command = [str(python), "-u", "-m", "uvicorn", "main:app",
+    entry = ["-c", PORTABLE_SERVER] if environment.get("MATHBANK_PORTABLE_RUNTIME") == "1" else ["-m", "uvicorn"]
+    command = [str(python), "-u", *entry, "main:app",
                "--host", "127.0.0.1", "--port", str(PORT)]
     options = {}
     if os.name == "nt":
@@ -449,7 +467,7 @@ def _wait_for_close(root):
     while runtime_is_busy(root):
         if time.monotonic()>=deadline:
             raise LauncherError("资料仍在写入，待完成后请再次启动。")
-        time.sleep(.35)
+        time.sleep(.1)
 
 
 def run_launcher(root: Path = PROJECT_ROOT, *, resume="") -> None:
@@ -502,10 +520,14 @@ def run_launcher(root: Path = PROJECT_ROOT, *, resume="") -> None:
             unavailable.add(preferred)
             _choose_another_port(ports, unavailable, preferred)
         python, backup = prepare_python(root)
-        ensure_dependencies(root, python)
+        update = root / ".system_generated/updates/pending.json"
+        if os.environ.get("MATHBANK_PORTABLE_RUNTIME") != "1" or update.exists():
+            # Source environments may require installation. Updates also
+            # need the existing runtime before starting the new server.
+            ensure_dependencies(root, python)
         from scripts.install_program import recover
         recover(root)
-        if (root / ".system_generated/updates/pending.json").exists():
+        if update.exists():
             print("正在校验并应用已下载的更新，请等待题库启动。", flush=True)
             run_checked([str(python), "-B", "-X", "utf8", "-m", "scripts.apply_update"], root, "更新准备遇到问题")
         while True:

@@ -301,17 +301,26 @@
             if (!dialog.open) return;
             const papers = index.papers.filter(p=>p.kind==='source');
             const picker = BioSources.paperFilter(filterHost,{papers,search,onChange:paint,state:{sort:'year_desc'}});
+            const choices = new Map();
             function paint() {
-                const rows = document.createDocumentFragment();
+                const rows = [];
                 for (const p of picker.filter()) {
-                    const id = p.key.slice(7), title = BioSources.corrected(p.title);
-                    const choose = button('',()=>{ select(id,title); dialog.close(); });
-                    choose.setAttribute('aria-pressed', String(id===current));
-                    choose.disabled = !p.count;
-                    choose.append(node('strong',title),node('span',codeOf(id)+' · '+picker.summary(p)));
-                    rows.append(choose);
+                    let choose = choices.get(p);
+                    const id = p.key.slice(7);
+                    if (!choose) {
+                        const title = BioSources.corrected(p.title);
+                        choose = button('',()=>{ select(id,title); dialog.close(); });
+                        choose.setAttribute('aria-pressed', String(id===current));
+                        choose.disabled = !p.count;
+                        choose.append(node('strong',title),node('span'));
+                        choices.set(p,choose);
+                    }
+                    const info = codeOf(id)+' · '+picker.summary(p);
+                    if (choose.lastChild.textContent !== info) choose.lastChild.textContent = info;
+                    rows.push(choose);
                 }
-                list.replaceChildren(rows.childNodes.length ? rows : node('p','匹配原卷 0 份'));
+                if (!rows.length) rows.push(node('p','匹配原卷 0 份'));
+                replaceListRows(list,rows);
             }
             search.oninput=paint;
             paint();
@@ -1533,6 +1542,11 @@
     }
 
     const archiveKey = id => 'source:' + id;
+    function replaceListRows(list, rows) {
+        if (list.childElementCount !== rows.length || rows.some((row,i)=>list.children[i] !== row)) {
+            list.replaceChildren(...rows);
+        }
+    }
     const codeOf = id => window.Campus?.paperCode?.(archiveKey(id)) || id;
     const usageOf = id => window.Campus?.usage?.(archiveKey(id)) || {count: 0, lastDate: ''};
     const favoriteKey = 'biobank.archive.favorites';
@@ -1540,6 +1554,7 @@
     window.addEventListener?.('biobank-preference', ({detail}) => {
         if (detail === favoriteKey) {
             favoritePapers = null;
+            if (document.body.dataset.workspace !== 'originals') return;
             if (activeScope === 'star') loadPapers({refreshDetail:false});
             else refreshStars();
         }
@@ -1578,6 +1593,7 @@
     function refreshStars() {
         for (const control of document.querySelectorAll('#originalsWorkspaceSection [data-ph-star]')) {
             const starred = favoriteSet().has(control.dataset.phStar);
+            if (control.getAttribute('aria-pressed') === String(starred)) continue;
             const title = starred ? '取消收藏' : '收藏原卷';
             control.setAttribute('aria-pressed', String(starred));
             control.setAttribute('aria-label', title);
@@ -1648,7 +1664,7 @@
         byId('phYearsSummary').hidden = mode !== 'many';
     }
 
-    function addArchiveControls(reload) {
+    function addArchiveControls(reload, schedule) {
         const form = byId('bioPapersForm');
         const head = node('div', '', 'ph-head');
         const scope = node('div', '', 'ph-tabs');
@@ -1719,12 +1735,7 @@
                 field.step = id === 'phCoefficient' ? '0.001' : '1';
                 field.placeholder = placeholder;
                 field.setAttribute('aria-label', title + placeholder);
-                field.oninput = () => {
-                    clearTimeout(archiveSearchTimer);
-                    window.BankDelete.suspendArchives();
-                    byId('bioAnalyzeFilteredPapers').disabled = true;
-                    archiveSearchTimer = setTimeout(reload, 240);
-                };
+                field.oninput = schedule;
                 if (pair.childNodes.length) pair.append(node('span', '至'));
                 pair.append(field);
             }
@@ -1774,20 +1785,36 @@
         return filter;
     }
 
+    const archiveSearchIndex = new WeakMap();
     function filterArchive(papers, criteria) {
         const terms = (criteria.get('keyword') || '').split(/\s+/).map(BioSources.searchTerm).filter(Boolean);
+        const sources = {include:criteria.getAll('bio_source'),exclude:criteria.getAll('bio_exclude_source')};
+        const year = criteria.get('year'), unknown = criteria.has('unknown_year');
+        const from = criteria.get('year_from'), to = criteria.get('year_to');
+        const kind = criteria.get('paper_kind'), level = criteria.get('paper_level');
+        const low = Number(criteria.get('coefficient_min') ?? 0), high = Number(criteria.get('coefficient_max') ?? 1);
+        if (!(0 <= low && low <= high && high <= 1)) throw Error('难度系数范围为 0 至 1，起点应小于等于终点。');
+        if (from && to && +from > +to) throw Error('请选择早于或等于结束年份的起始年份。');
         const matchRange = (id, value) => {
             const min = criteria.get(id+'Min'), max = criteria.get(id+'Max');
             if (!min && !max) return true;
             return value != null && (!min || value >= +min) && (!max || value <= +max);
         };
         const result = papers.filter(p => {
+            if (unknown && p.year != null || year && String(p.year) !== year) return false;
+            if ((from || to) && (p.year == null || from && p.year < +from || to && p.year > +to)) return false;
+            if (kind && p.paper_kind !== kind || level && p.difficulty_level !== level) return false;
+            if (!matchRange('phCoefficient',p.difficulty_coefficient) || !BioSources.matches(sources,p)) return false;
             if (yearMode === 'many' && multiYears.size && !multiYears.has(String(p.year ?? 'unknown'))) return false;
             if (activeScope === 'star' && !favoriteSet().has(p.id)) return false;
             if (activeScope === 'used' && !usageOf(p.id).count) return false;
             if (activeScope === 'fresh' && usageOf(p.id).count) return false;
             if (terms.length) {
-                const target = [p.title, BioSources.corrected(p.title), BioSources.labelsForSearch(p), p.id, codeOf(p.id), p.year??''].join(' ').normalize('NFKC').toLowerCase().replace(/\s/g,'');
+                let target = archiveSearchIndex.get(p);
+                if (!target) {
+                    target = [p.title, BioSources.corrected(p.title), BioSources.labelsForSearch(p), p.id, codeOf(p.id), p.year??''].join(' ').normalize('NFKC').toLowerCase().replace(/\s/g,'');
+                    archiveSearchIndex.set(p,target);
+                }
                 if (!terms.every(t=>target.includes(t))) return false;
             }
             return matchRange('phCount', p.expected_count)
@@ -1795,12 +1822,26 @@
                 && matchRange('phRatio', p.question_count ? 100*p.visual_count/p.question_count : null);
         });
         const sort = byId('bioPapersSort').value;
+        // The API's default order supplies the tie-breaks for every stable sort.
+        if (sort === 'year_asc') result.sort((a,b)=>(a.year ?? Infinity)-(b.year ?? Infinity));
+        if (sort === 'count_desc') result.sort((a,b)=>b.expected_count-a.expected_count);
+        if (sort === 'difficulty_asc' || sort === 'difficulty_desc') {
+            const direction = sort === 'difficulty_asc' ? 1 : -1;
+            result.sort((a,b)=>Number(a.difficulty_coefficient == null)-Number(b.difficulty_coefficient == null)
+                || direction*(a.difficulty_coefficient-b.difficulty_coefficient));
+        }
+        if (sort === 'title_asc') {
+            // SQLite NOCASE folds ASCII letters only.
+            const titles = new Map(result.map(p=>[p,p.title.replace(/[A-Z]/g,letter=>letter.toLowerCase())]));
+            result.sort((a,b)=>titles.get(a) < titles.get(b) ? -1 : titles.get(a) > titles.get(b) ? 1 : 0);
+        }
         if (sort === 'recent') result.sort((a,b)=>String(usageOf(b.id).lastDate || '').localeCompare(usageOf(a.id).lastDate || ''));
         if (sort === 'used') result.sort((a,b)=>usageOf(b.id).count-usageOf(a.id).count);
         return result;
     }
 
     function markArchiveSelection(entry, selected) {
+        if (entry.getAttribute('aria-pressed') === String(selected)) return;
         entry.setAttribute('aria-pressed', String(selected));
         if (selected) entry.setAttribute('aria-current', 'true');
         else entry.removeAttribute('aria-current');
@@ -1897,7 +1938,7 @@
 
     function mountArchiveFilters() {
         const reload = () => loadPapers({refreshDetail: false});
-        addArchiveControls(reload);
+        addArchiveControls(reload, schedule);
         byId('bioPapersForm').addEventListener('submit', event => {
             event.preventDefault();
             reload();
@@ -1913,14 +1954,13 @@
             reload();
         });
         const search = byId('bioPapersTitle');
-        const schedule = event => {
+        function schedule(event) {
             clearTimeout(archiveSearchTimer);
             ++papersLoad;
-            archiveListRequest?.abort();
             byId('bioAnalyzeFilteredPapers').disabled = true;
             window.BankDelete.suspendArchives();
-            if (!event?.isComposing) archiveSearchTimer = setTimeout(reload, event?.target===search ? 150 : 250);
-        };
+            if (!event?.isComposing) archiveSearchTimer = setTimeout(reload, event?.target ? 55 : 250);
+        }
         // Let both clicks settle before making a single filtered request.
         archiveSources = BioSources.mountArchive(byId('bioPapersSource'), {onChange:schedule});
         search.addEventListener('input', schedule);
@@ -1934,7 +1974,14 @@
         });
     }
 
+    const archiveCards = new WeakMap();
     function renderArchiveEntry(paper, selected) {
+        const usage = usageOf(paper.id);
+        const cached = archiveCards.get(paper);
+        if (cached && cached.count === usage.count && cached.date === usage.lastDate) {
+            markArchiveSelection(cached.entry, paper.id === selected.id);
+            return cached.entry;
+        }
         const entry = button('', () => {
             if (loadedArchivePaperId !== paper.id) loadPaper(paper.id);
             const view = byId('originalsWorkspaceSection');
@@ -1946,7 +1993,6 @@
         entry.dataset.paperId = paper.id;
         markArchiveSelection(entry, paper.id === selected.id);
         const size = paper.expected_count ?? paper.question_count;
-        const usage = usageOf(paper.id);
         const top = node('span', '', 'ph-card-top');
         top.append(node('span', codeOf(paper.id), 'ph-code'), node('span', yearLabel(paper.year)));
         const info = node('span', '', 'ph-card-meta');
@@ -1957,42 +2003,85 @@
         if (usage.count) info.append(node('span', '成绩 ' + usage.count + ' 次', 'ph-highlight'));
         entry.append(top, node('strong', BioSources.corrected(paper.title)), info);
         if (usage.count && usage.lastDate) entry.append(node('span', '最近成绩 ' + usage.lastDate, 'ph-card-date'));
+        archiveCards.set(paper, {entry,count:usage.count,date:usage.lastDate});
         return entry;
     }
 
+    // Retain the full index and at most one question-level result for this visit.
+    // Each result stays in the API's order, even while the user sorts or narrows it.
+    let archiveIndex, archiveItemQuery, archiveNeedsDetail = false;
+    function invalidateArchive() {
+        ++papersLoad;
+        clearTimeout(archiveSearchTimer);
+        archiveSearchTimer = null;
+        archiveIndex = archiveItemQuery = null;
+        archiveListRequest?.controller.abort();
+        archiveListRequest = null;
+        if (archiveDetailRequest) {
+            ++paperLoad;
+            archiveDetailRequest.abort();
+            archiveDetailRequest = null;
+        }
+        archiveNeedsDetail = true;
+    }
+    window.addEventListener?.('mathbank-question-mutated', () => {
+        if (document.body.dataset.workspace === 'originals') loadPapers();
+        else invalidateArchive();
+    });
+
     async function loadPapers({refreshDetail = true} = {}) {
         const restoring = pendingRestore;
-        if (restoring || openRequested) refreshDetail = true;
+        if (refreshDetail) invalidateArchive();
+        refreshDetail ||= archiveNeedsDetail || !!restoring || !!openRequested;
         clearTimeout(archiveSearchTimer);
+        archiveSearchTimer = null;
         const generation = ++papersLoad;
         const detailAtStart = paperLoad;
-        archiveListRequest?.abort();
-        const request = new AbortController();
-        archiveListRequest = request;
         const list = byId('bioPapersList');
         const topAtRequest = list.scrollTop;
         const status = byId('bioPapersStatus');
         const analyze = byId('bioAnalyzeFilteredPapers');
-        analyze.disabled = true;
-        window.BankDelete.suspendArchives();
-        archiveResultIds = [];
-        status.textContent = '正在查找原卷…';
         const params = archiveParams();
         const criteria = archiveCriteria(params);
+        const query = new URLSearchParams({metrics:'true'});
+        for (const key of ['item_type','item_difficulty','visual','topic_role','topic_path']) {
+            if (params.has(key)) query.set(key,params.get(key));
+        }
+        const key = query.toString();
+        if (archiveListRequest && archiveListRequest.key !== key) {
+            archiveListRequest.controller.abort();
+            archiveListRequest = null;
+        }
         try {
-            // Resolve grade badges and the original list together for a single render.
-            const [data] = await Promise.all([
-                getJson(`/api/bio/papers?${params}`, {signal: request.signal}),
-                refreshDetail ? window.Campus?.refresh?.(false,false)?.catch(()=>{}) : null
-            ]);
-            if (generation !== papersLoad) return;
-            refreshArchiveOptions(data);
-            // Removing the last paper of a year can reset its select option.
-            if (archiveParams().toString() !== params.toString()) return loadPapers({refreshDetail});
+            const all = key === 'metrics=true';
+            let source = all ? archiveIndex : archiveItemQuery?.key === key ? archiveItemQuery.data : null;
+            if (!source) {
+                analyze.disabled = true;
+                window.BankDelete.suspendArchives();
+                archiveResultIds = [];
+                status.textContent = '正在查找原卷…';
+                if (!archiveListRequest) {
+                    const controller = new AbortController();
+                    const pending = Promise.all([
+                        getJson(`/api/bio/papers?${query}`, {signal: controller.signal}),
+                        refreshDetail ? window.Campus?.refresh?.(false,false)?.catch(()=>{}) : null
+                    ]);
+                    archiveListRequest = {key,controller,pending};
+                }
+                [source] = await archiveListRequest.pending;
+                if (generation !== papersLoad) return;
+                archiveListRequest = null;
+                if (all) archiveIndex = source;
+                else archiveItemQuery = {key,data:source};
+                refreshArchiveOptions(source);
+                // Year or source choices may have changed after a deletion.
+                if (archiveParams().toString() !== params.toString()) return loadPapers({refreshDetail:false});
+            }
+            const data = {...source,papers:filterArchive(source.papers,criteria)};
             const requested = openRequested;
             openRequested = '';
             pendingRestore = null;
-            data.papers = filterArchive(data.papers, criteria);
+            archiveNeedsDetail = false;
             archiveMatches = new Map(data.papers.map(p=>[p.id,p]));
             const selected = requested && !restoring ? archiveMatches.get(requested)
                 : archiveMatches.get(requested || activeArchivePaperId) || data.papers[0];
@@ -2011,10 +2100,12 @@
                     detail.append(node('p', codeOf(requested) + ' · 原卷档案待恢复'));
                 }
             }
-            const rows = window.BankDelete.archiveRows(data.papers, criteria, paper => renderArchiveEntry(paper, selected || {}));
-            rows.forEach((row,index)=>row.append(starButton(data.papers[index].id)));
             const previousTop = list.scrollTop;
-            list.replaceChildren(...rows);
+            const rows = window.BankDelete.archiveRows(data.papers, criteria, paper => renderArchiveEntry(paper, selected || {}));
+            rows.forEach((row,index)=>{
+                if (!row.lastElementChild.hasAttribute('data-ph-star')) row.append(starButton(data.papers[index].id));
+            });
+            replaceListRows(list,rows);
             refreshStars();
             if (!rows.length) {
                 const empty = node('div','','ph-empty');
@@ -2054,9 +2145,12 @@
                 archiveReader.refresh();
             }
         } catch (error) {
-            if (generation === papersLoad && error.name !== 'AbortError') status.textContent = error.message;
-        } finally {
-            if (archiveListRequest === request) archiveListRequest = null;
+            if (generation !== papersLoad) return;
+            archiveListRequest = null;
+            analyze.disabled = true;
+            window.BankDelete.suspendArchives();
+            archiveResultIds = [];
+            if (error.name !== 'AbortError') status.textContent = error.message;
         }
     }
 
@@ -2272,6 +2366,7 @@
         const host = node('div', '', 'bio-original-questions');
         detail.append(toolbar, host);
         let page = 0, matchesOnly = false, continuous = false, matches = null, initialized = false;
+        let displayedInfo, displayedCount, displayedDate;
         const nextTarget = requestedQuestion?.paper === id ? requestedQuestion.id : null;
         if (nextTarget) requestedQuestion = null;
 
@@ -2341,8 +2436,12 @@
 
         function refresh() {
             const usage = usageOf(id);
-            results.replaceChildren(icon('chart-column'), '成绩分析' + (usage.count ? ' · ' + usage.count : ''));
             const info = archiveMatches.get(id);
+            if (initialized && displayedInfo === info && displayedCount === usage.count && displayedDate === usage.lastDate) return;
+            displayedInfo = info;
+            displayedCount = usage.count;
+            displayedDate = usage.lastDate;
+            results.replaceChildren(icon('chart-column'), '成绩分析' + (usage.count ? ' · ' + usage.count : ''));
             label.firstElementChild.textContent = codeOf(id);
             counts.replaceChildren(node('span', '原卷 ' + expected + ' 题'));
             if (expected !== questions.length) counts.append(node('span','在库 ' + questions.length + ' 题'));
@@ -2423,7 +2522,7 @@
             byId('phMore').setAttribute('aria-expanded', String(view.advanced));
         },
         refreshUsage: () => {
-            if (archiveListRequest && !archiveResultIds.length) return;
+            if (archiveListRequest || archiveSearchTimer) return;
             if (document.body.dataset.workspace === 'originals') return loadPapers({refreshDetail:false});
         },
     };
@@ -2438,9 +2537,10 @@
         const generation = ++paperLoad;
         activeArchivePaperId = id;
         loadedArchivePaperId = null;
-        byId('bioPapersList').querySelectorAll('button[data-paper-id]').forEach(button => {
-            markArchiveSelection(button, button.dataset.paperId === id);
-        });
+        const current = byId('bioPapersList').querySelector('button[data-paper-id][aria-current=true]');
+        const next = archiveCards.get(archiveMatches.get(id))?.entry;
+        if (current && current !== next) markArchiveSelection(current,false);
+        if (next) markArchiveSelection(next,true);
         const detail = byId('bioPaperDetail');
         detail.hidden = false;
         archiveReader = null;

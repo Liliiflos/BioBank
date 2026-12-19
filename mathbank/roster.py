@@ -257,10 +257,36 @@ def students():
         return _reply(students=_directory(db))
 
 
+def _dashboard(db):
+    """One snapshot for the two home charts and the four latest exam links."""
+    from mathbank.scores import _points
+    today = _today()
+    students = [dict(id=row["id"], currentGrade=grade_at(dict(row), today)[0],
+                     competitionClass=row["competitionClass"])
+                for row in db.execute("SELECT id, grade, gradeHistory, competitionClass FROM students ORDER BY rowid")]
+    # The heat map uses the last ten scored exams. The recent list also
+    # includes empty exams, with the same tie-break as scores._list_exams.
+    fields = """SELECT id, name, date, total,
+                (SELECT count(*) FROM exam_marks WHERE examId=e.id) AS n
+                FROM exam_results e WHERE deleted=0"""
+    exams = [dict(id=eid, name=name, date=day, totalScore=_points(total), count=n)
+             for eid, name, day, total, n in db.execute(fields+" ORDER BY date,rowid")]
+    latest = [e["id"] for e in exams if e["count"] and e["totalScore"] > 0][-10:]
+    rows = []
+    if latest:
+        slots = ",".join("?" for _ in latest)
+        rows = [dict(studentId=sid, examId=eid, rawScore=_points(raw))
+                for sid, eid, raw in db.execute(
+                    f"SELECT studentId, examId, raw FROM exam_marks WHERE examId IN ({slots}) ORDER BY rowid", latest)]
+    return dict(students=students, exams=exams, scores=rows)
+
+
 @router.get("/summary")
-def summary():
+def summary(dashboard: bool = False):
     from mathbank import scores
     with _connect() as db:
+        if dashboard:
+            return _reply(**_dashboard(db))
         # Keep revisions consistent with the results page, without loading question snapshots.
         exams = list(reversed(scores._list_exams(db)))
         rows = [dict(studentId=sid, examId=eid, rawScore=scores._points(raw), grade=grade, competitionClass=group)

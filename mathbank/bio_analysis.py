@@ -7,6 +7,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .bio_taxonomy import primary_topic_ids, topic_index
+from .bio_archive import cached_projection
 from .paper_layout import MAX_PAPER_QUESTIONS
 from .database import (
     BioQuestionOrigin, BioQuestionProfile, BioQuestionTopic, BioSourcePaper,
@@ -31,12 +32,39 @@ def question_usage(question_id: int, db: Session = Depends(get_db)):
     ]}
 
 
+def _recent_papers(db):
+    """The dashboard links to three originals, or saved papers in an empty archive."""
+    originals = db.query(func.count(BioSourcePaper.id)).scalar()
+    saved = db.query(func.count(Paper.id)).scalar()
+    if originals:
+        rows = db.query(BioSourcePaper.id, BioSourcePaper.title, BioSourcePaper.year).order_by(
+            BioSourcePaper.year.desc(), BioSourcePaper.title.desc(), BioSourcePaper.id.desc()).limit(3).all()
+        counts = dict(db.query(BioQuestionOrigin.paper_id, func.count()).filter(
+            BioQuestionOrigin.paper_id.in_([r.id for r in rows])).group_by(BioQuestionOrigin.paper_id).all())
+        items = [dict(key=f"source:{pid}", kind="source", title=title, year=year,
+                      count=counts.get(pid, 0)) for pid, title, year in reversed(rows)]
+    else:
+        rows = db.query(Paper.id, Paper.title, Paper.created_at).order_by(
+            Paper.created_at.desc(), Paper.id.desc()).limit(3).all()
+        counts = dict(db.query(PaperQuestion.paper_id, func.count()).filter(
+            PaperQuestion.paper_id.in_([r.id for r in rows])).group_by(PaperQuestion.paper_id).all())
+        items = [dict(key=f"saved:{pid}", kind="saved", title=title, year=created.year if created else None,
+                      count=counts.get(pid, 0)) for pid, title, created in reversed(rows)]
+    return dict(papers=items, original_count=originals, saved_count=saved)
+
+
 @router.get("/analysis/papers")
-def paper_index(db: Session = Depends(get_db)):
+def paper_index(db: Session = Depends(get_db), dashboard: bool = False):
+    if dashboard:
+        return _recent_papers(db)
+    return cached_projection(db, "analysis_papers", lambda: _all_papers(db))
+
+
+def _all_papers(db):
     originals = (
         db.query(BioSourcePaper, func.count(BioQuestionOrigin.question_id))
         .outerjoin(BioQuestionOrigin, BioSourcePaper.id == BioQuestionOrigin.paper_id)
-        .group_by(BioSourcePaper.id).order_by(BioSourcePaper.year, BioSourcePaper.title)
+        .group_by(BioSourcePaper.id).order_by(BioSourcePaper.year, BioSourcePaper.title, BioSourcePaper.id)
     )
     saved = (
         db.query(Paper.id, Paper.title, Paper.created_at, func.count(PaperQuestion.id))
@@ -123,12 +151,17 @@ def paper_coverage(paper: list[str] = Query(default=[]), cart: list[int] = Query
 @router.get("/analysis/subjects")
 def subject_overview(db: Session = Depends(get_db)):
     """Dashboard counts are distinct bank questions grouped by their primary topic."""
+    return cached_projection(db, "dashboard_subjects", lambda: _subject_counts(db))
+
+
+def _subject_counts(db):
     counts = defaultdict(int)
     index = topic_index()
+    primary = primary_topic_ids()
     rows = db.query(BioQuestionTopic.topic_id, func.count()).filter(
         BioQuestionTopic.role == "primary").group_by(BioQuestionTopic.topic_id)
     for topic_id, count in rows:
-        if topic_id in primary_topic_ids():
+        if topic_id in primary:
             counts[index[topic_id]["discipline"]] += count
     return {"counts": counts}
 
