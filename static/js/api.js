@@ -1205,7 +1205,9 @@
                     window.MathBankDocumentImportSession?.refreshCatalogs();
                     window.refreshParsedClassificationReviews?.();
                     populateFilterDropdowns();
-                    if (typeof window.loadKnowledgePointCatalog === 'function') {
+                    // The full detail catalogue is needed by the editor and filters.
+                    // Their open handlers request it when first used from the dashboard.
+                    if (document.body.dataset.workspace !== 'dashboard' && typeof window.loadKnowledgePointCatalog === 'function') {
                         window.loadKnowledgePointCatalog().catch(error => console.warn('知识点目录暂不可用', error));
                     }
                     if (subdivisions && subdivisions.version_changed) {

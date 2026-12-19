@@ -26,7 +26,7 @@
     let editorCatalog;
     let refreshEditorTopicPicker = () => {};
     let focusEditorTopicPicker = () => {};
-    let taxonomyRequest;
+    let taxonomyRequest, taxonomyResource;
     let secondarySections = new Set();
     const secondaryOnly = id => Boolean(id) && secondarySections.has(id.split('.').slice(0, 2).join('.'));
     let papersLoad = 0;
@@ -67,9 +67,18 @@
         return data;
     }
 
+    // Read-only charts use the same data as the stricter editor catalogue.
+    function taxonomyData() {
+        if (!taxonomyResource) {
+            taxonomyResource = getJson('/api/bio/taxonomy', {cache:'no-store'})
+                .catch(error=>{ taxonomyResource=null; throw error; });
+        }
+        return taxonomyResource;
+    }
+
     function getTaxonomy() {
         if (!taxonomyRequest) {
-            taxonomyRequest = getJson('/api/bio/taxonomy', {cache: 'no-store'})
+            taxonomyRequest = taxonomyData()
                 .then(catalog => {
                     if (Number.isInteger(catalog?.version) && catalog.version < 5) {
                         const error = new Error(`当前服务使用第 ${catalog.version} 版知识点目录。通过「关闭题库」和「启动题库系统.bat」重启后可加载考查范围修订版。`);
@@ -85,7 +94,7 @@
                     return catalog;
                 })
                 .catch(error => {
-                    taxonomyRequest = null;
+                    taxonomyRequest = taxonomyResource = null;
                     throw error;
                 });
         }
@@ -1910,7 +1919,7 @@
             archiveListRequest?.abort();
             byId('bioAnalyzeFilteredPapers').disabled = true;
             window.BankDelete.suspendArchives();
-            if (!event?.isComposing) archiveSearchTimer = setTimeout(reload, 250);
+            if (!event?.isComposing) archiveSearchTimer = setTimeout(reload, event?.target===search ? 150 : 250);
         };
         // Let both clicks settle before making a single filtered request.
         archiveSources = BioSources.mountArchive(byId('bioPapersSource'), {onChange:schedule});
@@ -1971,7 +1980,11 @@
         const params = archiveParams();
         const criteria = archiveCriteria(params);
         try {
-            const data = await getJson(`/api/bio/papers?${params}`, {signal: request.signal});
+            // Resolve grade badges and the original list together for a single render.
+            const [data] = await Promise.all([
+                getJson(`/api/bio/papers?${params}`, {signal: request.signal}),
+                refreshDetail ? window.Campus?.refresh?.(false,false)?.catch(()=>{}) : null
+            ]);
             if (generation !== papersLoad) return;
             refreshArchiveOptions(data);
             // Removing the last paper of a year can reset its select option.
@@ -2446,7 +2459,7 @@
     }
 
     window.BioBank = {
-        getTaxonomy, mountFilters, appendParams, filterChips, clearFilters, hydrateEditor, editorValue,
+        getTaxonomy, taxonomyData, mountFilters, appendParams, filterChips, clearFilters, hydrateEditor, editorValue,
         matchesSource: (scope, name) => BioSources.matches(sourceFilters[scope], name),
         editorDraftValue, editorAssessment, validateAssessment, validateEditorTopics, focusEditorTopicPicker: () => focusEditorTopicPicker(),
         appendQuestionBadges, editorCitation, validateEditorCitation, citationIssues, savedCitation,

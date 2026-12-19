@@ -8,7 +8,7 @@ let bankQuestionsLoadSequence = 0;
 let lastBankCriteria = '';
 let bankQuestionsRetryTimer = null;
 let sidebarSearchTimer = null;
-const SIDEBAR_SEARCH_DELAY_MS = 300;
+const SIDEBAR_SEARCH_DELAY_MS = 180;
 
 function cancelPendingSidebarSearch() {
     if (sidebarSearchTimer !== null) clearTimeout(sidebarSearchTimer);
@@ -1705,8 +1705,10 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             setupRealtimePreviews();
             backupEditorState(null, null);
             updateDraftCountBadge();
-            loadQuestions();
         }, { once: true });
+        window.ensureQuestionList = () => {
+            if (!bankQuestionsLoadSequence && activeSidebarTab === 'bank') loadQuestions();
+        };
         document.addEventListener('input', event => {
             if (event.target.closest && event.target.closest('#editorSection')) refreshEditorFeedback();
         });

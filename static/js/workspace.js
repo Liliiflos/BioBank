@@ -77,7 +77,11 @@
         updateNavigation(workspaceId, workspaceName);
         document.body.dataset.workspace = workspaceId;
         const target = workspaceIds.includes(workspaceId) ? workspaceId : 'bank';
-        if (target === 'bank') window.closeBankDetail?.();
+        if (target === 'bank') {
+            window.closeBankDetail?.();
+            window.ensureQuestionList?.();
+            window.loadKnowledgePointCatalog?.().catch(()=>{});
+        }
         for (const id of workspaceIds) {
             document.getElementById(`${id}WorkspaceSection`)?.classList.toggle('hidden', id !== target);
         }

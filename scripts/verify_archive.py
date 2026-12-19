@@ -57,6 +57,23 @@ def verify(work, print_files=False):
             check.assertSetEqual(set(report["sources"]), set(report["source_counts"]))
             check.assertEqual(query(bio_exclude_source=["校本"])["matched"], 2)
             check.assertEqual(query(paper_kind="single")["matched"], 3)
+            # Exercise cache invalidation from a second physical connection.
+            def first_metrics():
+                return next(p for p in query()["papers"] if p["id"] == first)
+
+            before = first_metrics()
+            check.assertEqual(before["difficulty_counts"]["medium"], 1)
+            before["difficulty_counts"]["medium"] = -1
+            check.assertEqual(first_metrics()["difficulty_counts"]["medium"], 1)
+            with db.SessionLocal() as other:
+                qid = other.query(db.BioQuestionOrigin.question_id).filter_by(paper_id=first).scalar()
+                other.get(db.Question, qid).difficulty = "hard"
+                other.commit()
+                check.assertEqual(first_metrics()["difficulty_counts"]["hard"], 1)
+                other.get(db.Question, qid).difficulty = "medium"
+                other.commit()
+                check.assertEqual(first_metrics()["difficulty_counts"]["medium"], 1)
+            check.assertEqual(first_metrics(), query(bio_source=["校本"])["papers"][0])
             for pid, count in [(second, 1), (third, 6)]:
                 for index, topic in enumerate(topic_ids[:count], 2):
                     row = db.Question(content="测试题", difficulty="hard")

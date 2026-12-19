@@ -118,6 +118,13 @@ body[data-workspace=export] #appContentShell header .ex-header{display:none}
 #dataLocationView input{flex:1;min-width:min(100%,280px);max-width:100%}
 #dataLocationView button:disabled{opacity:.6}
 #locationStatus:not(:empty){color:var(--camp-alert);padding-top:12px}
+#dataLocationView #locationStatus:not(:empty){overflow-wrap:anywhere;padding:12px 14px;background:var(--camp-soft);border-radius:10px;margin:12px 0;line-height:1.6}
+#dataLocationView #locationStatus.is-success{color:var(--camp-accent);font-weight:600}
+#dataLocationView .storage-check{margin-top:12px}
+dialog.storage-restarting .storage-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:20px}
+dialog.storage-restarting button{padding:10px 16px;border:1px solid var(--camp-edge);border-radius:9px;background:var(--camp-surface);color:var(--camp-ink);cursor:pointer}
+dialog.storage-restarting button.primary{color:#fff;background:var(--camp-cta);border-color:transparent}
+dialog.storage-restarting progress{display:block;width:100%;height:6px;margin:18px 0;accent-color:var(--camp-accent)}
 #dataLocationView .storage-check{padding:18px;border-radius:12px;background:var(--camp-bg);overflow-wrap:anywhere}
 #dataLocationView .storage-actions{margin-top:15px}
 #dataLocationView .storage-counts{display:flex;gap:12px 24px;flex-wrap:wrap;margin:12px 0}

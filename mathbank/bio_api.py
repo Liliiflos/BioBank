@@ -449,7 +449,7 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
             schedule_export(background_tasks, operation="bio_paper_import")
         return {**summary(package), "imported": imported, "existing": existing, "duplicate_questions": duplicates}
 
-    def paper_metrics(papers, db, item_type, item_difficulty, visual, topic_path, topic_role):
+    def paper_metrics(papers, db, item_type, item_difficulty, visual, topic_path, topic_role, *, whole):
         """Count each matching question once even if several of its topics match."""
         if not papers:
             return
@@ -458,13 +458,14 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
         topic = BioQuestionTopic
         indexed = {p["id"]: p for p in papers}
         in_archive = origin.paper_id.in_(list(indexed))
-        annotate_archive(papers, db, taxonomy())
+        annotate_archive(papers, db, taxonomy(), whole=whole)
         for p in papers:
             p.update(total_score=None, visual_count=0)
         counts = db.query(
             origin.paper_id, func.count(origin.score), func.sum(origin.score),
-            func.count(profile.question_id).filter(profile.has_visual.is_(True)),
-        ).outerjoin(profile, profile.question_id == origin.question_id).filter(in_archive).group_by(origin.paper_id)
+            func.count(profile.question_id),
+        ).outerjoin(profile, (profile.question_id == origin.question_id) & profile.has_visual.is_(True)
+        ).filter(in_archive).group_by(origin.paper_id)
         for pid, scored, score, visuals in counts:
             p = indexed[pid]
             if scored == p["expected_count"] and scored == p["question_count"] and score is not None:
@@ -567,7 +568,8 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
                   for paper, total in query.order_by(*ordering[sort], BioSourcePaper.title, BioSourcePaper.id)]
         if (metrics or item_type or item_difficulty or visual is not None or topic_path or topic_role
                 or paper_kind or paper_level or bounded or difficulty_sort):
-            paper_metrics(papers, db, item_type, item_difficulty, visual, topic_path, topic_role)
+            paper_metrics(papers, db, item_type, item_difficulty, visual, topic_path, topic_role,
+                          whole=len(papers) == len(archive))
             papers = [p for p in papers if p.get("matching_ids", True)
                       and (not paper_kind or p["paper_kind"] == paper_kind)
                       and (not paper_level or p["difficulty_level"] == paper_level)

@@ -66,6 +66,9 @@ def check(work):
             test.assertEqual(bio_filter_options(db)["sources"],["联赛题目","自主命题"])
             test.assertEqual(ingest(fixture)[0],1)
             test.assertEqual(ingest(fixture)[0],0)
+            test.assertEqual(main.get_db_stats(db,summary=True),{
+                "status":"success","total_count":1,"visual_count":0})
+            test.assertEqual(main.get_db_stats(db)["bio_difficulty_counts"]["medium"],1)
             items = selection_pool(db)["items"]
             test.assertEqual(len(items),1)
             test.assertEqual(items[0]["question_type"],"experimental")
@@ -78,6 +81,22 @@ def check(work):
             test.assertEqual(len(coverage[0]["topics"]),2)
             for index,name in enumerate(["联赛题目","校本","校本专题"]):
                 test.assertEqual(ingest(trial_package(str(index),name))[0],1)
+            stats=main.get_db_stats(db)
+            test.assertEqual(stats["bio_difficulty_counts"]["medium"],4)
+            test.assertEqual(main.get_db_stats(db,summary=True),
+                             {k:stats[k] for k in ("status","total_count","visual_count")})
+            # Test the UTC+8 boundary and avoid caching the view of a write transaction.
+            import datetime
+            for index, row in enumerate(db.query(database.Question).all()):
+                row.created_at=datetime.datetime(2026,1,1,15,59,59,999999)+datetime.timedelta(microseconds=index)
+                row.category_compulsory="必修一"
+                row.category_chapter="测验"
+            db.flush()
+            changed=main.get_db_stats(db)
+            test.assertEqual(changed["daily_adds"],{"2026-01-01":1,"2026-01-02":3})
+            test.assertEqual(changed["compulsory_chapter_counts"],{"必修一":{"测验":4}})
+            db.rollback()
+            test.assertEqual(main.get_db_stats(db),stats)
             for include,exclude,expected in [
                 (None,None,4),("自主命题",None,1),(["联赛题目","校本"],["校本"],1),
                 (None,["自主命题","联赛题目"],2),(["校本"],["校本"],0),

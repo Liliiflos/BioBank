@@ -1349,7 +1349,7 @@
         else {
             allPagination.loading = true;
             renderPart3QuestionStream();
-            filterDebounceTimer = setTimeout(load, 300);
+            filterDebounceTimer = setTimeout(load, 180);
         }
     }
 
@@ -2374,6 +2374,9 @@
         renderPaperExportPreflightHistory();
         window.PrintProof.mount(sheet, hasPaper ? currentPrintDraft : null);
         if (printing) return;
+        // Reserve the preview's real figure layout before the first scroll.
+        // The shared helper limits eager loads to 20 local image sources.
+        window.prepareQuestionPageImages?.(sheet);
         applyPaperPreviewZoom(sheet);
         prepareEditableParagraphs(sheet);
         if (sheet && typeof renderMathInElement === 'function') {
@@ -5538,7 +5541,8 @@
         initPaperSplitResizer();
         loadStateFromStorage();
         updateCartBadges();
-        if (window.PaperStore.cart.length) prepareBasketPreview();
+        // The dashboard badge needs only the saved IDs. The paper workspace
+        // revalidates the complete basket and warms Word when the user opens it.
     });
 
 })();

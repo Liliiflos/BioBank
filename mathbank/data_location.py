@@ -49,6 +49,15 @@ class LocationError(ValueError):
     pass
 
 
+class RecoverableCopy(LocationError):
+    """A verified second folder copied while this installation owned the library."""
+
+    def __init__(self, path, revision):
+        super().__init__("这是本机使用题库时复制的资料。请确认以所选文件夹中的内容为准。")
+        self.path = str(path)
+        self.revision = revision
+
+
 def _json(path: Path) -> dict:
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
         raise LocationError(f"请核对目录清单 {path.name}")
@@ -235,7 +244,7 @@ def _entries(directory):
         yield path
 
 
-def _walk(directory, *, uploads=False):
+def _walk(directory, *, uploads=False, with_size=False):
     if not directory.exists():
         return
     with os.scandir(directory) as stream:
@@ -243,14 +252,17 @@ def _walk(directory, *, uploads=False):
             f = Path(item.path)
             if item.name.lower() in {".ds_store", "thumbs.db", "desktop.ini"}:
                 continue
-            if _link(f):
+            # Windows directory enumeration already supplied size and type.
+            # Inspect reparse points individually for junctions and symlinks.
+            tag = item.stat(follow_symlinks=False).st_file_attributes if os.name == "nt" else 0
+            if item.is_symlink() or (tag and tag & stat.FILE_ATTRIBUTE_REPARSE_POINT and _link(f)):
                 raise LocationError(f"请核对资料目录中的链接 {f.name}")
             if item.is_dir():
                 if (uploads and item.name in {"tmp", ".tikz_temp"}) or item.name.startswith(".mathbank-backup-"):
                     continue
-                yield from _walk(f)
+                yield from _walk(f, with_size=with_size)
             elif item.is_file() and not item.name.endswith(("-shm", "-wal", "-journal")):
-                yield f
+                yield (f, item.stat().st_size) if with_size else f
             elif item.name.endswith(("-wal", "-journal")) and item.stat().st_size:
                 raise LocationError(f"请先完成备份库的日志归档 {item.name}")
 
@@ -310,8 +322,9 @@ def _stamp(root: Path, *, current=None, segmented=None):
             segmented=split(root)
         keys=[s+"/"+blocks.INDEX for s in blocks.STORES] if segmented else [BANK,TEACHING]
         result = {k: _digest(root / k) for k in (*keys, *PORTABLE_FILES) if (root / k).is_file()}
-        packed = sorted((f.relative_to(root).as_posix(), f.stat().st_size)
-                        for rel in (IMAGES, *DOCUMENTS) for f in _walk(root / rel, uploads=rel == IMAGES))
+        packed = sorted((f.relative_to(root).as_posix(), size)
+                        for rel in (IMAGES, *DOCUMENTS)
+                        for f, size in _walk(root / rel, uploads=rel == IMAGES, with_size=True))
         for name in sorted(draft_images(root)):
             if name.startswith("tmp/"):
                 image = root / IMAGES / name
@@ -406,15 +419,67 @@ def _plan(project: Path, active: Path, raw: str, *, verify=True):
     return path, "attach", marker["identity"]
 
 
-def _token(project, active, path, mode, identity):
-    key = json.dumps([str(x) for x in (project, active, path, mode, identity)]).encode()
+def _copy_revision(project, active, path, *, expected=None):
+    """Check a copied open marker under the destination machine lock."""
+    state = local_state(project)
+    marker = _marker(path)
+    if (active == project or active.samefile(path) or state.get("active") != str(active)
+            or not state.get("owner") or marker.get("owner") != state["owner"]
+            or marker.get("identity") != state.get("identity")
+            or marker.get("status") != "open" or marker.get("format") != blocks.FORMAT
+            or not marker.get("writer")):
+        raise LocationError("请先在原电脑关闭题库并等待同步完成")
+    origin = _marker(active)
+    if (origin["identity"] != state["identity"] or origin["format"] != blocks.FORMAT
+            or origin.get("status") not in {"open", "ready"}
+            or (origin["status"] == "open" and origin.get("owner") != state["owner"])):
+        raise LocationError("请核对当前题库的使用状态和资料身份")
+    _required(path)
+    _validate_tree(path)
+    _validate_attachment(path)
+    if _stamp(path) != marker.get("files"):
+        raise LocationError("副本内容与关库清单有差异，请等待同步完成并核对文件")
+    # The normal manifest tracks picture names and sizes. Bind confirmation
+    # to their contents too, so a same-size edit invalidates the pending plan.
+    from concurrent.futures import ThreadPoolExecutor
+
+    def fingerprint(item):
+        file, rel = item
+        return rel.as_posix(), _digest(file)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        assets = sorted(pool.map(fingerprint, _portable_items(path)))
+    revision = hashlib.sha256(json.dumps([marker, assets], sort_keys=True).encode()).hexdigest()
+    if _marker(path) != marker or (expected is not None and expected != revision):
+        raise LocationError("所选副本已变化，请重新核对目标文件夹")
+    return marker, revision
+
+
+def _token(project, active, path, mode, identity, revision=""):
+    key = json.dumps([str(x) for x in (project, active, path, mode, identity, revision)]).encode()
     return hmac.new(_SECRET, key, "sha256").hexdigest()
 
 
-def preview(project, active, raw):
-    path, mode, identity = _plan(project, active, raw)
-    source = path if mode == "attach" else active
-    result = _counts(source, verify=mode == "attach")
+def preview(project, active, raw, *, recover=False, revision=None):
+    path, mode, identity = _plan(project, active, raw, verify=False)
+    if mode == "attach" and _marker(path).get("status") == "open":
+        with _machine_lock(path):
+            marker, revision = _copy_revision(project, active, path, expected=revision if recover else None)
+            if not recover:
+                raise RecoverableCopy(path, revision)
+            # Read from the selected folder, never from a local crash image.
+            blocks.materialize(path, marker["identity"], recover=False)
+            return _preview_details(project, active, path, "recover", marker["identity"], revision)
+    if recover:
+        raise LocationError("目标文件夹状态已变化，请重新选择")
+    if mode == "attach":
+        _check_clean(path, identity)
+    return _preview_details(project, active, path, mode, identity)
+
+
+def _preview_details(project, active, path, mode, identity, revision=""):
+    source = path if mode in ("attach", "recover") else active
+    result = _counts(source, verify=mode in ("attach", "recover"))
     if split(source):
         size=sum((source/store/blocks.INDEX).stat().st_size+sum(row[2] for row in blocks.read_index(source,store)["blocks"])
                  for store in blocks.STORES)
@@ -429,8 +494,11 @@ def preview(project, active, raw):
         base = next(p for p in (path, *path.parents) if p.is_dir())
         if shutil.disk_usage(base).free < size:
             raise LocationError("请为复制腾出至少 %.2f GB 空间" % (size / 1024**3))
-    return dict(path=str(path), mode=mode, counts=result, bytes=size,
-                token=_token(project, active, path, mode, identity))
+    plan = dict(path=str(path), mode=mode, counts=result, bytes=size,
+                token=_token(project, active, path, mode, identity, revision))
+    if revision:
+        plan["revision"] = revision
+    return plan
 
 def status(project, active):
     state = local_state(project)
@@ -452,10 +520,19 @@ def schedule(project, active, payload):
             state.pop("pending", None)
         else:
             path, mode, identity = _plan(project, active, payload.get("path"), verify=False)
-            token = _token(project, active, path, mode, identity)
+            revision = ""
+            if payload.get("mode") == "recover":
+                if mode != "attach":
+                    raise LocationError("目标文件夹状态已变化，请重新选择")
+                with _machine_lock(path):
+                    _, revision = _copy_revision(project, active, path, expected=payload.get("revision", ""))
+                mode = "recover"
+            token = _token(project, active, path, mode, identity, revision)
             if mode == "current" or not hmac.compare_digest(token, str(payload.get("token", ""))):
                 raise LocationError("目录预览已变化，请重新核对")
             state["pending"] = dict(path=str(path), mode=mode, identity=identity)
+            if revision:
+                state["pending"]["revision"] = revision
         state["active"] = str(active)
         if active == project:
             state["identity"] = "local"
@@ -624,6 +701,9 @@ class DataSession:
                 _replace(self.active / MARKER, dict(format=blocks.FORMAT,identity=identity,
                     dataVersion=prior.get("dataVersion",""),status="ready",files=files,closed=int(time.time())))
         dest, mode, identity = _plan(self.project, self.active, pending["path"], verify=False)
+        recovered = None
+        if mode == "attach" and pending["mode"] == "recover":
+            mode = "recover"
         if mode != pending["mode"] or identity != pending["identity"]:
             raise LocationError("待切换的资料目录已变化，请重新预览")
         self._claim(dest)
@@ -632,17 +712,39 @@ class DataSession:
                 _check_clean(self.active, self.state["identity"], self.state.get("owner"))
             mark = _copy(self.active, dest)
             identity = mark["identity"]
-        else:
-            _check_clean(dest, identity)
+        elif mode == "recover":
+            expected = pending["revision"]
+            if not isinstance(expected, str) or not expected:
+                raise LocationError("请重新确认要接入的副本")
+            mark, _ = _copy_revision(self.project, self.active, dest, expected=expected)
+            blocks.materialize(dest, identity, recover=False)
             _counts(dest, verify=True)
+            _copy_revision(self.project, self.active, dest, expected=expected)
+            # A verified snapshot is a clean input, not a local interrupted
+            # writer. Keep its marker on disk until this session takes over.
+            recovered = dict(mark, status="ready")
+        else:
+            mark = _check_clean(dest, identity)
+            _counts(dest, verify=True)
+            if mark["format"] == blocks.FORMAT:
+                recovered = mark
+        if recovered is not None:
+            # Recheck synchronized blocks after the SQL scan, without a
+            # second hydration or another full read of the local databases.
+            for store in blocks.STORES:
+                blocks.unpack(dest, store, blocks.read_index(dest, store))
+            if mark != _marker(dest) or _stamp(dest) != mark.get("files"):
+                raise LocationError("切换过程中目标资料已变化，请等待同步完成后重试")
         self._previous = self.state.copy()
         self._previous.pop("pending", None)
         self.active = dest
         self.state = dict(active=str(dest), identity=identity, default=dest == default_path(self.project))
+        return recovered
 
     def _first_start(self):
         dest = default_path(self.project)
         legacy = self.active == self.project
+        validated = None
         if legacy and dest.exists() and any(dest.iterdir()):
             # Keep an earlier independent library intact when upgrading another copy.
             dest = dest.with_name(dest.name + "-" + uuid.uuid4().hex[:8])
@@ -655,6 +757,7 @@ class DataSession:
         elif (dest / MARKER).is_file():
             _validate_attachment(dest)
             mark = _check_clean(dest)
+            validated = mark
         else:
             dest.mkdir(parents=True, exist_ok=True)
             if any(_entries(dest)):
@@ -667,6 +770,7 @@ class DataSession:
             _replace(dest / MARKER, mark)
         self.active = dest
         self.state = dict(active=str(dest), identity=mark["identity"], default=dest == default_path(self.project))
+        return validated
 
     def start(self):
         """Acquire local locks first; apply the plan only after the previous server exited."""
@@ -674,19 +778,20 @@ class DataSession:
             self._claim(self.project)
             self._claim(self.active)
             pending = self.state.get("pending")
+            recovered = None
             if pending:
                 try:
-                    self._apply(pending)
+                    recovered = self._apply(pending)
                 except (OSError, sqlite3.Error, ValueError, KeyError, RuntimeError) as exc:
                     self.state.pop("pending", None)
                     self.state["attempted"] = pending.get("path","")
                     self.state["error"] = f"已保留原目录。切换时遇到 {exc}"
                     _replace(self.project / POINTER, self.state)
             if not self.state or (self.active == self.project and not pending):
-                self._first_start()
+                recovered = self._first_start()
             if self.active != self.project:
                 owner = self.state.setdefault("owner", uuid.uuid4().hex)
-                mark = _check_clean(self.active, self.state["identity"], owner)
+                mark = recovered or _check_clean(self.active, self.state["identity"], owner)
                 if self.incremental and mark["format"]==FORMAT:
                     mark=convert(self.active,mark)
                 if mark["format"]==blocks.FORMAT:
@@ -771,46 +876,85 @@ class DataSession:
 _BROWSING = threading.Lock()
 
 
-def choose_directory():
-    """Open the native Windows folder picker on the local desktop."""
-    if os.name != "nt":
-        raise LocationError("请在输入框中填写文件夹的完整路径")
+def _windows_folder_dialog():
+    """Native Windows Common Item Dialog. Runs on its own STA with per-monitor DPI."""
     import ctypes as c
     from ctypes import wintypes as w
 
-    class BrowseInfo(c.Structure):
-        _fields_ = [("hwndOwner", w.HWND), ("pidlRoot", c.c_void_p),
-                    ("pszDisplayName", w.LPWSTR), ("lpszTitle", w.LPCWSTR),
-                    ("ulFlags", w.UINT), ("lpfn", c.c_void_p),
-                    ("lParam", w.LPARAM), ("iImage", c.c_int)]
+    ptr = c.c_void_p
+    ole = c.WinDLL("ole32")
+    user = c.WinDLL("user32")
+    ole.CoInitializeEx.argtypes = [ptr, w.DWORD]
+    ole.CoUninitialize.restype = None
+    ole.CoCreateInstance.argtypes = [ptr, ptr, w.DWORD, ptr, c.POINTER(ptr)]
+    ole.CoTaskMemFree.argtypes = [ptr]
+    ole.CoTaskMemFree.restype = None
 
+    def guid(value):
+        return (c.c_byte * 16).from_buffer_copy(uuid.UUID(value).bytes_le)
+
+    def checked(result):
+        if result < 0:
+            raise c.WinError(result)
+        return result
+
+    def invoke(obj, slot, *types):
+        # IUnknown slots 0..2, IModalWindow::Show at 3, then IFileDialog.
+        entry = c.cast(obj, c.POINTER(c.POINTER(ptr))).contents[slot]
+        return c.WINFUNCTYPE(c.c_long, ptr, *types)(entry)
+
+    set_dpi = getattr(user, "SetThreadDpiAwarenessContext", None)
+    previous = None
+    if set_dpi:
+        set_dpi.argtypes = [ptr]
+        set_dpi.restype = ptr
+        previous = set_dpi(-4) or set_dpi(-3)  # PER_MONITOR_AWARE_V2 / V1
+    dialog, item, path = ptr(), ptr(), ptr()
+    try:
+        checked(ole.CoInitializeEx(None, 0x2 | 0x4))  # STA, disable OLE1 DDE
+        try:
+            clsid = guid("dc1c5a9c-e88a-4dde-a5a1-60f82a20aef7")  # FileOpenDialog
+            iid = guid("d57c7288-d4ad-4768-be02-9d969532d960")    # IFileOpenDialog
+            checked(ole.CoCreateInstance(clsid, None, 1, iid, c.byref(dialog)))
+            flags = w.DWORD()
+            checked(invoke(dialog, 10, c.POINTER(w.DWORD))(dialog, c.byref(flags)))
+            # FOS_PICKFOLDERS, FORCEFILESYSTEM, PATHMUSTEXIST, NOCHANGEDIR, DONTADDTORECENT.
+            options = flags.value | 0x20 | 0x40 | 0x800 | 0x8 | 0x02000000
+            checked(invoke(dialog, 9, w.DWORD)(dialog, options))
+            checked(invoke(dialog, 17, w.LPCWSTR)(dialog, "选择 BioBank 数据文件夹"))
+            checked(invoke(dialog, 18, w.LPCWSTR)(dialog, "选择文件夹"))
+            result = invoke(dialog, 3, w.HWND)(dialog, None)
+            if (result & 0xffffffff) == 0x800704c7:  # HRESULT_FROM_WIN32(ERROR_CANCELLED)
+                return ""
+            checked(result)
+            checked(invoke(dialog, 20, c.POINTER(ptr))(dialog, c.byref(item)))
+            # IShellItem::GetDisplayName(SIGDN_FILESYSPATH), allocated by the shell.
+            checked(invoke(item, 5, w.DWORD, c.POINTER(ptr))(item, 0x80058000, c.byref(path)))
+            if not path.value:
+                raise LocationError("请选择本机或已挂载的同步文件夹。")
+            return c.wstring_at(path)
+        finally:
+            if path.value:
+                ole.CoTaskMemFree(path)
+            for interface in (item, dialog):
+                if interface.value:
+                    invoke(interface, 2)(interface)
+            ole.CoUninitialize()
+    finally:
+        if previous:
+            set_dpi(previous)
+
+
+def choose_directory():
+    """Use a fresh STA so the web server's worker apartment remains independent."""
+    from concurrent.futures import ThreadPoolExecutor
+    if os.name != "nt":
+        raise LocationError("请在输入框中填写文件夹的完整路径")
     if not _BROWSING.acquire(blocking=False):
         raise LocationError("请在已打开的窗口选择数据目录")
     try:
-        shell = c.WinDLL("shell32")
-        ole = c.OleDLL("ole32")
-        shell.SHBrowseForFolderW.argtypes = [c.POINTER(BrowseInfo)]
-        shell.SHBrowseForFolderW.restype = c.c_void_p
-        shell.SHGetPathFromIDListW.argtypes = [c.c_void_p, w.LPWSTR]
-        ole.CoTaskMemFree.argtypes = [c.c_void_p]
-        ole.CoTaskMemFree.restype = ole.CoUninitialize.restype = None
-        ole.CoInitializeEx(None, 2)
-        try:
-            label = c.create_unicode_buffer(260)
-            info = BrowseInfo(None, None, c.cast(label, w.LPWSTR),
-                              "选择空文件夹或已同步的 BioBank 数据目录", 0x51, None, 0, 0)
-            pointer = shell.SHBrowseForFolderW(c.byref(info))
-            if not pointer:
-                return ""
-            try:
-                path = c.create_unicode_buffer(260)
-                if not shell.SHGetPathFromIDListW(pointer, path):
-                    raise LocationError("请粘贴文件夹的完整路径")
-                return path.value
-            finally:
-                ole.CoTaskMemFree(pointer)
-        finally:
-            ole.CoUninitialize()
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="BioBankPicker") as pool:
+            return pool.submit(_windows_folder_dialog).result()
     finally:
         _BROWSING.release()
 
@@ -820,6 +964,10 @@ def register(app, session):
     from fastapi.responses import JSONResponse
     from mathbank.paths import DATA_ROOT, PROJECT_ROOT
 
+    # One native selection owns the whole transition, even if its tab closes.
+    changing = threading.Lock()
+    selecting = ""
+
     def call(operation, *args):
         try:
             return JSONResponse(operation(PROJECT_ROOT, DATA_ROOT, *args), headers={"Cache-Control": "no-store"})
@@ -828,11 +976,15 @@ def register(app, session):
 
     @app.get("/api/storage")
     def get_location():
-        if session and session.error:
-            result=status(PROJECT_ROOT,DATA_ROOT)
-            result["error"]=session.error
-            return JSONResponse(result,headers={"Cache-Control":"no-store"})
-        return call(status)
+        def current(project, active):
+            result=status(project,active)
+            result["instance"]=os.environ.get("MATHBANK_LAUNCH_ID","")
+            if session and session.error:
+                result["error"]=session.error
+            if selecting:
+                result["selecting"]=selecting
+            return result
+        return call(current)
 
     @app.post("/api/storage/browse")
     def browse_location():
@@ -873,6 +1025,60 @@ def register(app, session):
                 updated=schedule(project,active,plan)
                 return dict(updated,plan=plan)
         return call(select)
+
+    @app.post("/api/storage/change")
+    def change_location(payload: dict):
+        """Keep native selection, validation, persistence and restart on the server."""
+        nonlocal selecting
+        launch = os.environ.get("MATHBANK_LAUNCH_ID", "")
+        if not launch or launch != payload.get("instance") or not session or not session.writable():
+            raise HTTPException(409, "请刷新页面后在当前运行的 BioBank 中更改目录。")
+        if not changing.acquire(blocking=False):
+            raise HTTPException(409, "已有目录切换正在进行，请等待完成。")
+        try:
+            path = payload.get("path")
+            if payload.get("browse") is True:
+                try:
+                    path = choose_directory()
+                except (ValueError, OSError, AttributeError) as exc:
+                    raise HTTPException(409, "请直接填写本机完整路径。 " + str(exc)) from exc
+                if not path:
+                    return {"cancelled": True}
+            if not isinstance(path, str) or not path.strip() or len(path)>8192:
+                raise HTTPException(422, "请填写完整的文件夹路径。")
+            selecting = path.strip()
+            with _GATE:
+                state = local_state(PROJECT_ROOT)
+                if state.get("pending"):
+                    raise HTTPException(409, "已保存其他目标，请刷新页面查看切换进度。")
+                try:
+                    plan = preview(PROJECT_ROOT, DATA_ROOT, selecting,
+                                   recover=payload.get("recover") is True, revision=payload.get("revision",""))
+                    if plan["mode"] == "current":
+                        state.pop("attempted",None)
+                        state.pop("error",None)
+                        _replace(PROJECT_ROOT/POINTER,state)
+                        return dict(status(PROJECT_ROOT, DATA_ROOT), plan=plan)
+                    if not session.writable():
+                        raise LocationError("当前资料的写入状态已变化，请核对同步状态。")
+                    result = schedule(PROJECT_ROOT, DATA_ROOT, plan)
+                except RecoverableCopy as copy:
+                    return {"confirmation":"recover", "path":copy.path, "revision":copy.revision,
+                            "opened":_marker(Path(copy.path)).get("opened")}
+                except (ValueError, OSError, sqlite3.Error, RuntimeError) as exc:
+                    # Keep the selected path and a concrete reason across a restart.
+                    state.update(attempted=selecting, error=str(exc))
+                    _replace(PROJECT_ROOT/POINTER,state)
+                    return JSONResponse({"detail":str(exc), "path":selecting},status_code=409)
+            try:
+                restart_location({"path":plan["path"]})
+            except (HTTPException,OSError,ValueError) as exc:
+                result["error"]="目录已保存，请双击启动脚本完成切换。" + str(exc)
+                return result
+            return dict(result,restarting=True)
+        finally:
+            selecting=""
+            changing.release()
 
     @app.post("/api/storage/restart")
     def restart_location(payload: dict):

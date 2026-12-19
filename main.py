@@ -3382,34 +3382,37 @@ def _save_metadata_config(payload: dict, background_tasks: BackgroundTasks, db: 
 # ----------------- DB Statistics API -----------------
 
 @app.get("/api/stats")
-def get_db_stats(db: Session = Depends(get_db)):
+def get_db_stats(db: Session = Depends(get_db), summary: bool = False):
     try:
-        total = db.query(Question).count()
-        normal = db.query(Question).filter(Question.difficulty == "normal").count()
-        easy_error = db.query(Question).filter(Question.difficulty == "easy_error").count()
-        challenge = db.query(Question).filter(Question.difficulty == "challenge").count()
-        qiangji = db.query(Question).filter(Question.difficulty == "qiangji").count()
+        # The dashboard needs two index-only counts. Avoid loading chapter,
+        # date and rubric distributions until the statistics view asks for them.
+        total = db.query(func.count()).select_from(Question).scalar()
+        visual = db.query(func.count()).select_from(BioQuestionProfile).filter(
+            BioQuestionProfile.has_visual.is_(True)).scalar()
+        if summary:
+            return {"status": "success", "total_count": total, "visual_count": visual}
+        from mathbank.bio_archive import cached_projection
+        legacy = dict(db.query(Question.difficulty, func.count()).group_by(Question.difficulty).all())
         level = difficulty_level_expression()
-        difficulty_rows = dict(db.query(level, func.count(Question.id)).join(BioQuestionProfile)
-                               .filter(level.in_(LEVEL_IDS)).group_by(level).all())
+        difficulty_rows = cached_projection(db, "rubric_counts", lambda: dict(
+            db.query(level, func.count(Question.id)).join(BioQuestionProfile).group_by(level).all()))
         bio_difficulty_counts = {key: difficulty_rows.get(key, 0) for key in LEVEL_IDS}
         bio_difficulty_counts[UNRATED] = total - sum(bio_difficulty_counts.values())
         
         # Cascaded Stage & Chapter Counts
-        rows = db.query(
-            Question.category_compulsory,
-            Question.category_chapter
-        ).all()
+        rows = cached_projection(db, "chapter_counts", lambda: db.query(
+            Question.category_compulsory, Question.category_chapter, func.count()).group_by(
+            Question.category_compulsory, Question.category_chapter).all())
         
         comp_chap_stats = {}
-        for comp, chap in rows:
+        for comp, chap, count in rows:
             comp_val = comp or "未分类"
             chap_val = chap or "未分章节"
             if comp_val not in comp_chap_stats:
                 comp_chap_stats[comp_val] = {}
             if chap_val not in comp_chap_stats[comp_val]:
                 comp_chap_stats[comp_val][chap_val] = 0
-            comp_chap_stats[comp_val][chap_val] += 1
+            comp_chap_stats[comp_val][chap_val] += count
             
         def compulsory_sort_key(comp_name: str):
             if not comp_name or comp_name == "未分类":
@@ -3427,25 +3430,21 @@ def get_db_stats(db: Session = Depends(get_db)):
             for k in sorted(comp_chap_stats.keys(), key=compulsory_sort_key)
         }
             
-        # Daily additions in local time (UTC+8)
-        date_rows = db.query(Question.created_at).all()
-        daily_adds = {}
-        for (created_at,) in date_rows:
-            if created_at:
-                # Convert UTC to UTC+8 local time
-                local_time = created_at + datetime.timedelta(hours=8)
-                date_str = local_time.strftime("%Y-%m-%d")
-                daily_adds[date_str] = daily_adds.get(date_str, 0) + 1
+        # Discard fractional seconds before SQLite rounds 15:59:59.999999
+        # to the next day in UTC+8. Stored times are naive UTC.
+        day = func.date(func.substr(Question.created_at, 1, 19), "+8 hours")
+        daily_adds = dict(db.query(day, func.count()).filter(
+            Question.created_at.isnot(None)).group_by(day).all())
 
         return {
             "status": "success",
             "total_count": total,
-            "normal_count": normal,
-            "easy_error_count": easy_error,
-            "challenge_count": challenge,
-            "qiangji_count": qiangji,
+            "normal_count": legacy.get("normal", 0),
+            "easy_error_count": legacy.get("easy_error", 0),
+            "challenge_count": legacy.get("challenge", 0),
+            "qiangji_count": legacy.get("qiangji", 0),
             "bio_difficulty_counts": bio_difficulty_counts,
-            "visual_count": db.query(BioQuestionProfile).filter(BioQuestionProfile.has_visual.is_(True)).count(),
+            "visual_count": visual,
             "possible_duplicate_count": db.query(Question.id).filter(Question.possible_duplicate_count > 0).count(),
             "compulsory_chapter_counts": sorted_comp_chap_stats,
             "daily_adds": daily_adds

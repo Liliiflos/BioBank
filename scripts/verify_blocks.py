@@ -2,6 +2,7 @@
 from contextlib import closing
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
@@ -56,6 +57,32 @@ class TestBlocks(unittest.TestCase):
         with patch.dict(os.environ,LOCALAPPDATA=str(self.base/"pc2")):
             loc._check_clean(self.root)
             self.assertEqual(loc._counts(self.root)["questions"],2)
+
+    def test_parallel_round_trip_repair_and_shutdown(self):
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("INSERT INTO payload VALUES (zeroblob(10000000))")
+            db.commit()
+        self.session.flush()
+        expected = loc._digest(self.db)
+        info = blocks.read_index(self.root, "questions")
+        self.assertGreater(len(info["blocks"]), 16)
+        self.assertEqual(info["sha256"], expected)
+        rebuilt = self.base / "rebuilt.db"
+        with rebuilt.open("wb") as output:
+            blocks.unpack(self.root, "questions", info, output)
+        self.assertEqual(loc._digest(rebuilt), expected)
+        part = self.root / "questions" / blocks.name(15, info["blocks"][15])
+        raw = part.read_bytes()
+        part.write_bytes(raw[:-1] + bytes([raw[-1] ^ 1]))
+        with self.assertRaises(ValueError):
+            blocks.materialize(self.root, self.session.state["identity"])
+        self.assertEqual(self.session.flush(force=True)["questions"], 1)
+        self.assertEqual(part.read_bytes(), raw)
+        self.edit()
+        with patch.object(blocks.ThreadPoolExecutor, "submit", side_effect=RuntimeError("shutdown")):
+            self.session.close()
+        self.assertEqual(loc._check_clean(self.root)["status"], "ready")
+        self.assertEqual(loc._counts(self.root)["questions"], 2)
 
     @unittest.skipUnless(os.name=="nt","Windows byte-range locking")
     def test_pinned_reader_with_reserved_lock(self):
@@ -120,6 +147,103 @@ class TestBlocks(unittest.TestCase):
                 self.assertEqual(session.active,self.root)
                 self.assertEqual(loc._counts(session.active)["questions"],2)
                 session.close()
+
+    def copied_folder(self):
+        dest = self.base / "同步盘" / "BioBank-数据"
+        shutil.copytree(self.root, dest)
+        with self.assertRaises(loc.RecoverableCopy) as prompt:
+            loc.preview(self.project, self.root, str(dest), recover=False, revision="")
+        self.assertEqual(prompt.exception.path, str(dest))
+        self.assertFalse(loc.local_state(self.project).get("pending"))
+        return dest, prompt.exception.revision
+
+    def test_recover_open_copy_requires_confirmation(self):
+        dest, revision = self.copied_folder()
+        original = loc._marker(dest)
+        self.edit()
+        plan = loc.preview(self.project, self.root, str(dest), recover=True, revision=revision)
+        self.assertEqual(plan["mode"], "recover")
+        self.assertEqual(plan["counts"]["questions"], 1)
+        with self.assertRaises(loc.LocationError):
+            loc.schedule(self.project, self.root, dict(plan, mode="attach"))
+        loc.schedule(self.project, self.root, plan)
+        self.assertEqual(loc._marker(dest), original)
+        self.session.close()
+        # A stale local cache could contain unrelated changes. Only published
+        # blocks in the selected folder can become the new session's source.
+        with closing(sqlite3.connect(loc.database(dest, loc.BANK))) as cached:
+            cached.execute("INSERT INTO questions VALUES(3)")
+            cached.commit()
+        self.open()
+        self.assertEqual(self.session.active, dest)
+        self.assertEqual(loc._counts(dest)["questions"], 1)
+        self.assertEqual(loc._counts(self.root)["questions"], 2)
+        self.assertNotEqual(loc._marker(dest)["owner"], original["owner"])
+        self.session.close()
+        self.assertEqual(loc._check_clean(dest)["files"], original["files"])
+        self.open()
+        self.assertEqual(self.session.active, dest)
+
+    def test_recover_copy_guards(self):
+        dest, revision = self.copied_folder()
+        original = loc._marker(dest)
+        def confirm():
+            return loc.preview(self.project, self.root, str(dest), recover=True, revision=revision)
+        with loc._machine_lock(dest), self.assertRaises(loc.LocationError):
+            confirm()
+        for change in ({"identity":"different"}, {"owner":"another"}, {"status":"ready"},
+                       {"writer":"other"}, {"files":{}}):
+            with self.subTest(change=change):
+                loc._replace(dest/loc.MARKER, dict(original, **change))
+                with self.assertRaises(loc.LocationError):
+                    confirm()
+        loc._replace(dest/loc.MARKER, original)
+        image = dest / loc.IMAGES / "a.png"
+        image.write_bytes(b"BIOLOGY")
+        with self.assertRaises(loc.LocationError):
+            confirm()
+        image.write_bytes(b"biology")
+        damaged = next((dest/"questions").glob("*.bb"))
+        raw = damaged.read_bytes()
+        damaged.write_bytes(raw[:-1] + bytes([raw[-1]^1]))
+        with self.assertRaises(ValueError):
+            confirm()
+        self.assertEqual(loc._marker(dest), original)
+        self.assertFalse(loc.local_state(self.project).get("pending"))
+
+    def test_recover_rechecks_before_start(self):
+        dest, revision = self.copied_folder()
+        plan = loc.preview(self.project, self.root, str(dest), recover=True, revision=revision)
+        loc.schedule(self.project, self.root, plan)
+        self.session.close()
+        changed = dict(loc._marker(dest), writer="updated")
+        loc._replace(dest / loc.MARKER, changed)
+        self.open()
+        self.assertEqual(self.session.active, self.root)
+        self.assertTrue(loc.status(self.project, self.root)["error"])
+        self.assertEqual(loc._marker(dest), changed)
+
+    def test_sync_change_during_attachment(self):
+        dest = self.base / "second"
+        loc._copy(self.root, dest)
+        plan = loc.preview(self.project, self.root, str(dest))
+        loc.schedule(self.project, self.root, plan)
+        self.session.close()
+        original_counts = loc._counts
+
+        def interrupted(root, *, verify=False):
+            result = original_counts(root, verify=verify)
+            if root == dest:
+                chunk = next((dest / "questions").glob("*.bb"))
+                data = chunk.read_bytes()
+                chunk.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+            return result
+
+        with patch.object(loc, "_counts", interrupted):
+            self.open()
+        self.assertEqual(self.session.active, self.root)
+        self.assertTrue(loc.status(self.project, self.root)["error"])
+        self.assertEqual(loc._marker(dest)["status"], "ready")
 
     def test_incomplete_sync(self):
         self.session.close()

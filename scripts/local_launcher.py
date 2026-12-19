@@ -165,6 +165,10 @@ def _legacy_service_matches(version: dict) -> bool:
 
 
 def existing_service_ready() -> bool:
+    # On Windows a failed TCP connect can wait two seconds for each of the
+    # 20 fallback ports. An exclusive bind proves there is no listener.
+    if os.name == "nt" and not port_in_use():
+        return False
     try:
         version = read_json("/api/version")
         if not isinstance(version, dict) or version.get("repo") not in (REPOSITORY, "JudgePeach/math-question-bank"):

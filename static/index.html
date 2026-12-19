@@ -1222,7 +1222,9 @@
                             <button type="button" id="storageCopy" disabled><i class="fa-regular fa-copy" aria-hidden="true"></i> 复制路径</button>
                         </div>
                     </div>
-                    <p class="storage-help">跨电脑使用时，请同步上方整个文件夹。它包含题库、原卷、组卷、图片、学生成绩和个人设置。试题和成绩按变化分块保存，配图逐张保存。</p>
+                    <div id="dataLocationForm"></div>
+                    <div id="locationStatus" role="status" aria-live="polite"></div>
+                    <p class="storage-help">跨电脑使用时，请同步整个数据文件夹。它包含题库、原卷、组卷、图片、学生成绩和个人设置。</p>
                     <details class="storage-files">
                         <summary>查看数据文件说明</summary>
                         <dl>
@@ -1234,8 +1236,6 @@
                             <dt>biobank.json</dt><dd>资料标识和同步校验清单</dd>
                         </dl>
                     </details>
-                    <div id="dataLocationForm"></div>
-                    <div id="locationStatus" role="status"></div>
                 </section>
                 <section class="storage-card">
                     <div class="storage-heading">

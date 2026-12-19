@@ -289,7 +289,8 @@
                 if (!response.ok) throw Error('读取题库出错，请重新打开自动组卷。');
                 return response.json();
             };
-            const [data,tree]=await Promise.all([get('/api/bio/selection/pool'),get('/api/bio/taxonomy')]);
+            const [data,tree]=await Promise.all([get('/api/bio/selection/pool'),
+                window.BioBank?.taxonomyData?.() ?? get('/api/bio/taxonomy')]);
             catalog=tree;pool=data.items;limit=data.cart_limit;
             const sources=data.source_catalog ?? [...new Set(pool.map(q=>q.source).filter(Boolean))];
             if (sourcePicker) sourcePicker.setSources(sources);

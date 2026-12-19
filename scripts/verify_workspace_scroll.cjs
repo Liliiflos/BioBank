@@ -77,7 +77,7 @@ async function checkEdges(page, locator) {
 async function delayedHome(page) {
     let release;
     const pending = new Promise(resolve => {release = resolve;});
-    await page.route('**/api/stats', async r => {await pending; await r.continue();}, {times:1});
+    await page.route('**/api/stats?summary=true', async r => {await pending; await r.continue();}, {times:1});
     await page.goto('http://127.0.0.1:' + port, {waitUntil:'domcontentloaded'});
     const home = page.locator('#dashboardWorkspaceSection');
     try {

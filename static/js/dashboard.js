@@ -60,7 +60,7 @@
         el('homeStatus').replaceChildren();
         try {
             const [stats, index, totals, disciplines] = await Promise.all([
-                get('/api/stats'), get('/api/bio/analysis/papers'), get('/api/bio/analysis/subjects'),
+                get('/api/stats?summary=true'), get('/api/bio/analysis/papers'), get('/api/bio/analysis/subjects'),
                 window.BioAnalysis.catalogue()
             ]);
             if (token !== revision) return;

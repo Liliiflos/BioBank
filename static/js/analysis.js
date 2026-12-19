@@ -29,7 +29,8 @@
     let catalogueRequest;
     function catalogue() {
         if (!catalogueRequest) {
-            catalogueRequest = read('/api/bio/taxonomy').then(data => {
+            const source = window.BioBank?.taxonomyData?.() ?? read('/api/bio/taxonomy');
+            catalogueRequest = source.then(data => {
                 for (const subject of data.disciplines) {
                     for (const node of [subject, ...subject.sections, ...subject.topics]) {
                         names.set(node.id, node.title);

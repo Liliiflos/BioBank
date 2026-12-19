@@ -256,7 +256,7 @@
             if(entry.view)window.PaperHub.restore(entry.view);
             await window.BioBank.loadPapers();
         }
-        if(id==='originals'||id==='records') refresh().catch(()=>{});
+        if(id==='records') refresh().catch(()=>{});
         if(section && entry.scroll>0 && mayRestore())requestAnimationFrame(()=>{if(mayRestore()) section.scrollTop=entry.scroll;});
     }
     function results(examId='',paperKey=''){go('results',{examId,paperKey});}

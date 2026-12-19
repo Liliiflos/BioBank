@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from contextlib import closing, contextmanager
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import mmap
@@ -17,6 +19,7 @@ STORES = {"questions":("BioBank.db",512*1024), "teaching":("teaching.db",128*102
 INDEX = "index.json"
 SQLITE_LOCK_PAGE = 1 << 30
 lock = threading.RLock()
+_WORKERS = min(6, os.cpu_count() or 1)
 
 
 def check(ok, why="请等待数据文件同步完整后再启动 BioBank"):
@@ -26,6 +29,30 @@ def check(ok, why="请等待数据文件同步完整后再启动 BioBank"):
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def _ordered(operation, items, parallel):
+    """Bound the queue of in-flight blocks even for multi-GB question banks."""
+    if not parallel or _WORKERS == 1:
+        yield from map(operation, items)
+        return
+    items = iter(items)
+    pending = deque()
+    with ThreadPoolExecutor(max_workers=_WORKERS) as pool:
+        for item in items:
+            try:
+                pending.append(pool.submit(operation, item))
+            except RuntimeError:
+                # atexit may flush the last edits after executor shutdown.
+                while pending:
+                    yield pending.popleft().result()
+                yield operation(item)
+                yield from map(operation, items)
+                return
+            if len(pending) >= 2 * _WORKERS:
+                yield pending.popleft().result()
+        while pending:
+            yield pending.popleft().result()
 
 
 def cache(root, identity):
@@ -91,7 +118,7 @@ def _snapshot_reader(source):
 
 def write(root,store,source,force=False):
     """Write changed blocks first. Publish the new index atomically, then prune replaced ones."""
-    from .data_location import _check_path
+    from .data_location import _check_path, _link
     folder=root/store
     _check_path(root,folder)
     folder.mkdir(exist_ok=True)
@@ -102,23 +129,35 @@ def write(root,store,source,force=False):
     digest=hashlib.sha256()
     updated=[]
     count=0
-    with _snapshot_reader(source) as f:
+    def read_chunks(f):
         for i,chunk in enumerate(iter(lambda:f.read(block_size),b"")):
             digest.update(chunk)
-            key=sha(chunk)
-            if i<len(rows) and key==rows[i][0]:
-                existing=folder/name(i,rows[i])
-                if not force or (existing.is_file() and sha(existing.read_bytes())==rows[i][1]):
-                    updated.append(rows[i])
-                    continue
-            compressed=zlib.compress(chunk,1)
-            item=[key,sha(compressed),len(compressed)]
+            yield i, chunk
+
+    def prepare(pair):
+        i, chunk = pair
+        key = sha(chunk)
+        if i < len(rows) and key == rows[i][0]:
+            if not force:
+                return rows[i], None
+            existing = folder / name(i, rows[i])
+            check(not _link(existing), "请核对数据块路径 " + existing.name)
+            if existing.is_file() and sha(existing.read_bytes()) == rows[i][1]:
+                return rows[i], None
+        compressed = zlib.compress(chunk, 1)
+        return [key, sha(compressed), len(compressed)], compressed
+
+    with _snapshot_reader(source) as f, closing(_ordered(
+            prepare, read_chunks(f), source.stat().st_size >= 16*block_size)) as batches:
+        for i,(item,compressed) in enumerate(batches):
+            updated.append(item)
+            if compressed is None:
+                continue
             target=folder/name(i,item)
             if target.exists():
                 _check_path(root,target)
                 check(force or sha(target.read_bytes())==item[1],"题库同步遇到冲突，请核对文件 "+target.name)
             atomic(target,compressed)
-            updated.append(item)
             count+=1
         size=f.tell()
     current=dict(size=size,sha256=digest.hexdigest(),blockSize=block_size,blocks=updated)
@@ -136,22 +175,33 @@ def write(root,store,source,force=False):
 def unpack(root,store,info,target=None):
     """Validate each block even when the existing local SQL image is reusable."""
     from .data_location import _link
-    digest=hashlib.sha256()
-    for i,item in enumerate(info["blocks"]):
-        path=root/store/name(i,item)
-        check(not _link(path) and path.is_file() and path.stat().st_size==item[2])
-        raw=path.read_bytes()
+    folder = root / store
+
+    def decode(pair):
+        i, item = pair
+        path=folder/name(i,item)
+        check(not _link(path) and path.is_file())
+        with path.open("rb") as f:
+            raw = f.read(item[2]+1)
+        check(len(raw)==item[2])
         check(sha(raw)==item[1],f"请等待 {path.name} 同步完成")
         if target is None:
-            continue
+            return
         decoder=zlib.decompressobj()
         try:
             data=decoder.decompress(raw,info["blockSize"]+1)
         except zlib.error as exc:
             raise ValueError(f"请核对数据块 {path.name}") from exc
-        check(decoder.eof and len(data)==min(info["blockSize"],info["size"]-target.tell()) and sha(data)==item[0])
-        digest.update(data)
-        target.write(data)
+        check(decoder.eof and len(data)==min(info["blockSize"],info["size"]-i*info["blockSize"]) and sha(data)==item[0])
+        return data
+
+    digest=hashlib.sha256()
+    rows=info["blocks"]
+    with closing(_ordered(decode, enumerate(rows), len(rows)>=16)) as batches:
+        for data in batches:
+            if target is not None:
+                digest.update(data)
+                target.write(data)
     if target is not None:
         check(digest.hexdigest()==info["sha256"] and target.tell()==info["size"])
 
@@ -174,9 +224,18 @@ def materialize(root,identity,*,recover=False):
                             "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
                         ).fetchone(), "本机工作文件异常，已保留同步目录的原始数据")
                 continue
-            if dest.is_file() and dest.stat().st_size==info["size"] and _digest(dest)==info["sha256"]:
-                unpack(root,store,info)
-                continue
+            if dest.is_file() and dest.stat().st_size==info["size"]:
+                if len(info["blocks"]) >= 16:
+                    # Both the local image and every synchronized block are
+                    # required. Read them concurrently before reusing the cache.
+                    with ThreadPoolExecutor(max_workers=1) as pool:
+                        checksum = pool.submit(_digest, dest)
+                        unpack(root,store,info)
+                        if checksum.result() == info["sha256"]:
+                            continue
+                elif _digest(dest)==info["sha256"]:
+                    unpack(root,store,info)
+                    continue
             temp=dest.with_suffix(".hydrate")
             try:
                 with temp.open("wb") as out:
