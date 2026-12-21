@@ -2,6 +2,7 @@
 from contextlib import closing
 import csv
 from datetime import date, datetime
+from decimal import Decimal
 from io import BytesIO, StringIO
 import sqlite3
 from urllib.parse import urlsplit
@@ -16,6 +17,13 @@ def _cell(value, fmt=''):
         return ''
     if isinstance(value, (date, datetime)):
         return value.strftime('%Y-%m-%d')
+    if isinstance(value, float) and not value.is_integer():
+        number = Decimal(str(value))
+        clean = scores.clean_score_decimal(number)
+        if clean != number:
+            if clean != clean.to_integral_value():
+                return format(clean, 'f').rstrip('0')
+            value = int(clean)
     if isinstance(value, (int, float)) and int(value) == value:
         value = int(value)
         if fmt and set(fmt) == {'0'}:
@@ -24,14 +32,16 @@ def _cell(value, fmt=''):
 
 def _rows(rows):
     out = []
-    for row in rows:
+    numbers = []
+    for number, row in enumerate(rows, 1):
         if len(row) > 2048 or len(out) >= 30000:
             raise ValueError('表格超出单次导入范围')
         while row and not row[-1]:
             row.pop()
         if row:
             out.append(row)
-    return out
+            numbers.append(number)
+    return out, numbers
 
 
 def _xls_sheet(data, page, encoding=None):
@@ -47,15 +57,15 @@ def _xls_sheet(data, page, encoding=None):
             xf = wb.xf_list[c.xf_index]
             return _cell(c.value, getattr(wb.format_map.get(xf.format_key), 'format_str', ''))
 
-        rows = _rows([val(c) for c in ws.row(i)] for i in range(ws.nrows))
+        rows, numbers = _rows([val(c) for c in ws.row(i)] for i in range(ws.nrows))
         retry = wb.biff_version < 80 and (wb.codepage is None or wb.codepage == 1252)
-        return sheets, rows, retry
+        return sheets, rows, numbers, retry
     finally:
         wb.release_resources()
 
 
 def _xls(data, page):
-    sheets, rows, retry = _xls_sheet(data, page)
+    sheets, rows, numbers, retry = _xls_sheet(data, page)
     if retry:
         # Pick the alternate decoding only on positive header evidence;
         # accented names in Western spreadsheets stay in their original codepage.
@@ -65,13 +75,13 @@ def _xls(data, page):
 
         if not known(rows):
             try:
-                titles, corrected, _ = _xls_sheet(data, page, 'gb18030')
+                titles, corrected, corrected_numbers, _ = _xls_sheet(data, page, 'gb18030')
             except UnicodeError:
                 pass
             else:
                 if known(corrected):
-                    return titles, corrected
-    return sheets, rows
+                    return titles, corrected, corrected_numbers
+    return sheets, rows, numbers
 
 
 def decode(data, page=0):
@@ -88,11 +98,11 @@ def decode(data, page=0):
             ws = wb.worksheets[page]
             if (ws.max_column or 0) > 2048 or (ws.max_row or 0) > 100000:
                 raise ValueError('工作表范围过大，请清理空列和空行')
-            rows = _rows([_cell(c.value, c.number_format) for c in row] for row in ws.iter_rows())
+            rows, numbers = _rows([_cell(c.value, c.number_format) for c in row] for row in ws.iter_rows())
         finally:
             wb.close()
     elif data.startswith(b'\xd0\xcf\x11\xe0'):
-        sheets, rows = _xls(data, page)
+        sheets, rows, numbers = _xls(data, page)
     else:
         sheets = ['成绩表']
         try:
@@ -102,8 +112,8 @@ def decode(data, page=0):
         if '\x00' in text or text.lstrip().startswith('<'):
             raise ValueError('请选择 Excel 工作簿、CSV 或制表符文本')
         sep = max(('\t', ',', ';', '，'), key=lambda s: text[:4096].count(s))
-        rows = _rows([v.strip() for v in row] for row in csv.reader(StringIO(text), delimiter=sep))
-    return dict(sheets=sheets, rows=rows)
+        rows, numbers = _rows([v.strip() for v in row] for row in csv.reader(StringIO(text), delimiter=sep))
+    return dict(sheets=sheets, rows=rows, rowNumbers=numbers)
 
 def register(app: FastAPI):
     with closing(sqlite3.connect(roster.DB, timeout=10)) as db, db:

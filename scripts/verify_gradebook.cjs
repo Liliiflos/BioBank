@@ -73,10 +73,11 @@ const app=cp.spawn('python/python.exe',['-B','-m','scripts.verify_gradebook'],{w
     await p.evaluate(()=>Gradebook.open({mode:'import'}));
     const scanner=async header=>{
         await p.locator('#gbFile').setInputFiles({name:'sheet.tsv',mimeType:'text/tab-separated-values',
-            buffer:Buffer.from('机读表\n考号\t姓名\t班级\t总成绩\t'+header+'\n000\t学员00\t\t2.2\t2\t0.2\t0')});
+            buffer:Buffer.from('机读表\n考号\t姓名\t班级\t总成绩\t'+header+'\n000\t学员00\t\t2.2345000000000006\t2\t0.2345\t0')});
         await wait('#gbMachine');
     };
     await scanner('T02\tt1\tＴ３');
+    assert.equal(await p.locator('#gbMap tbody tr').nth(3).locator('td').last().innerText(),'2.2345');
     await click('check');
     assert.match(await p.locator('#gbError').innerText(),/选择试卷/);
     await p.selectOption('#gbPaper','source:abc');
@@ -88,6 +89,13 @@ const app=cp.spawn('python/python.exe',['-B','-m','scripts.verify_gradebook'],{w
     await click('modeScores');
     await click('check');await wait('#gbReview table');
     assert.equal(await p.locator('#gbReview .gb-warning').count(),0);
+    assert.match(await p.locator('#gbReview tbody').innerText(),/2\.2345/);
+    await p.locator('#gbFile').setInputFiles({name:'precision.csv',mimeType:'text/csv',
+        buffer:Buffer.from('成绩表\n考号,姓名,总成绩,t1,t2,t3\n\n000,学员00,2.23456,0.2345,2,0')});
+    await p.waitForFunction(()=>document.getElementById('gbMap').innerText.includes('precision.csv'));
+    await click('check');await wait('#gbReview .gb-warning');
+    assert.match(await p.locator('#gbReview .gb-warning').first().innerText(),/第 4 行.*四位小数/);
+    assert.equal(await p.locator('[data-act=commit]').isVisible(),false);
     await scanner('t1\tt01\tt3');
     await p.waitForFunction(()=>document.getElementById('gbMachine').innerText.includes('重复'));
     await click('check');assert.equal(await p.locator('[data-act=commit]').isVisible(),false);

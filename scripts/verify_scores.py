@@ -174,16 +174,67 @@ class Scores(unittest.TestCase):
         self.assertEqual(one['studentNo'], '')
         self.assertEqual(one['marks'], [.2, 2, 0])
 
+    def test_sheet_precision_and_preserved_identifiers(self):
+        from io import BytesIO
+        from openpyxl import Workbook
+        from mathbank import campus
+        self.assertEqual(campus._cell(106.00000000000007), '106')
+        self.assertEqual(campus._cell(182.59999999999997), '182.6')
+        self.assertEqual(campus._cell(120.00000000000004, '000000'), '000120')
+        self.assertEqual(campus._cell('000120'), '000120')
+        self.assertEqual(campus._cell(1.12345), '1.12345')
+        self.assertEqual(campus._cell(1234567890.123456), '1234567890.123456')
+        wb = Workbook()
+        ws = wb.active
+        ws.append(['学号', '总成绩', 't1', 't2', 't3'])
+        ws.append([0, 2.200000000000001, 0.2000000000000001, 2, 0])
+        ws['A2'].number_format = '00'
+        ws['B2'].number_format = '0'
+        stream = BytesIO()
+        wb.save(stream)
+        wb.close()
+        cells = campus.decode(stream.getvalue())['rows'][1]
+        self.assertEqual(cells, ['00', '2.2', '0.2', '2', '0'])
+        csv = '学号,总成绩,t1,t2,t3\n01,1.2345000000000002,0.2345,1,0\n'
+        text = campus.decode(csv.encode())['rows'][1]
+        rows = [dict(studentNo=r[0], rawScore=r[1], marks=r[2:]) for r in (cells, text)]
+        saved = self.add(dict(self.payload, rows=rows))
+        self.assertEqual([s['rawScore'] for s in saved['rows']], [2.2, 1.2345])
+        self.assertEqual(saved['rows'][1]['marks'], [.2345, 1, 0])
+
+    def test_binary_drift_and_precision_limits(self):
+        self.assertEqual(scores._units('120.00000000000004'), 1200000)
+        self.assertEqual(scores._units('115.80000000000007'), 1158000)
+        self.assertEqual(scores._units(0.1 + 0.2), 3000)
+        self.assertEqual(scores._units('23.999999999999947'), 240000)
+        self.assertEqual(scores._units('1.23450000'), 12345)
+        self.assertEqual(scores._units('0.0001'), 1)
+        self.assertEqual(scores._units('10000000'), 100000000000)
+        self.assertEqual(scores._point_label(1200001), '120.0001')
+        self.assertEqual(scores._point_label(1200000), '120')
+        for value in ('1.23456', '0.00000000000000001', '9999999.99999',
+                      '120.0000001', '10000000.000000001', '-0.00001'):
+            with self.assertRaises(ValueError, msg=value):
+                scores._units(value)
+        from mathbank import campus
+        sheet = campus.decode('成绩表\n学号,总分,t1,t2,t3\n\n00,2.2001000000000004,2,0.2,0'.encode())
+        self.assertEqual(sheet['rowNumbers'], [1, 2, 4])
+        cells = sheet['rows'][-1]
+        row = dict(studentNo=cells[0], rawScore=cells[1], marks=cells[2:], sheetRow=sheet['rowNumbers'][-1])
+        report = result(scores.preview(dict(self.payload, rows=[row])))
+        self.assertFalse(report['ok'])
+        self.assertIn('第 4 行', report['errors'][0])
+
     def test_scanner_legacy_encoding(self):
         from mathbank import campus
         base = ['考号', '姓名', '班级', '总成绩', 't1', 't2']
         corrupt = [x.encode('gb18030').decode('latin1') for x in base]
         western = ['name', 'score', 't1']
         with patch.object(campus, '_xls_sheet', side_effect=[
-                (['page'], [corrupt], True), (['page'], [base], True)]):
+                (['page'], [corrupt], [1], True), (['page'], [base], [1], True)]):
             self.assertEqual(campus._xls(b'file', 0)[1], [base])
         with patch.object(campus, '_xls_sheet', side_effect=[
-                (['page'], [western], True), UnicodeError()]):
+                (['page'], [western], [1], True), UnicodeError()]):
             self.assertEqual(campus._xls(b'file', 0)[1], [western])
 
     def test_preview_conflict_update_undo_and_recover(self):

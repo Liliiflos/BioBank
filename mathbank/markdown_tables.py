@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass
 
 from .math_markdown import normalize_question_math_markdown
+from .markdown_emphasis import emphasis_runs
 
 
 @dataclass(frozen=True)
@@ -227,7 +228,9 @@ def find_markdown_tables(source: str) -> list[MarkdownTable]:
 def normalize_table_cell_math(cell: str) -> str:
     """Add a math shell only to clear standalone math cells in an export copy."""
     value = str(cell or "")
-    if re.search(r"\\(?:verb|Verb|lstinline)\b", value):
+    # A marked name such as *Canis lupus* is prose, also after TeX styling.
+    if (re.search(r"\\(?:verb|Verb|lstinline|textit|textbf)\b", value)
+            or ("*" in value and any(width for _, width in emphasis_runs(value)))):
         return value
     if (not value or re.search(r"[\u3400-\u9fff]", value)
             or any(token in value for token in ("$", r"\(", r"\[", "`", "![", "](", "http", "<"))):

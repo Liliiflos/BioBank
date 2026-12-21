@@ -1620,6 +1620,9 @@ header, main {
     overflow: visible;
     padding: 0.2em;
 }
+/* Separate touching Han and italic Latin text in browsing views only. */
+:is(.preview-box, .card-formula-render, #paperQuestionStream) em.bio-italic-start { margin-inline-start: 0.16em; }
+:is(.preview-box, .card-formula-render, #paperQuestionStream) em.bio-italic-end { margin-inline-end: 0.16em; }
 .choices-grid.choices-has-images,
 .choices-grid > .choices-image-item {
     align-items: center !important;

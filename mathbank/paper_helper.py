@@ -1,5 +1,6 @@
 from .image_layout import split_image_anchors, image_key, normalize_image_layouts, SIZE_CM, DETACHED_FIGURE_SIZE_CM, TABLE_IMAGE_MAX_HEIGHT_CM, COMPACT_CHOICE_IMAGE_SIZE_CM
 from .geometry_symbols import normalize_school_math_symbols
+from .markdown_emphasis import latex_emphasis
 from .markdown_tables import find_markdown_tables, replace_markdown_tables_for_latex
 from .source_comments import strip_source_attribution_comment
 from .content_sources import (
@@ -650,7 +651,7 @@ def clean_content_for_latex(
     if not content:
         return r"\paren" if q_type in {"single_choice", "multi_choice"} else ""
     
-    text = strip_source_attribution_comment(content)
+    text = latex_emphasis(strip_source_attribution_comment(content))
     token_prefix = "MATHBANKTIKZ" + hashlib.sha256(text.encode()).hexdigest()
     while token_prefix in text or any(token_prefix in code for code in (tikz_sources or {}).values()):
         token_prefix += "X"

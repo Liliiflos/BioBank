@@ -45,6 +45,7 @@ from mathbank.bio_group_layout import (
     FORM_RULES, single_paper_form, paper_instructions,
 )
 from mathbank.geometry_symbols import normalize_school_math_symbols
+from mathbank.markdown_emphasis import emphasis_runs
 from mathbank.markdown_tables import find_markdown_tables, normalize_table_cell_math
 from mathbank.source_comments import strip_source_attribution_comment
 from mathbank.content_sources import content_source_export_files, content_sources_notice
@@ -1285,6 +1286,20 @@ class WordExamBuilder:
     ) -> None:
         image_by_name = {path.name: path for path in (images or []) if path.exists()}
 
+        def add_prose(value: str) -> None:
+            for part, width in emphasis_runs(value):
+                # Preserve soft line breaks before numbered subquestions.
+                plain = re.sub(r"\n(?!\s*(?:[\(\（][0-9a-zA-Z一二三四五六七八九十]+\s*[\)\）]|[①-⑩]))",
+                               " ", _clean_plain_text(part))
+                for index, chunk in enumerate(plain.split("\n")):
+                    if index:
+                        paragraph.add_run().add_break()
+                    if chunk:
+                        run = paragraph.add_run(chunk)
+                        self._style_run(run, size, bold=bool(width & 2))
+                        if width & 1:
+                            run.italic = True
+
         def add_text(value: str) -> None:
             for token in tokenize_mixed_content(value):
                 if isinstance(token, MathBoundaryIssue):
@@ -1296,16 +1311,7 @@ class WordExamBuilder:
                     run.underline = True
                     continue
                 if isinstance(token, str):
-                    plain = _clean_plain_text(token)
-                    # 只有当包含小问换行时才保留 \n 软换行，普通单 \n 替换为空格，保持文本紧贴插图流动 (禁用后行断言)
-                    plain_clean = re.sub(r"\n(?!\s*(?:[\(\（][0-9a-zA-Z一二三四五六七八九十]+\s*[\)\）]|[①-⑩]))", " ", plain)
-                    chunks = plain_clean.split("\n")
-                    for index, chunk in enumerate(chunks):
-                        if chunk:
-                            run = paragraph.add_run(chunk)
-                            self._style_run(run, size)
-                        if index < len(chunks) - 1:
-                            paragraph.add_run().add_break()
+                    add_prose(token)
                     continue
                 formula = token.latex
                 native = self.omml_map.get(formula)

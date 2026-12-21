@@ -13,6 +13,7 @@ from functools import lru_cache
 import hashlib
 import hmac
 import json
+import math
 import re
 import secrets
 import sqlite3
@@ -30,6 +31,8 @@ from mathbank.paths import DATABASE_FILE, PROJECT_ROOT, TEACHING_FILE
 router = APIRouter(prefix="/api/results")
 DB = TEACHING_FILE
 SCALE = 10_000
+_SCORE_STEP = Decimal("0.0001")
+_MAX_SCORE = 10_000_000
 _PREVIEW_KEY = secrets.token_bytes(32)
 
 
@@ -99,6 +102,19 @@ def _id(value):
     return s
 
 
+def clean_score_decimal(num):
+    """Remove the few binary64 steps of drift from a spreadsheet sum."""
+    if not num.is_finite() or num.as_tuple().exponent >= -4 or not 0 < num <= _MAX_SCORE:
+        return num
+    nearest = num.quantize(_SCORE_STEP)
+    # Allow accumulated roundoff from long sums of fractional marks and
+    # up to eight binary64 steps for larger scores (at most 1.5e-8 points).
+    tolerance = max(Decimal('1e-12'), Decimal.from_float(8 * math.ulp(float(num))))
+    if nearest and abs(num - nearest) <= tolerance:
+        return nearest
+    return num
+
+
 def _units(value, label="分数"):
     if value is None or isinstance(value, str) and not value.strip():
         return None
@@ -106,9 +122,8 @@ def _units(value, label="分数"):
         text = unicodedata.normalize("NFKC", _text(value, 48))
         if not re.fullmatch(r"[+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", text):
             raise ValueError
-        num = Decimal(text)
-        if not 0 <= num <= 10_000_000 or num.as_tuple().exponent < -4 and any(
-                num.as_tuple().digits[num.as_tuple().exponent + 4:]):
+        num = clean_score_decimal(Decimal(text))
+        if not 0 <= num <= _MAX_SCORE or num != num.quantize(_SCORE_STEP):
             raise ValueError
         return int(num * SCALE)
     except (InvalidOperation, ValueError) as exc:
@@ -117,6 +132,10 @@ def _units(value, label="分数"):
 
 def _points(num):
     return None if num is None else num / SCALE
+
+
+def _point_label(units):
+    return format(Decimal(units) / SCALE, 'f')
 
 
 def _ratio(x, y):
@@ -596,11 +615,11 @@ def _scored(raw, exam, student, old=None):
         if raw_score is None:
             raw_score = subtotal
         if raw_score < subtotal or not unknown_max and raw_score > subtotal + capacity:
-            raise ValueError(f"总分 {_points(raw_score):g} 与小题合计 {_points(subtotal):g} 冲突")
+            raise ValueError(f"总分 {_point_label(raw_score)} 与小题合计 {_point_label(subtotal)} 冲突")
     if raw_score is None:
         raise ValueError("请填写总分或小题分")
     if raw_score > exam["total"]:
-        raise ValueError(f"超过满分 {_points(exam['total']):g}")
+        raise ValueError(f"超过满分 {_point_label(exam['total'])}")
     group = old or student
     return dict(studentId=student["id"], raw=raw_score, marks=marks,
                 grade=group["grade"], competitionClass=group["competitionClass"])
@@ -652,12 +671,15 @@ def _preview(db, payload):
         if any(x is None for x in maxes):
             warnings.append("部分小题满分待补，得分率按满分已知的题位统计")
         elif sum(maxes) != record["total"]:
-            warnings.append(f"卷面分值合计 {_points(sum(maxes)):g}，本次满分 {_points(record['total']):g}")
+            warnings.append(f"卷面分值合计 {_point_label(sum(maxes))}，本次满分 {_point_label(record['total'])}")
     partial = 0
     for number, raw in enumerate(data, 1):
         try:
             if not isinstance(raw, dict):
                 raise ValueError("成绩行格式待核对")
+            sheet_row = raw.get("sheetRow")
+            if type(sheet_row) is int and sheet_row > 0:
+                number = sheet_row
             student = _student(raw, students, before, record["date"])
             sid = student["id"]
             ticket = _text(raw.get("examNo"))

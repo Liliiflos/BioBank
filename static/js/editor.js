@@ -4123,6 +4123,34 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             return text.slice(closing + '-->\n\n'.length);
         }
 
+        // Imported prose uses *Canis lupus*, **keywords** and ***both***.
+        // Chinese can touch either marker. ASCII word boundaries keep a*b*c,
+        // 2*3*4 and marked chromosome positions literal.
+        function renderPreviewEmphasis(text) {
+            if (!text.includes('*')) return text;
+            // Match the delimiter rules in mathbank/markdown_emphasis.py.
+            // Triple markers can identify a single base within ATG***T***AA.
+            const pairs = /(?<![\\*])(?:(?<!\w)|(?=\*{3}))(\*{1,3})(?![\s*])([^*\r\n<>\\`$|{}\uE002\uE003]+)(?<!\s)\1(?!\*)(?:(?!\w)|(?<=\*{3}))/g;
+            // Work on single lines of prose between generated tags, images
+            // and protected math. Code and URLs are still literal markers here.
+            return text.split(/(<[^>]*>|!\[[^\]\r\n]*\]\([^\r\n)]*\)|@@MATH_PLACEHOLDER_\d+@@)/g)
+                .map((part, index) => index % 2 ? part : part.replace(pairs, (match, stars, body, offset) => {
+                    const lead = part.charAt(offset - 1);
+                    const next = part.charAt(offset + match.length);
+                    if (!/\p{L}/u.test(body)) return match;
+                    let content = body;
+                    if (stars.length !== 2) {
+                        // Keep the original text (including spaces) intact for copy and print.
+                        const edges = [];
+                        if (/\p{Script=Han}/u.test(lead) && /^[A-Za-z]/.test(body)) edges.push('bio-italic-start');
+                        if (/\p{Script=Han}/u.test(next) && /[A-Za-z]$/.test(body)) edges.push('bio-italic-end');
+                        const attr = edges.length ? ' class="' + edges.join(' ') + '"' : '';
+                        content = '<em' + attr + '>' + body + '</em>';
+                    }
+                    return stars.length === 1 ? content : '<strong>' + content + '</strong>';
+                }).replace(/\\\*/g, '*')).join('');
+        }
+
         function preprocessFormulaForKaTeX(text, imageLayouts = {}) {
             if (!text) return "";
 
@@ -4472,6 +4500,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                                
             // Replace LaTeX line breaks with HTML br tags outside math environments
             tempText = tempText.replace(/\\\\/g, '<br>');
+            tempText = renderPreviewEmphasis(tempText);
             
             // A paragraph starts a new line with a short visual gap; two BRs
             // would additionally create a whole empty text line in Word answers.

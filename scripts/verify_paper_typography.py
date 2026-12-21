@@ -8,14 +8,60 @@ from zipfile import ZipFile
 
 from docx import Document
 from docx.oxml.ns import qn
+from docx.text.run import Run
 from lxml import etree
 
 from mathbank.paper_layout import normalize_paper_layout
-from mathbank.paper_helper import _paper_font_commands, _paper_header_lines
+from mathbank.markdown_emphasis import emphasis_runs
+from mathbank.paper_helper import _paper_font_commands, _paper_header_lines, build_latex_document
 from mathbank.word_export_helper import build_word_document
 
 
 class PaperTypography(TestCase):
+    def test_emphasis_in_biology_questions(self):
+        content = r"""**学名**与分类
+
+| 类别 | 名称 |
+| --- | --- |
+| 植物 | *Rosa chinensis* |
+| 组合 | *AbC/abc* |
+
+**A．** 灰狼*Canis lupus*和家犬*Canis lupus familiaris*
+
+**B．** *Eucalyptus citriodora* Hook. ex Baker
+
+**C．** ATG***T***AA，$x_1^2 * y$，2*3*4，\*P\*"""
+        items = [{"question": {"id": 21, "question_type": "mtf", "content": content,
+                               "answer_markdown": "学名为 *Amanita muscaria*。"}}]
+        options = dict(title="测验", subtitle="", paper_type="quiz", questions_data=items,
+                       include_answers=True)
+        tex = build_latex_document(**options)
+        raw, report = build_word_document(**options)
+        self.assertEqual(report["failed_formulas"], 0)
+        doc = Document(BytesIO(raw))
+        runs = [Run(r, doc) for r in doc._element.xpath("//w:r[w:t]")]
+        italic = [r.text for r in runs if r.italic]
+        for name in ("Canis lupus", "Canis lupus familiaris", "Rosa chinensis",
+                     "Eucalyptus citriodora", "AbC/abc", "Amanita muscaria"):
+            self.assertIn(name, italic)
+            self.assertIn(r"\textit{" + name + "}", tex)
+        self.assertIn(r"\textbf{学名}", tex)
+        self.assertIn(r"ATG\textbf{\textit{T}}AA", tex)
+        self.assertTrue(any(r.text == "T" and r.bold and r.italic for r in runs))
+        self.assertTrue(any(r.text == "学名" and r.bold for r in runs))
+        self.assertIn("$x_1^2 * y$", tex)
+        self.assertTrue(doc._element.xpath("//m:sSubSup"))
+        for literal in ("2*3*4", "*P*"):
+            self.assertIn(literal, tex)
+            self.assertIn(literal, "".join(r.text for r in runs))
+        self.assertEqual(items[0]["question"]["content"], content)
+
+    def test_literal_star_boundaries(self):
+        source = (r"2*3*4 a*b*c \*a\* *0.05* *** $*x*$ \(*y*\) "
+                  r"\verb|*literal*| `*code*` [*link*](dest) ![*image*](img) "
+                  r"<sup>*</sup><sub>2</sub> *unpaired")
+        self.assertEqual(list(emphasis_runs(source)), [(source, 0)])
+
     def test_layout(self):
         for kind in ("quiz", "exam", "exam_19"):
             defaults = normalize_paper_layout(None, kind)
