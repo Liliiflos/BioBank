@@ -50,8 +50,10 @@ class TestBlocks(unittest.TestCase):
         self.edit()
         self.assertEqual(self.session.flush(),{"questions":1})
         changed=[p for p,t in files().items() if before.get(p)!=t]
-        self.assertEqual(len(changed),2)
-        self.assertTrue(all(p.parts[0]=="questions" for p in changed))
+        self.assertEqual(len(changed),3)
+        self.assertEqual(sum(p.parts[0]=="questions" for p in changed),2)
+        self.assertIn(Path(loc.MARKER),changed)
+        self.assertEqual(loc._marker(self.root)["files"],loc._stamp(self.root))
         self.assertEqual(self.session.flush(),{})
         self.session.close()
         with patch.dict(os.environ,LOCALAPPDATA=str(self.base/"pc2")):
@@ -222,6 +224,69 @@ class TestBlocks(unittest.TestCase):
         self.assertEqual(self.session.active, self.root)
         self.assertTrue(loc.status(self.project, self.root)["error"])
         self.assertEqual(loc._marker(dest), changed)
+
+    def test_handoff_from_322_after_incremental_edit(self):
+        # A source ZIP unpacked under a different name starts in an empty
+        # default library with its own owner, local pointer and working cache.
+        marker = loc._marker(self.root)
+        marker.pop("published", None)
+        self.edit()
+        self.session.flush()
+        dest = self.base / "同步文件夹" / "BioBank-数据"
+        shutil.copytree(self.root, dest)
+        loc._replace(dest / loc.MARKER, marker)
+        self.assertNotEqual(marker["files"], loc._stamp(dest))
+        second = self.base / "BioBank-3.2.2"
+        fixture(second)
+        with patch.dict(os.environ, LOCALAPPDATA=str(self.base / "pc2")):
+            app = loc.DataSession(second).start()
+            self.addCleanup(app.close)
+            app.ready()
+            self.assertNotEqual(app.state["identity"], marker["identity"])
+            with self.assertRaises(loc.RecoverableCopy) as prompt:
+                loc.preview(second, app.active, str(dest))
+            self.assertEqual(prompt.exception.details["counts"]["questions"], 2)
+            self.assertNotIn("pending", loc.local_state(second))
+            self.assertEqual(loc._marker(dest), marker)
+            plan = loc.preview(second, app.active, str(dest), recover=True,
+                               revision=prompt.exception.revision)
+            loc.schedule(second, app.active, plan)
+            app.close()
+            for _ in range(2):
+                opened = loc.DataSession(second).start()
+                self.addCleanup(opened.close)
+                opened.ready()
+                self.assertEqual(opened.active, dest)
+                self.assertEqual(loc.active_path(second), dest)
+                self.assertEqual(loc._counts(dest)["questions"], 2)
+                self.assertEqual(loc._marker(dest)["files"], loc._stamp(dest))
+                opened.close()
+
+    def test_synced_open_marker_on_relaunch(self):
+        self.session.close()
+        previous = loc._marker(self.root)
+        other = dict(previous, status="open", owner="second-computer", writer="different-session")
+        loc._replace(self.root / loc.MARKER, other)
+        with patch.object(loc, "_confirm_startup_handoff", return_value=False):
+            with self.assertRaises(loc.LocationError):
+                self.open()
+        self.assertEqual(loc._marker(self.root), other)
+        with patch.object(loc, "_confirm_startup_handoff", return_value=True) as ask:
+            self.open()
+            ask.assert_called_once()
+        self.assertTrue(self.session.writable())
+        self.assertNotEqual(loc._marker(self.root)["writer"], other["writer"])
+
+    def test_handoff_rejects_incomplete_snapshot(self):
+        dest, revision = self.copied_folder()
+        original = loc._marker(dest)
+        with self.assertRaises(loc.LocationError):
+            loc.preview(self.project, self.root, str(dest), recover=True)
+        (dest / loc.IMAGES / "a.png").unlink()
+        with self.assertRaises(loc.LocationError):
+            loc.preview(self.project, self.root, str(dest))
+        self.assertEqual(loc._marker(dest), original)
+        self.assertNotIn("pending", loc.local_state(self.project))
 
     def test_sync_change_during_attachment(self):
         dest = self.base / "second"

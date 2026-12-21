@@ -69,6 +69,31 @@ const app=cp.spawn('python/python.exe',['-B','-m','scripts.verify_gradebook'],{w
     await p.setViewportSize({width:414,height:840});await p.locator('[data-val=rank]').click();
     await wait('#gbHistogram');
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await p.setViewportSize({width:1440,height:920});
+    await p.evaluate(()=>Gradebook.open({mode:'import'}));
+    const scanner=async header=>{
+        await p.locator('#gbFile').setInputFiles({name:'sheet.tsv',mimeType:'text/tab-separated-values',
+            buffer:Buffer.from('机读表\n考号\t姓名\t班级\t总成绩\t'+header+'\n000\t学员00\t\t2.2\t2\t0.2\t0')});
+        await wait('#gbMachine');
+    };
+    await scanner('T02\tt1\tＴ３');
+    await click('check');
+    assert.match(await p.locator('#gbError').innerText(),/选择试卷/);
+    await p.selectOption('#gbPaper','source:abc');
+    await p.waitForFunction(()=>document.getElementById('gbCol4')?.value==='m2');
+    assert.deepEqual(await p.locator('#gbMap [data-column]').evaluateAll(els=>els.map(e=>e.value)),
+        ['examNo','name','classHint','rawScore','m2','m1','m3']);
+    await click('modeScores');
+    assert.equal(await p.inputValue('#gbCol4'),'');
+    await click('modeScores');
+    await click('check');await wait('#gbReview table');
+    assert.equal(await p.locator('#gbReview .gb-warning').count(),0);
+    await scanner('t1\tt01\tt3');
+    await p.waitForFunction(()=>document.getElementById('gbMachine').innerText.includes('重复'));
+    await click('check');assert.equal(await p.locator('[data-act=commit]').isVisible(),false);
+    await scanner('t1\tt2\tt4');
+    await p.waitForFunction(()=>document.getElementById('gbMachine').innerText.includes('t4'));
+    await click('check');assert.equal(await p.locator('[data-act=commit]').isVisible(),false);
     assert.deepEqual(errors,[]);
     console.log('Gradebook UI passed');
   } finally {await browser.close()}

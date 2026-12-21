@@ -133,6 +133,12 @@ dialog.storage-restarting{margin:auto;width:min(460px,90vw);padding:24px;border:
 dialog.storage-restarting::backdrop{background:rgb(12 22 32/.5)}
 dialog.storage-restarting strong{font-size:18px}
 dialog.storage-restarting .storage-dir{overflow-wrap:anywhere;color:var(--camp-accent);margin:12px 0}
+dialog.storage-handoff{width:min(550px,92vw);max-height:90vh;overflow:auto}
+dialog.storage-handoff .storage-counts{display:flex;flex-wrap:wrap;gap:6px 18px;margin:14px 0;padding:12px 14px;font-size:14px;background:var(--camp-surface);border:1px solid var(--camp-edge);border-radius:10px}
+dialog.storage-handoff label{display:flex;gap:10px;align-items:flex-start;margin-top:14px;cursor:pointer;font-weight:600}
+dialog.storage-handoff input{width:18px;height:18px;margin-top:4px;accent-color:var(--camp-cta);flex-shrink:0}
+dialog.storage-handoff .storage-actions{justify-content:flex-end}
+dialog.storage-handoff button:disabled{opacity:.48;cursor:default}
 @media(max-width:768px){
  #appContentShell :is(#exportWorkspaceSection,#settingsWorkspaceSection){padding:12px 10px 80px}
  #exportView{gap:12px}

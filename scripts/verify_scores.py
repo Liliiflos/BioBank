@@ -154,6 +154,38 @@ class Scores(unittest.TestCase):
         self.assertFalse(result(scores.preview(dict(self.payload, rows=[same, same])))["ok"])
         self.assertEqual(result(scores.list_results())["exams"], [])
 
+    def test_scanner_student_matching_and_totals(self):
+        with scores._connect(True) as db:
+            db.execute("UPDATE students SET studentNo='' WHERE id IN ('student2','student3')")
+        row = dict(examNo='001200', name='独名', rawScore='2.2', marks=['0.2','2','0'])
+        for wrong in (dict(row, name='同名'), dict(row, examNo='01'), dict(row, rawScore='2.3'),
+                      dict(row, studentNo='001200'), dict(row, name='同名', classHint='班0')):
+            self.assertFalse(result(scores.preview(dict(self.payload, rows=[wrong])))["ok"])
+        duplicate = dict(self.payload, rows=[row, dict(row, name='空分')])
+        self.assertFalse(result(scores.preview(duplicate))["ok"])
+        saved = self.add(dict(self.payload, rows=[row, dict(examNo='01', name='同名', rawScore=1),
+                                                 dict(name='同名', classHint='班0', rawScore=3)]))
+        self.assertEqual([r['studentId'] for r in saved['rows']], ['student2','student1','student0'])
+        self.assertFalse(saved['rows'][0]['ticketMatched'])
+        self.assertTrue(saved['rows'][1]['ticketMatched'])
+        self.assertEqual(saved['rows'][0]['examNo'], '001200')
+        details = result(scores.exam_details(saved['examId']))
+        one = next(s for s in details['scores'] if s['studentId'] == 'student2')
+        self.assertEqual(one['studentNo'], '')
+        self.assertEqual(one['marks'], [.2, 2, 0])
+
+    def test_scanner_legacy_encoding(self):
+        from mathbank import campus
+        base = ['考号', '姓名', '班级', '总成绩', 't1', 't2']
+        corrupt = [x.encode('gb18030').decode('latin1') for x in base]
+        western = ['name', 'score', 't1']
+        with patch.object(campus, '_xls_sheet', side_effect=[
+                (['page'], [corrupt], True), (['page'], [base], True)]):
+            self.assertEqual(campus._xls(b'file', 0)[1], [base])
+        with patch.object(campus, '_xls_sheet', side_effect=[
+                (['page'], [western], True), UnicodeError()]):
+            self.assertEqual(campus._xls(b'file', 0)[1], [western])
+
     def test_preview_conflict_update_undo_and_recover(self):
         token = result(scores.preview(self.payload))["token"]
         with self.assertRaises(HTTPException):

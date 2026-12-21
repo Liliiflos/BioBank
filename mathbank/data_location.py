@@ -50,12 +50,14 @@ class LocationError(ValueError):
 
 
 class RecoverableCopy(LocationError):
-    """A verified second folder copied while this installation owned the library."""
+    """Verified files still carry the previous writer's session marker."""
 
-    def __init__(self, path, revision):
-        super().__init__("这是本机使用题库时复制的资料。请确认以所选文件夹中的内容为准。")
+    def __init__(self, path, revision, details, marker):
+        super().__init__("资料核验完成，请确认原电脑已停止编辑并完成同步。")
         self.path = str(path)
         self.revision = revision
+        self.details = details
+        self.opened = marker.get("opened")
 
 
 def _json(path: Path) -> dict:
@@ -419,26 +421,32 @@ def _plan(project: Path, active: Path, raw: str, *, verify=True):
     return path, "attach", marker["identity"]
 
 
-def _copy_revision(project, active, path, *, expected=None):
-    """Check a copied open marker under the destination machine lock."""
-    state = local_state(project)
+def _snapshot_revision(path, *, expected=None):
+    """Bind handoff to the on-disk snapshot, independent of this PC's cache.
+
+    Before 3.3 an open manifest still described the *previous* clean close.
+    Validate both published indexes against their own blocks and SQLite in
+    _verify_snapshot; keep the old inventory as a guard against partial sync.
+    """
     marker = _marker(path)
-    if (active == project or active.samefile(path) or state.get("active") != str(active)
-            or not state.get("owner") or marker.get("owner") != state["owner"]
-            or marker.get("identity") != state.get("identity")
-            or marker.get("status") != "open" or marker.get("format") != blocks.FORMAT
-            or not marker.get("writer")):
-        raise LocationError("请先在原电脑关闭题库并等待同步完成")
-    origin = _marker(active)
-    if (origin["identity"] != state["identity"] or origin["format"] != blocks.FORMAT
-            or origin.get("status") not in {"open", "ready"}
-            or (origin["status"] == "open" and origin.get("owner") != state["owner"])):
-        raise LocationError("请核对当前题库的使用状态和资料身份")
+    if (marker.get("status") != "open" or marker.get("format") != blocks.FORMAT
+            or not all(isinstance(marker.get(k), str) and marker[k] for k in ("writer", "owner"))):
+        raise LocationError("目录状态已变化，请在原电脑点击「关闭题库」，完成同步后重新选择。")
     _required(path)
     _validate_tree(path)
     _validate_attachment(path)
-    if _stamp(path) != marker.get("files"):
-        raise LocationError("副本内容与关库清单有差异，请等待同步完成并核对文件")
+    files = _stamp(path)
+    previous = marker.get("files")
+    indexes = {store + "/" + blocks.INDEX for store in blocks.STORES}
+    if (not isinstance(previous, dict) or not indexes.issubset(previous)
+            or not previous.keys() <= files.keys()
+            or (marker.get("published") and previous != files)
+            or any(files.get(k) != v for k, v in previous.items() if k not in indexes | {SETTINGS})
+            or previous.get("inventory") != files.get("inventory")):
+        raise LocationError("图片、资料或配置清单仍在同步。请在原电脑点击「关闭题库」，两端同步完成后重试。")
+    for store in blocks.STORES:
+        if blocks.read_index(path, store)["size"] == 0:
+            raise LocationError(f"请等待 {store} 目录中的数据块同步完成。")
     # The normal manifest tracks picture names and sizes. Bind confirmation
     # to their contents too, so a same-size edit invalidates the pending plan.
     from concurrent.futures import ThreadPoolExecutor
@@ -449,10 +457,60 @@ def _copy_revision(project, active, path, *, expected=None):
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         assets = sorted(pool.map(fingerprint, _portable_items(path)))
-    revision = hashlib.sha256(json.dumps([marker, assets], sort_keys=True).encode()).hexdigest()
-    if _marker(path) != marker or (expected is not None and expected != revision):
+    revision = hashlib.sha256(json.dumps([marker, files, assets], sort_keys=True).encode()).hexdigest()
+    if (_marker(path) != marker or _stamp(path) != files
+            or (expected is not None and expected != revision)):
         raise LocationError("所选副本已变化，请重新核对目标文件夹")
     return marker, revision
+
+
+def _copy_revision(project, active, path, *, expected=None):
+    state = local_state(project)
+    if (active.samefile(path) or state.get("active") != str(active)
+            or (active != project and _marker(active)["identity"] != state.get("identity"))):
+        raise LocationError("当前题库路径或资料身份已变化，请刷新设置。")
+    return _snapshot_revision(path, expected=expected)
+
+
+def _verify_snapshot(path, marker):
+    # Never flush a stale working database over a snapshot from another PC.
+    files = _stamp(path)
+    blocks.materialize(path, marker["identity"], recover=False)
+    result = _counts(path, verify=True)
+    if _marker(path) != marker or _stamp(path) != files:
+        raise LocationError("接入期间同步目录已更新，请重新选择。")
+    return result, files
+
+
+def _confirm_startup_handoff(path, counts):
+    """An already selected library can receive another PC's marker between launches."""
+    if (os.name != "nt" or not os.environ.get("MATHBANK_LAUNCH_ID")
+            or os.environ.get("MATHBANK_NO_BROWSER") == "1"):
+        return False
+    import ctypes
+    msg = (f"已核验同步题库\n{path}\n\n{counts['questions']:,} 道题 · {counts['papers']} 份原卷"
+           f" · {counts['marks']:,} 条成绩\n\n目录保留着上次运行标记。请确认原电脑已关闭题库，"
+           "文件同步已完成。\n\n选择「是」在本机接入，选择「否」退出。")
+    return ctypes.windll.user32.MessageBoxW(None, msg, "BioBank · 接入同步题库", 0x10000 | 0x100 | 0x24) == 6
+
+
+def _load_selected(path, identity="", owner=""):
+    mark = _marker(path)
+    if (mark.get("status") != "open" or mark["format"] != blocks.FORMAT
+            or (identity and identity != mark["identity"]) or (owner and mark.get("owner") == owner)):
+        return _check_clean(path, identity, owner)
+    marker, revision = _snapshot_revision(path)
+    if marker != mark:
+        raise LocationError("同步目录已更新，请重新启动。")
+    counts, files = _verify_snapshot(path, marker)
+    if not _confirm_startup_handoff(path, counts):
+        raise LocationError("请在原电脑关闭题库并完成同步后重新启动，或在启动提示中确认接入。")
+    _snapshot_revision(path, expected=revision)
+    for store in blocks.STORES:
+        blocks.unpack(path, store, blocks.read_index(path, store))
+    if _marker(path) != mark or _stamp(path) != files:
+        raise LocationError("确认期间资料已更新，请重新启动。")
+    return dict(mark, status="ready", files=files)
 
 
 def _token(project, active, path, mode, identity, revision=""):
@@ -464,22 +522,26 @@ def preview(project, active, raw, *, recover=False, revision=None):
     path, mode, identity = _plan(project, active, raw, verify=False)
     if mode == "attach" and _marker(path).get("status") == "open":
         with _machine_lock(path):
+            if recover and not revision:
+                raise LocationError("请重新确认同步目录中的资料。")
             marker, revision = _copy_revision(project, active, path, expected=revision if recover else None)
+            counts, _ = _verify_snapshot(path, marker)
+            details = _preview_details(project, active, path, "recover", marker["identity"], revision, counts)
             if not recover:
-                raise RecoverableCopy(path, revision)
-            # Read from the selected folder, never from a local crash image.
-            blocks.materialize(path, marker["identity"], recover=False)
-            return _preview_details(project, active, path, "recover", marker["identity"], revision)
+                raise RecoverableCopy(path, revision, details, marker)
+            return details
     if recover:
         raise LocationError("目标文件夹状态已变化，请重新选择")
     if mode == "attach":
-        _check_clean(path, identity)
+        with _machine_lock(path):
+            _check_clean(path, identity)
+            return _preview_details(project, active, path, mode, identity)
     return _preview_details(project, active, path, mode, identity)
 
 
-def _preview_details(project, active, path, mode, identity, revision=""):
+def _preview_details(project, active, path, mode, identity, revision="", counts=None):
     source = path if mode in ("attach", "recover") else active
-    result = _counts(source, verify=mode in ("attach", "recover"))
+    result = counts if counts is not None else _counts(source, verify=mode in ("attach", "recover"))
     if split(source):
         size=sum((source/store/blocks.INDEX).stat().st_size+sum(row[2] for row in blocks.read_index(source,store)["blocks"])
                  for store in blocks.STORES)
@@ -717,12 +779,11 @@ class DataSession:
             if not isinstance(expected, str) or not expected:
                 raise LocationError("请重新确认要接入的副本")
             mark, _ = _copy_revision(self.project, self.active, dest, expected=expected)
-            blocks.materialize(dest, identity, recover=False)
-            _counts(dest, verify=True)
+            _, files = _verify_snapshot(dest, mark)
             _copy_revision(self.project, self.active, dest, expected=expected)
             # A verified snapshot is a clean input, not a local interrupted
             # writer. Keep its marker on disk until this session takes over.
-            recovered = dict(mark, status="ready")
+            recovered = dict(mark, status="ready", files=files)
         else:
             mark = _check_clean(dest, identity)
             _counts(dest, verify=True)
@@ -733,7 +794,7 @@ class DataSession:
             # second hydration or another full read of the local databases.
             for store in blocks.STORES:
                 blocks.unpack(dest, store, blocks.read_index(dest, store))
-            if mark != _marker(dest) or _stamp(dest) != mark.get("files"):
+            if mark != _marker(dest) or _stamp(dest) != recovered.get("files"):
                 raise LocationError("切换过程中目标资料已变化，请等待同步完成后重试")
         self._previous = self.state.copy()
         self._previous.pop("pending", None)
@@ -756,7 +817,7 @@ class DataSession:
             self._previous = dict(active=str(self.project), identity="local")
         elif (dest / MARKER).is_file():
             _validate_attachment(dest)
-            mark = _check_clean(dest)
+            mark = _load_selected(dest)
             validated = mark
         else:
             dest.mkdir(parents=True, exist_ok=True)
@@ -791,7 +852,7 @@ class DataSession:
                 recovered = self._first_start()
             if self.active != self.project:
                 owner = self.state.setdefault("owner", uuid.uuid4().hex)
-                mark = recovered or _check_clean(self.active, self.state["identity"], owner)
+                mark = recovered or _load_selected(self.active, self.state["identity"], owner)
                 if self.incremental and mark["format"]==FORMAT:
                     mark=convert(self.active,mark)
                 if mark["format"]==blocks.FORMAT:
@@ -799,6 +860,9 @@ class DataSession:
                     if recovering:
                         blocks.materialize(self.active,mark["identity"],recover=True)
                         blocks.flush(self.active,mark["identity"],force=True)
+                        mark["files"] = _stamp(self.active)
+                    mark["published"] = True
+                    self._settings_seen = self._settings_signature()
                     self._seen={k:blocks.fingerprint(self.active,mark["identity"],k) for k in blocks.STORES}
                 mark.update(status="open", owner=owner, writer=self.writer, opened=int(time.time()))
                 _replace(self.project / POINTER, self.state)
@@ -811,12 +875,32 @@ class DataSession:
             self.close()
             raise
 
+    def _settings_signature(self):
+        def stat_of(file):
+            try:
+                info = file.stat()
+                return info.st_mtime_ns, info.st_size, info.st_ino
+            except FileNotFoundError:
+                return None
+        return tuple(stat_of(self.active / name) for name in (*PORTABLE_FILES, IMAGES, *DOCUMENTS))
+
     def flush(self, *, force=False):
         if self._opened and split(self.active):
             with blocks.lock:
                 if not self.writable():
                     raise LocationError("题库正在另一台电脑使用，请先核对同步状态")
                 changes=blocks.flush(self.active,self.state["identity"],self._seen,force=force)
+                # Publish the matching inventory after the blocks. A new PC
+                # can check completeness even when the tab closed first.
+                settings = self._settings_signature()
+                if not self._stop.is_set() and (changes or settings != self._settings_seen or self.error):
+                    prior = _marker(self.active)
+                    files = _stamp(self.active)
+                    if not self.writable() or _marker(self.active) != prior:
+                        raise LocationError("同步目录已更新，请核对当前写入设备。")
+                    if files != prior.get("files"):
+                        _replace(self.active / MARKER, dict(prior, files=files, published=True))
+                    self._settings_seen = settings
                 self.error=""
                 return changes
         return {}
@@ -1064,7 +1148,7 @@ def register(app, session):
                     result = schedule(PROJECT_ROOT, DATA_ROOT, plan)
                 except RecoverableCopy as copy:
                     return {"confirmation":"recover", "path":copy.path, "revision":copy.revision,
-                            "opened":_marker(Path(copy.path)).get("opened")}
+                            "opened":copy.opened,"counts":copy.details["counts"],"bytes":copy.details["bytes"]}
                 except (ValueError, OSError, sqlite3.Error, RuntimeError) as exc:
                     # Keep the selected path and a concrete reason across a restart.
                     state.update(attempted=selecting, error=str(exc))

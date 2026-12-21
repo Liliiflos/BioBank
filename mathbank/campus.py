@@ -33,6 +33,47 @@ def _rows(rows):
             out.append(row)
     return out
 
+
+def _xls_sheet(data, page, encoding=None):
+    """BIFF 5 scanners sometimes omit CODEPAGE, so xlrd reads Chinese as Latin-1."""
+    import xlrd
+    wb = xlrd.open_workbook(file_contents=data, on_demand=True, formatting_info=True,
+                            encoding_override=encoding, logfile=StringIO())
+    try:
+        sheets = wb.sheet_names()
+        ws = wb.sheet_by_index(page)
+
+        def val(c):
+            xf = wb.xf_list[c.xf_index]
+            return _cell(c.value, getattr(wb.format_map.get(xf.format_key), 'format_str', ''))
+
+        rows = _rows([val(c) for c in ws.row(i)] for i in range(ws.nrows))
+        retry = wb.biff_version < 80 and (wb.codepage is None or wb.codepage == 1252)
+        return sheets, rows, retry
+    finally:
+        wb.release_resources()
+
+
+def _xls(data, page):
+    sheets, rows, retry = _xls_sheet(data, page)
+    if retry:
+        # Pick the alternate decoding only on positive header evidence;
+        # accented names in Western spreadsheets stay in their original codepage.
+        labels = {'考号', '学号', '准考证号', '姓名', '学生姓名', '考生姓名', '总成绩', '总分', '班级'}
+        def known(values):
+            return max((len(labels.intersection(row)) for row in values[:30]), default=0)
+
+        if not known(rows):
+            try:
+                titles, corrected, _ = _xls_sheet(data, page, 'gb18030')
+            except UnicodeError:
+                pass
+            else:
+                if known(corrected):
+                    return titles, corrected
+    return sheets, rows
+
+
 def decode(data, page=0):
     source = BytesIO(data)
     if data.startswith(b'PK'):
@@ -51,17 +92,7 @@ def decode(data, page=0):
         finally:
             wb.close()
     elif data.startswith(b'\xd0\xcf\x11\xe0'):
-        import xlrd
-        wb = xlrd.open_workbook(file_contents=data, on_demand=True, formatting_info=True)
-        try:
-            sheets = wb.sheet_names()
-            ws = wb.sheet_by_index(page)
-            def val(c):
-                xf = wb.xf_list[c.xf_index]
-                return _cell(c.value, getattr(wb.format_map.get(xf.format_key), 'format_str', ''))
-            rows = _rows([val(c) for c in ws.row(i)] for i in range(ws.nrows))
-        finally:
-            wb.release_resources()
+        sheets, rows = _xls(data, page)
     else:
         sheets = ['成绩表']
         try:

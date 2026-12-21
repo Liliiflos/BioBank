@@ -455,6 +455,7 @@ async def app_lifespan(_app: FastAPI):
 
 from mathbank.bio_analysis import router as biology_analysis_router
 from mathbank.bio_selection import router as biology_selection_router
+from mathbank.mtf_key import router as mtf_key_router
 
 app = FastAPI(title="BioBank API", lifespan=app_lifespan)
 from mathbank import campus, preferences
@@ -467,6 +468,7 @@ from mathbank import github_updates
 github_updates.register(app)
 app.include_router(biology_analysis_router)
 app.include_router(biology_selection_router)
+app.include_router(mtf_key_router)
 from mathbank.tiered_storage import StorageActivityMiddleware
 app.add_middleware(StorageActivityMiddleware)
 
@@ -3962,16 +3964,19 @@ def list_papers(db: Session = Depends(get_db)):
         from sqlalchemy import func
 
         rows = (
-            db.query(Paper, func.count(PaperQuestion.id))
+            db.query(Paper, func.count(PaperQuestion.id),
+                     func.count(Question.id).filter(Question.question_type == "mtf"))
             .outerjoin(PaperQuestion, PaperQuestion.paper_id == Paper.id)
+            .outerjoin(Question, Question.id == PaperQuestion.question_id)
             .group_by(Paper.id)
             .order_by(Paper.created_at.desc())
             .all()
         )
         result = []
-        for p, q_count in rows:
+        for p, q_count, mtf_count in rows:
             d = p.to_dict()
             d["question_count"] = int(q_count)
+            d["mtf_only"] = q_count > 0 and mtf_count == q_count
             result.append(d)
         return {"status": "success", "data": result}
     except Exception as e:

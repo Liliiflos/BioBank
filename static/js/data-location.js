@@ -74,15 +74,24 @@
     }
 
     function confirmCopy(result) {
-        const dlg = el('dialog','','storage-restarting');
+        const dlg = el('dialog','','storage-restarting storage-handoff');
+        dlg.setAttribute('aria-label','接入同步题库');
         const actions = el('div','','storage-actions');
         const when = Number.isFinite(result.opened) ? new Date(result.opened*1000).toLocaleString('zh-CN') : '';
-        dlg.append(el('strong','确认接入本机题库副本'),el('p',result.path,'storage-dir'),
-            el('p','这份副本保留了本机题库的运行标记' + (when ? '（'+when+'）' : '') + '。请确认其他设备已关库、同步已完成。'),
-            el('p','接入后使用副本中的资料和设置，当前文件夹保留原样。'), actions);
+        const confirm = button('确认接入并重启',()=>dlg.close('recover'),true);
+        confirm.disabled = true;
+        const check = el('input');
+        check.type = 'checkbox';
+        check.onchange = () => { confirm.disabled = !check.checked; };
+        const label = el('label');
+        label.append(check,el('span','我已在原电脑关闭题库，并确认两端同步完成'));
+        dlg.append(el('strong','接入同步题库'),el('p',result.path,'storage-dir'));
+        if (result.counts) dlg.append(counts(result));
+        dlg.append(el('p','文件校验通过。目录保留了上次运行标记' + (when ? '（'+when+'）' : '') + '。'),
+            el('p','接入后使用此目录的题目、成绩和设置，原目录保留原有资料。'), label, actions);
         return new Promise(resolve => {
             actions.append(button('取消',()=>dlg.close('cancel')),
-                           button('确认接入副本',()=>dlg.close('recover'),true));
+                           confirm);
             dlg.onclose = () => { dlg.remove(); resolve(dlg.returnValue==='recover'); };
             document.body.appendChild(dlg);
             dlg.showModal();
@@ -128,7 +137,7 @@
         busy(true);
         let modal, monitor, polling=false;
         const update = path => {
-            modal?.update('正在核验所选目录',path,'正在检查目录、同步状态和可用空间。核验通过后将自动切换。');
+            modal?.update('正在核验所选目录',path,'正在核对题库分块、图片、成绩和设置。首次接入时会在本机重建查询缓存，大型题库可能需要几分钟。');
             const input=byId('storagePath');
             if (input) input.value=path;
         };
@@ -156,7 +165,11 @@
                 update(result.path);
                 modal.close();
                 modal=null;
-                if (!await confirmCopy(result)) return;
+                if (!await confirmCopy(result)) {
+                    notice.classList.add('is-info');
+                    notice.textContent='已保留当前目录。同步完成后可点击「切换到此路径」。';
+                    return;
+                }
                 modal=progress();
                 update(result.path);
                 result=await request('/change',{path:result.path,instance:payload.instance,
@@ -255,7 +268,7 @@
         }
         const guide = el('div','','storage-guide');
         guide.append(el('i','','fa-solid fa-arrows-rotate'),el('p',
-            '换电脑时，先点「安全关闭题库」，等同步工具完成整个目录的同步，再在另一台电脑上打开。每次使用一台电脑编辑。'));
+            '换电脑时，请先点左下角「关闭题库」并确认，等同步工具完成整个目录的同步，再在另一台电脑上打开。每次使用一台电脑编辑。'));
         view.append(guide);
     }
 

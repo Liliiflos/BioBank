@@ -133,7 +133,7 @@ async function saveFiles(files,name,pack=false){
     download(name+'.zip',new Blob([content],{type:'application/zip'}));
 }
 
-const paperNames={sourcePdf:'题面 PDF',sourceAnswerPdf:'解析 PDF',word:'题面 Word',answers:'解析 Word',json:'试卷 JSON',markdown:'题面 Markdown 与配图',solution:'解析 Markdown 与配图',docx:'Word 全套',pdf:'试卷 PDF',tex:'LaTeX 源码'};
+const paperNames={sourcePdf:'题面 PDF',sourceAnswerPdf:'解析 PDF',word:'题面 Word',answers:'解析 Word',json:'试卷 JSON',markdown:'题面 Markdown 与配图',solution:'解析 Markdown 与配图',docx:'Word 全套',pdf:'试卷 PDF',tex:'LaTeX 源码',mtf:'MTF 机读答案'};
 const paperPaths={sourcePdf:'pdf?answers=false',sourceAnswerPdf:'pdf?answers=true',word:'word?answers=false',answers:'word?answers=true',json:'package',markdown:'archive?answers=false',solution:'archive?answers=true'};
 async function paperFiles(keys,types){
     const files=[];
@@ -141,10 +141,15 @@ async function paperFiles(keys,types){
         const source=key.startsWith('source:');
         let payload;
         for(const type of types){
-            if(source!==Object.hasOwn(paperPaths,type))continue;
+            if(type!=='mtf'&&source!==Object.hasOwn(paperPaths,type))continue;
             const name=code(key)+'_'+nice(cache.papers.find(p=>p.paperKey===key)?.title)+'_'+paperNames[type];
             warn('正在生成 '+name);
-            if(source){
+            if(type==='mtf'){
+                try{
+                    const {blob}=await window.MtfKey.file({paperKey:key});
+                    files.push({blob,name:name+'.xlsx'});
+                }catch(error){throw Error(name+' · '+error.message);}
+            }else if(source){
                 const blob=await binary('/api/bio/papers/'+encodeURIComponent(key.slice(7))+'/'+paperPaths[type]);
                 files.push({blob,name:name+({sourcePdf:'.pdf',sourceAnswerPdf:'.pdf',word:'.docx',answers:'.docx',json:'.json'}[type]||'.zip')});
             }else{
@@ -284,6 +289,7 @@ async function switchArea(area,scope='current',params=area===model.source?model.
 }
 function shortcuts(){
     const targets=[['pdf','试卷 PDF','file-pdf'],['word','Word 试卷与解析','file-word'],['bundle','LaTeX 与 PDF 打包','box-archive'],['coverage','考点分析与导出','chart-column']];
+    if(PaperStore.cart?.length)targets.push(['mtf','MTF 机读答案','file-excel']);
     $('otMain').innerHTML='<h3>'+h(PaperStore.meta?.title||'当前试题篮')+'</h3><div class="ot-tiles">'+targets.map(([key,label,i])=>btn('quick',icon(i)+label,'',key)).join('')+'</div>';
 }
 function check(type,id,title,text,selected=true){
@@ -302,7 +308,7 @@ function draw(){
     const activeTables=['xlsx','csv','zip','html'].includes(format);
     const activeCharts=['png','html','zip'].includes(format);
     const activeFiles=['file','zip'].includes(format)&&ctx.paperKeys.length;
-    const documentKinds=Object.keys(paperNames).filter(k=>Object.hasOwn(paperPaths,k)?original:saved);
+    const documentKinds=Object.keys(paperNames).filter(k=>k==='mtf'||(Object.hasOwn(paperPaths,k)?original:saved));
     const attr=(kind,i)=>!model.skip.has(kind+':'+i);
     let blocks=[];
     if(format==='individual')blocks.push('<div class="ot-block"><div><b>个人总结 · '+ctx.studentIds.length+' 份</b>'+summary('HTML · ZIP')+'</div><div class="ot-cards">'+['成绩与年度摘要','年级轨迹','获奖记录','成长曲线与信号'].map(t=>'<span class="ot-check">'+icon('circle-check')+t+'</span>').join('')+'</div>');
@@ -312,7 +318,7 @@ function draw(){
         ${ctx.studentIds?.length&&['people','roster'].includes(area)?check('addon','private','联系资料与证件号','敏感信息',model.types.includes('private')):''}
         ${paperMode&&ctx.paperKeys.some(k=>Campus.usage(k).count)?check('addon','linked','关联成绩与矩阵','含姓名',model.types.includes('linked')):''}</div></div>`);
     if(activeCharts&&ctx.charts.length)blocks.push('<div class="ot-block"><div><b>图表</b>'+btn('toggle','全选 / 清空','plain','chart')+'</div><div class="ot-cards">'+ctx.charts.map((t,i)=>check('chart',i,t.name,'',attr('chart',i))).join('')+'</div></div>');
-    if(activeFiles)blocks.push('<div class="ot-block"><div><b>试卷文件</b>'+summary(ctx.paperKeys.length+' 份卷')+'</div><div class="ot-cards">'+documentKinds.map(k=>check('file',k,paperNames[k],original&&saved?(Object.hasOwn(paperPaths,k)?'原卷':'组卷'):'',model.types.includes(k)||(format==='file'&&!model.fileSelection&&['word','docx'].includes(k)))).join('')+'</div></div>');
+    if(activeFiles)blocks.push('<div class="ot-block"><div><b>试卷文件</b>'+summary(ctx.paperKeys.length+' 份卷')+'</div><div class="ot-cards">'+documentKinds.map(k=>check('file',k,paperNames[k],k==='mtf'?'全卷 MTF · Excel · 从 1 编号':original&&saved?(Object.hasOwn(paperPaths,k)?'原卷':'组卷'):'',model.types.includes(k)||(format==='file'&&!model.fileSelection&&['word','docx'].includes(k)))).join('')+'</div></div>');
     $('otMain').innerHTML=`<div class="ot-lead"><div><h3>${h(ctx.title)}</h3>${summary(ctx.info)}</div>${links}</div>
        <div class="ot-options">${types.map(([k,[t,i]])=>btn('format',icon(i)+t,k===format?'active':'',k)).join('')}</div>
        ${blocks.join('')}<div class="ot-file"><span>文件名</span><input id="otName" maxlength="95" value="${h(model.fileName||nice(ctx.title)+'_'+dateText())}"></div>`;
@@ -491,6 +497,7 @@ view.addEventListener('click',async e=>{
         if(key==='pdf')return window.exportPaperPdf();
         if(key==='word')return window.exportPaperWord();
         if(key==='bundle')return window.exportPaperBundle();
+        if(key==='mtf')return window.exportMtfKey(b);
     }
     if(['save','json','audit-file','do-replace'].includes(ot)){
         lock(true);

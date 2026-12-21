@@ -370,7 +370,7 @@ def _grade_at(student, day):
 
 
 def _grade_index(db):
-    people = _rows(db, "SELECT id,name,studentNo,grade,competitionClass,gradeHistory FROM students")
+    people = _rows(db, "SELECT id,name,studentNo,grade,competitionClass,administrativeClass,gradeHistory FROM students")
     for person in people:
         person["gradeHistory"] = json.loads(person["gradeHistory"])
     return {s["id"]: s for s in people}
@@ -518,8 +518,9 @@ def _students(db):
 def _student(raw, students, old_rows, day):
     key = _id(raw.get("studentId"))
     number = _text(raw.get("studentNo"))
+    exam_no = _text(raw.get("examNo"))
     name = _text(raw.get("name"))
-    if not (key or number or name):
+    if not (key or number or exam_no or name):
         raise ValueError("请填写学生编号、学号或姓名")
     if key:
         candidates = [students[key]] if key in students else []
@@ -527,6 +528,14 @@ def _student(raw, students, old_rows, day):
         candidates = [s for s in students.values() if s["studentNo"] == number]
     else:
         candidates = list(students.values())
+    if exam_no:
+        # An exam ticket can differ from the permanent school identifier.
+        # Keep exact matches authoritative, including when names disagree.
+        owner = next((s for s in students.values() if s["studentNo"] == exam_no), None)
+        if owner:
+            candidates = [s for s in candidates if s["id"] == owner["id"]]
+        elif not (name or key or number):
+            raise ValueError("请补充姓名或档案学号以匹配考号")
     for k in ("name", "studentNo", "grade", "competitionClass"):
         expected = _text(raw.get(k))
         if expected:
@@ -534,11 +543,18 @@ def _student(raw, students, old_rows, day):
                           (k in ("grade", "competitionClass") and
                            old_rows.get(s["id"], {}).get(k) == expected) or
                           (k == "grade" and _grade_at(s, day) == expected)]
+    group = _text(raw.get("classHint"))
+    if len(candidates) > 1 and group:
+        candidates = [s for s in candidates if group in (
+            s["administrativeClass"], s["competitionClass"], old_rows.get(s["id"], {}).get("competitionClass"))]
     if len(candidates) > 1:
         raise ValueError("重名学生，请填写学号或班组")
     if not candidates:
         raise ValueError("学生档案待匹配，请核对学号、姓名及班组")
-    return candidates[0]
+    candidate = candidates[0]
+    if exam_no and not (key or number) and candidate["studentNo"] and candidate["studentNo"] != exam_no:
+        raise ValueError("考号与档案学号有差异，请核实考号，按姓名导入时可将考号列设为忽略")
+    return candidate
 
 
 def _scored(raw, exam, student, old=None):
@@ -623,6 +639,7 @@ def _preview(db, payload):
     errors, warnings, reports, changes = [], [], [], []
     students = _grade_index(db)
     seen = set()
+    tickets = set()
     added = updated = 0
     if not key:
         duplicate = db.execute("""SELECT id FROM exam_results WHERE date=? AND name=?
@@ -643,6 +660,11 @@ def _preview(db, payload):
                 raise ValueError("成绩行格式待核对")
             student = _student(raw, students, before, record["date"])
             sid = student["id"]
+            ticket = _text(raw.get("examNo"))
+            if ticket:
+                if ticket in tickets:
+                    raise ValueError("同一考号出现多次，请核对机读表")
+                tickets.add(ticket)
             if sid in seen:
                 raise ValueError("同一学生出现多次")
             seen.add(sid)
@@ -660,10 +682,15 @@ def _preview(db, payload):
             reports.append(dict(studentId=sid, name=student["name"], studentNo=student["studentNo"],
                                 rawScore=_points(entry["raw"]), marks=list(map(_points, entry["marks"])),
                                 previous=_points(previous["raw"]) if previous else None, change=change))
+            if ticket:
+                reports[-1].update(examNo=ticket, ticketMatched=ticket == student["studentNo"])
         except ValueError as exc:
             errors.append(f"第 {number} 行 · {exc}")
     if partial:
         warnings.append(f"{partial} 人的小题分有空值，各题按有效人数统计")
+    fallback = sum(r.get("ticketMatched") is False for r in reports)
+    if fallback:
+        warnings.append(f"{fallback} 人通过姓名或档案编号匹配，请核对考号与姓名。档案学号保持原值。")
     changed = bool(changes) or prior is not None and record != prior["exam"]
     digest = _dump([record, reports, warnings, changes]).encode("utf-8")
     token = hmac.new(_PREVIEW_KEY, digest, hashlib.sha256).hexdigest()

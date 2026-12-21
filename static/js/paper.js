@@ -2345,6 +2345,9 @@
                             class="glass-btn" title="下载 PDF 试卷"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i>PDF</button>
                         <button type="button" onclick="exportPaperBundle()" ${totalCount && !cartIncomplete ? '' : 'disabled'}
                             class="glass-btn" title="打包 LaTeX 源码与插图"><i class="fa-solid fa-box-archive" aria-hidden="true"></i>LaTeX</button>
+                        ${hasPaper && window.MtfKey?.eligible(window.PaperStore) ? `
+                            <button type="button" onclick="exportMtfKey(this)" class="glass-btn" title="MTF 机读标准答案 · 按卷面顺序从 1 编号 · Excel">
+                                <i class="fa-solid fa-file-excel" aria-hidden="true"></i>机读答案</button>` : ''}
                         ${meta.paper_type === 'exam_19' ? `
                             <button type="button" onclick="exportPaperPdf('sheet')" ${totalCount && !cartIncomplete ? '' : 'disabled'}
                                 class="glass-btn" title="预览答题卡 PDF"><i class="fa-solid fa-file-lines" aria-hidden="true"></i>答题卡</button>` : ''}
@@ -3975,6 +3978,18 @@
         }
     }
 
+    window.exportMtfKey = async function (button) {
+        const action = 'mtf-key';
+        if (!beginPaperAction(action, '导出机读答案')) return;
+        try {
+            if (!await ensurePaperCartReady('导出机读答案', getPaperCartSignature())) return;
+            const {cart, meta} = window.PaperStore;
+            await window.MtfKey.download({questionIds:cart.map(item => Number(item.id))}, button, meta.title);
+        } finally {
+            finishPaperAction(action);
+        }
+    };
+
     window.exportPaperWord = async function () {
         const cart = window.PaperStore.cart;
         if (cart.length === 0) {
@@ -4152,6 +4167,7 @@
                             <button onclick="Campus.importScores('saved:${paperId}')">导入成绩</button>
                             <button onclick="Campus.results('', 'saved:${paperId}')">成绩分析</button>
                             <button onclick="ExportCenter.open('records',{paperKeys:['saved:${paperId}']})">导出</button>
+                            ${paper.mtf_only ? `<button onclick="MtfKey.download({paperKey:'saved:${paperId}'},this)" title="MTF 机读标准答案 · Excel">机读答案</button>` : ''}
                         </div>
                         <p class="saved-paper-card-note">${subtitle}</p>
                         <div class="saved-paper-card-actions">

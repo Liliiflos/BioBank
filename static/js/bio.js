@@ -2295,6 +2295,12 @@
         const exportBtn=button('导出',()=>window.ExportCenter.open('originals',{paperKeys:[key]}));
         exportBtn.prepend(icon('download'));
         actions.append(entry, results, knowledge, exportBtn);
+        if (questions.length && questions.every(q => q.question_type === 'mtf')) {
+            const keyButton = button('机读答案', () => window.MtfKey.download({paperKey:key}, keyButton));
+            keyButton.title = '原卷 MTF 机读标准答案 · 按原卷顺序从 1 编号 · Excel';
+            keyButton.prepend(icon('file-excel'));
+            actions.append(keyButton);
+        }
         const menu = node('details', '', 'ph-menu');
         const summary = node('summary', '更多');
         summary.append(icon('angle-down'));

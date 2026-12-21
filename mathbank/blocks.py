@@ -180,10 +180,10 @@ def unpack(root,store,info,target=None):
     def decode(pair):
         i, item = pair
         path=folder/name(i,item)
-        check(not _link(path) and path.is_file())
+        check(not _link(path) and path.is_file(), f"请等待 {store}/{path.name} 同步完成")
         with path.open("rb") as f:
             raw = f.read(item[2]+1)
-        check(len(raw)==item[2])
+        check(len(raw)==item[2], f"请重新同步 {store}/{path.name}，核对文件大小")
         check(sha(raw)==item[1],f"请等待 {path.name} 同步完成")
         if target is None:
             return
