@@ -81,6 +81,44 @@ const executablePath = process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsof
                 return el.scrollWidth <= el.clientWidth + 2;
             })));
         }
+        // Compact navigation shares all desktop entry points, including their actions.
+        const labels = await page.evaluate(()=>[
+            Array.from(document.querySelectorAll('#appNavigation [data-app-nav-target]'),e=>[e.dataset.appNavTarget,e.querySelector('span').textContent]),
+            Array.from(document.querySelectorAll('#workspaceDropdownMenu button'),e=>[e.id.slice(7),e.querySelector('span').textContent])
+        ]);
+        assert.equal(labels[0].length,13);
+        assert.deepEqual(labels[0],labels[1]);
+        await click('#workspaceDropdownBtn');
+        await page.keyboard.press('Home');
+        assert.equal(await page.evaluate(()=>document.activeElement.id),'ws-btn-dashboard');
+        await click('#ws-btn-settings');
+        await page.waitForSelector('#storagePath:enabled');
+        assert.equal(await page.locator('#storageApply').isEnabled(),false);
+        assert.equal(await page.locator('.storage-help,.storage-guide,#imageViewerHint,#homeSummary,#anHelp,.question-editor-step small').count(),0);
+        await page.fill('#storagePath','   ');
+        assert(await page.isDisabled('#storageApply'));
+        await page.fill('#storagePath','D:/example');
+        assert(await page.isEnabled('#storageApply'));
+        await page.fill('#storagePath','');
+        await page.setViewportSize({width:1380,height:776});
+        await click('#appNavRecords');
+        await page.waitForSelector('#savedPaperResultCount:not(:empty)');
+        await page.fill('#savedPaperSearch','test-history-filter');
+        await page.selectOption('#savedPaperSort','oldest');
+        await click('#appNavStats');
+        await side('back','#recordsWorkspaceSection');
+        assert.equal(await page.inputValue('#savedPaperSearch'),'test-history-filter');
+        await click('#savedPaperReset');
+        assert.equal(await page.inputValue('#savedPaperSearch'),'');
+        assert.equal(await page.inputValue('#savedPaperSort'),'newest');
+        await click('#appNavDashboard');
+        await click('.camp-home-actions button');
+        await page.waitForSelector('#paperImportGrid');
+        await click('.studio-cart');
+        await page.waitForSelector('#paperQuestionStreamTop [aria-pressed=true]');
+        const hasItems = await page.evaluate(()=>Boolean(PaperStore.cart.length));
+        const isSelected = await page.locator('#paperQuestionStreamTop [aria-pressed=true]').innerText();
+        assert.equal(isSelected.includes('已选试题'),hasItems);
         assert.deepEqual(errors,[]);
         console.log('Wheel handoff, mouse side keys, page history, import and export centers, selection, ZIP download and mobile layout passed.');
     } finally {

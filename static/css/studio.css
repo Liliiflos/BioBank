@@ -100,7 +100,7 @@
 .home-shell { display:grid; gap:18px; grid-template-columns:minmax(0,1fr) }
 .home-heading,.home-progress { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap }
 #appContentShell .home-heading h1 { font-size:25px; font-weight:680; color:var(--study-ink) }
-.home-heading p,.home-progress p { margin-top:5px; color:var(--study-muted); font-size:13px }
+.home-progress p { margin-top:5px; color:var(--study-muted); font-size:13px }
 .home-heading button { padding:9px 16px; font-size:14px; font-weight:600; border-radius:9px; background:var(--study-panel); color:var(--study-ink); border:1px solid var(--study-line) }
 .home-heading button i { margin-right:5px }
 .home-heading button+button { margin-left:8px; color:white; background:var(--study-primary); border-color:transparent }
@@ -219,7 +219,6 @@
     .home-metrics { grid-template-columns:repeat(2,minmax(0,1fr)) }
     .home-heading { gap:10px }
     .home-heading button { font-size:13px; padding:8px 12px }
-    .home-heading p { font-size:12px }
     .home-shell,.analysis-shell { padding:12px; gap:12px }
     .studio-panel,#appContentShell .bio-box { padding:14px }
     #homeSubjects button { padding:9px 0 }

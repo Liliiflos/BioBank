@@ -1090,13 +1090,13 @@
 
         // Graceful server shutdown trigger
         async function confirmShutdown() {
-            if (confirm("确定安全关闭题库吗？下次双击「启动题库系统.bat」即可打开。")) {
+            if (confirm("确认关闭题库？")) {
                 try {
                     await BioPreferences.flush();
                 } catch (error) {
                     if (!confirm('部分设置仍在等待保存。继续关闭将保留上次保存的版本，确定继续吗？')) return;
                 }
-                showToast("正在关闭后端服务，请稍候...", "info");
+                showToast("正在关闭题库…", "info");
                 
                 // Show a beautiful premium full-screen overlay to block user interactions cleanly
                 const overlay = document.createElement('div');
@@ -1112,15 +1112,7 @@
                         </div>
                         <div class="space-y-2">
                             <h2 class="text-xl font-bold tracking-wide font-['Outfit']">正在安全关闭题库</h2>
-                            <p class="text-xs text-slate-400 leading-relaxed">
-                                系统正在保存数据并核验文件。使用同步目录时，请等同步完成后再到另一台电脑打开题库。
-                            </p>
-                        </div>
-                        <div class="border-t border-slate-800 pt-4 text-left">
-                            <p class="text-[11px] text-slate-500 mb-2 font-semibold">🔄 如何重新启动系统？</p>
-                            <p class="text-[10px] text-slate-400 leading-normal">
-                                双击项目目录中的 <code class="bg-slate-900 px-1.5 py-0.5 rounded text-red-300 font-mono text-[9px]">启动题库系统.bat</code> 即可重新打开题库。
-                            </p>
+                            <p role="status">正在保存数据…</p>
                         </div>
                     </div>
                 `;
@@ -1132,6 +1124,7 @@
                 // Send shutdown request to backend
                 fetch('/api/shutdown', {
                     method: 'POST',
+                    signal: AbortSignal.timeout(30000),
                     headers: {
                         'X-MathBank-Launch-ID': window.__serverInstanceId || ''
                     }
@@ -1151,19 +1144,22 @@
                         for (let n=0; n<180; n++) {
                             await new Promise(resolve => setTimeout(resolve, 800));
                             try {
-                                const status = await fetch('/healthz', {cache:'no-store'});
+                                const status = await fetch('/healthz', {cache:'no-store', signal:AbortSignal.timeout(4000)});
                                 if ((await status.json()).server_instance_id === window.__serverInstanceId) continue;
                             } catch { /* The listener closed. */ }
                             overlay.querySelector('h2').textContent = '已停止接收操作';
-                            overlay.querySelector('p').textContent = '可以关闭此页面。后台将在完成文件校验后退出。换电脑时，请等待同步工具完成传输。';
-                            break;
+                            overlay.querySelector('p').textContent = '可关闭此页面';
+                            return;
                         }
+                        overlay.remove();
+                        showToast('关闭超时，请刷新页面核对题库状态。', 'error');
                     })
                     .catch(err => {
                         if (err && err.shutdownRejected) {
                             console.warn("Server shutdown rejected:", err);
                         } else {
-                            console.log("Server socket closed as expected during exit:", err);
+                            overlay.remove();
+                            showToast('连接中断，请刷新页面核对题库状态。', 'error');
                         }
                     });
             }
@@ -1305,8 +1301,8 @@
         const libraryTransferTerminal = new Set(['completed', 'failed']);
         const libraryTransferStages = {
             queued: '等待执行', uploading: '正在上传分享包', validating: '校验分享包', backup: '准备导入',
-            installing: '安装配图', writing: '写入题目与关系', fingerprinting: '生成查重指纹',
-            committing: '提交事务', reading: '读取选中题目', packaging: '打包题目与配图', verifying: '核验分享包'
+            installing: '安装配图', writing: '写入试题与关系', fingerprinting: '生成查重指纹',
+            committing: '提交事务', reading: '读取选中试题', packaging: '打包试题与配图', verifying: '核验分享包'
         };
         document.addEventListener('pointerdown', event => {
             const filters = document.getElementById('libraryExportMoreFilters');
@@ -1361,21 +1357,21 @@
             document.querySelector('#libraryExportBtn span').textContent = libraryTransferBusy === 'export' ? '正在打包…' : '导出 ' + state.ids.size + ' 题 · ZIP 分享包';
             document.querySelector('#libraryImportBtn span').textContent = repeat ? '等待确认'
                 : running || libraryTransferBusy === 'import' ? '正在导入…'
-                : waiting ? '导入 ' + waiting + ' 个分享包' : '批量导入';
-            document.getElementById('libraryExportCount').textContent = (state.resultTotal === null ? '' : '命中 ' + state.resultTotal + ' 题 · ') + '已选 ' + state.ids.size + ' 题';
+                : waiting ? '确认导入（' + waiting + ' 个）' : '确认导入';
+            document.getElementById('libraryExportCount').textContent = (state.resultTotal === null ? '' : '匹配 ' + state.resultTotal + ' 题 · ') + '已选 ' + state.ids.size + ' 题';
             document.getElementById('libraryExportSelectedViewBtn').textContent = '已选 (' + state.ids.size + ')';
             document.getElementById('libraryExportResultsViewBtn').setAttribute('aria-pressed', String(state.view === 'results'));
             document.getElementById('libraryExportSelectedViewBtn').setAttribute('aria-pressed', String(state.view === 'selected'));
             document.getElementById('libraryExportSelectPageBtn').disabled = busy || state.loading || !state.items.length;
             document.getElementById('libraryExportSelectAllBtn').disabled = busy || state.selecting || state.loading || state.resultTotal === 0;
-            document.getElementById('libraryExportSelectAllBtn').textContent = state.selecting ? '正在全选…' : '全选筛选结果';
+            document.getElementById('libraryExportSelectAllBtn').textContent = state.selecting ? '正在全选…' : '全选结果';
             document.getElementById('libraryExportClearBtn').disabled = busy || !state.ids.size;
             document.getElementById('libraryExportPrevBtn').disabled = busy || state.loading || state.page <= 1;
             document.getElementById('libraryExportNextBtn').disabled = busy || state.loading || state.page >= state.pages;
             document.getElementById('libraryExportPageLabel').textContent = state.page + ' / ' + state.pages;
             document.getElementById('libraryExportList').setAttribute('aria-busy', String(state.loading));
             document.getElementById('libraryExportMissing').hidden = !state.missing.size;
-            document.getElementById('libraryExportMissingText').textContent = '已选中有 ' + state.missing.size + ' 道题已被删除，已暂停导出。';
+            document.getElementById('libraryExportMissingText').textContent = '已选试题中有 ' + state.missing.size + ' 题已删除，导出已暂停。';
         }
         function onLibraryImportFileChange() {
             if (libraryTransferBusy || libraryImportBatch?.running || libraryTransferTask?.status === 'awaiting_confirmation') return;
@@ -1389,7 +1385,7 @@
                 node.style.borderBottom = '1px solid var(--study-line)';
                 const label = libraryExportNode('div', '', 'flex flex-wrap justify-between gap-2');
                 const state = libraryExportNode('span', problem || '待导入', 'shrink-0');
-                state.style.color = problem ? 'var(--text-secondary)' : 'var(--study-accent)';
+                state.style.color = problem ? 'var(--study-danger, #c2410c)' : 'var(--study-accent)';
                 label.append(libraryExportNode('span', (index + 1) + '. ' + file.name, 'break-all'), state);
                 node.append(label);
                 list.append(node);
@@ -1483,7 +1479,7 @@
             invalidateLibraryExportPreview();
             state.view = 'results'; state.page = 1; state.pages = 1; state.resultTotal = null;
             document.getElementById('libraryExportList').replaceChildren();
-            document.getElementById('libraryExportListMessage').textContent = '正在筛选题目…';
+            document.getElementById('libraryExportListMessage').textContent = '正在筛选试题…';
             const filters = libraryExportFilters();
             const count = [filters.compulsory, filters.chapter, filters.knowledge].filter(Boolean).length + filters.knowledge_point_codes.length;
             document.getElementById('libraryExportFilterSummary').textContent = count ? '· ' + count + ' 项条件' : '';
@@ -1632,7 +1628,7 @@
                     const preview = libraryExportNode('div', '', 'mb-transfer-question-preview'); detail.append(preview);
                     renderLibraryExportQuestionMath(preview, item);
                     const pointNames = (item.knowledge_points || []).map(point => point.name).filter(Boolean);
-                    if (pointNames.length) detail.append(libraryExportNode('p', '考查知识点：' + pointNames.join('、'), 'mb-transfer-question-source'));
+                    if (pointNames.length) detail.append(libraryExportNode('p', '知识点 · ' + pointNames.join('、'), 'mb-transfer-question-source'));
                     rendered = true;
                 });
                 body.append(detail); row.append(body); row.classList.toggle('is-selected', state.ids.has(item.id)); host.append(row);
@@ -1668,7 +1664,7 @@
                     || !Number.isSafeInteger(data.page) || data.page < 1 || !Number.isSafeInteger(data.total_pages) || data.total_pages < 0
                     || !Array.isArray(data.missing_ids) || data.missing_ids.some(id => !Number.isSafeInteger(id) || id <= 0)
                     || data.items.some(item => !item || !Number.isSafeInteger(item.id) || item.id <= 0 || typeof item.content !== 'string')) {
-                throw new Error('题目列表响应无效，请重试。');
+                throw new Error('试题列表响应无效，请重试。');
             }
             return data;
         }
@@ -1682,7 +1678,7 @@
             if (view === 'selected') body.question_ids = Array.from(state.ids); else body.filters = libraryExportFilters();
             state.loading = true; state.ready = false; state.items = [];
             document.getElementById('libraryExportList').replaceChildren();
-            document.getElementById('libraryExportListMessage').textContent = '正在读取题目…'; updateLibraryTransferControls();
+            document.getElementById('libraryExportListMessage').textContent = '正在读取试题…'; updateLibraryTransferControls();
             try {
                 const response = await fetch('/api/library-transfer/preview', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), signal: controller.signal});
                 if (!response.ok) throw await libraryTransferResponseError(response);
@@ -1696,8 +1692,7 @@
                 if (view === 'selected') state.missing = new Set(data.missing_ids.filter(id => state.ids.has(id)));
                 renderLibraryExportQuestions();
                 document.getElementById('libraryExportListMessage').textContent = data.total
-                    ? '第 ' + state.page + ' / ' + state.pages + ' 页 · 每页 10 题'
-                    : view === 'selected' ? '还没有已选题目，回到筛选结果勾选即可。' : '没有找到题目，请调整筛选条件。';
+                    ? '' : view === 'selected' ? '已选 0 题' : '匹配 0 题';
             } catch (error) {
                 if (request !== state.request || error.name === 'AbortError') return;
                 document.getElementById('libraryExportListMessage').textContent = '读取失败：' + (error.message || String(error));
@@ -1722,7 +1717,7 @@
                 const response = await fetch('/api/library-transfer/select-ids', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({filters})});
                 if (!response.ok) throw await libraryTransferResponseError(response);
                 const data = await response.json();
-                if (!data || !Array.isArray(data.ids) || data.ids.some(id => !Number.isSafeInteger(id) || id <= 0)) throw new Error('题目选择响应无效。');
+                if (!data || !Array.isArray(data.ids) || data.ids.some(id => !Number.isSafeInteger(id) || id <= 0)) throw new Error('试题选择响应无效。');
                 // An in-flight full selection cannot undo a later checkbox, clear
                 // operation or filter edit. Only IDs are loaded, never all stems.
                 if (libraryTransferBusy || signature !== libraryExportFilterSignature() || revision !== state.revision || intent !== state.intent) return;
@@ -1865,16 +1860,16 @@
             const result = snapshot && snapshot.result || {};
             const state = completed || task.skipped ? 'success' : awaiting || failed || uncertain || task.disconnected ? 'error' : 'busy';
             if (!message) {
-                if (completed && task.operation === 'import') message = '导入完成：新增 ' + result.imported_count + ' 道题目、' + result.image_count + ' 张图片。全部题目已分配新 ID。';
+                if (completed && task.operation === 'import') message = '已导入 ' + result.imported_count + ' 题 · ' + result.image_count + ' 张图片';
                 else if (completed) message = 'ZIP 分享包已生成';
-                else if (awaiting) message = (snapshot?.error?.message || '这份 ZIP 正在等待确认。') + ' 勾选后直接使用刚才上传的文件。';
+                else if (awaiting) message = snapshot?.error?.message || '等待确认重复导入';
                 else if (task.skipped) message = '已跳过当前重复分享包。';
-                else if (failed && task.resolved_at) message = '已核实并结束此任务记录。再次导入仍会新增包内全部题目。';
+                else if (failed && task.resolved_at) message = '已核实并结束此任务记录。再次导入仍会新增包内全部试题。';
                 else if (failed) message = (task.operation === 'import' ? '导入失败：' : '导出失败：') + (snapshot && snapshot.error && snapshot.error.message || task.error || '请查看服务日志后重试。');
                 else if (uncertain) message = '任务结果需要核实：' + (snapshot && snapshot.error && snapshot.error.message || '服务中断或未能确认提交结果。') + ' 请先查询原任务并核实题库，勿直接再次导入。';
                 else {
                     const stage = snapshot && snapshot.stage || (task.operation === 'export' ? 'queued' : task.status);
-                    message = (libraryTransferStages[stage] || '正在处理分享包') + '。切换页面后任务会继续运行。';
+                    message = (libraryTransferStages[stage] || '正在处理分享包') + '…';
                     if (snapshot && Number.isFinite(snapshot.total) && snapshot.total > 0 && Number.isFinite(snapshot.current)) {
                         message += ' 当前阶段 ' + snapshot.current + ' / ' + snapshot.total + '。';
                     }
@@ -1993,12 +1988,12 @@
             stopLibraryTransferPolling(); libraryTransferGeneration += 1; libraryTransferAutoDownload = '';
             libraryTransferTask = task;
             if (task.resolved_at || task.submission_rejected) { renderLibraryTransferTask(); return; }
-            renderLibraryTransferTask('正在查询上次分享任务的结果，不会重新上传或新增题目。');
+            renderLibraryTransferTask('正在查询上次分享任务的结果，不会重新上传或新增试题。');
             pollLibraryTransferTask();
         }
         function resolveLibraryTransferTask() {
             if (!libraryTransferTask || !['interrupted', 'unknown'].includes(libraryTransferTask.status)) return;
-            if (!confirm('请先核实题库中是否已新增这些题目。结束此记录后，再次导入仍会新增包内全部题目。确认已核实并结束？')) return;
+            if (!confirm('请先核实题库中是否已新增这些试题。结束此记录后，再次导入仍会新增包内全部试题。确认已核实并结束？')) return;
             stopLibraryTransferPolling(); libraryTransferGeneration += 1; archiveLibraryTransferTask();
             libraryTransferTask.status = 'failed'; libraryTransferTask.snapshot = null;
             libraryTransferTask.resolved_at = Date.now(); archiveLibraryTransferTask();
@@ -2134,10 +2129,10 @@
             return withLibraryTransferStart(async () => {
                 const state = libraryExportSelection, questionIds = Array.from(state.ids);
                 if (!questionIds.length || state.missing.size) {
-                    setLibraryTransferStatus(state.missing.size ? '请先移除已确认删除的题目，再导出。' : '请先勾选要导出的题目。', 'error'); return;
+                    setLibraryTransferStatus(state.missing.size ? '请先移除已确认删除的试题，再导出。' : '请先勾选要导出的试题。', 'error'); return;
                 }
                 state.intent += 1; libraryTransferBusy = 'export'; updateLibraryTransferControls();
-                setLibraryTransferStatus('正在核验已勾选题目，请稍候。', 'busy');
+                setLibraryTransferStatus('正在核验已勾选试题，请稍候。', 'busy');
                 let submitted = false;
                 const checkController = new AbortController(), checkTimeout = setTimeout(() => checkController.abort(), MathBankTimeouts.QUERY_MS);
                 try {
@@ -2149,11 +2144,11 @@
                     const checked = validateLibraryExportPreview(await checkResponse.json());
                     if (checked.missing_ids.length) {
                         state.missing = new Set(checked.missing_ids.filter(id => state.ids.has(id)));
-                        setLibraryTransferStatus('部分已选题目已被删除，导出已暂停。请检查提示并移除这些题目。', 'error'); return;
+                        setLibraryTransferStatus('部分已选试题已被删除，导出已暂停。请检查提示并移除这些试题。', 'error'); return;
                     }
                     submitted = true; await submitLibraryTransferTask('export', {question_ids: questionIds});
                 } catch (error) {
-                    setLibraryTransferStatus('导出失败：' + (error.name === 'AbortError' ? '已选题目核验超时，尚未创建导出任务，请重试。' : error.message || String(error)), 'error');
+                    setLibraryTransferStatus('导出失败：' + (error.name === 'AbortError' ? '已选试题核验超时，尚未创建导出任务，请重试。' : error.message || String(error)), 'error');
                 } finally {
                     clearTimeout(checkTimeout);
                     if (!submitted) { libraryTransferBusy = ''; updateLibraryTransferControls(); }

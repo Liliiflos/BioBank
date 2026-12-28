@@ -147,7 +147,7 @@
             if (typeof window.setQuestionDetailEditAvailability === 'function') {
                 window.setQuestionDetailEditAvailability(false);
             }
-            document.getElementById('editorTitle').textContent = '录入生物试题';
+            document.getElementById('editorTitle').textContent = '新建试题';
             
             document.getElementById('editContent').value = '';
             document.getElementById('editSource').value = '';
@@ -191,7 +191,7 @@
                 }
                 EditorState.reset();
             window.BioBank.hydrateEditor();
-                document.getElementById('editorTitle').textContent = '录入生物试题';
+                document.getElementById('editorTitle').textContent = '新建试题';
                 
                 document.getElementById('editContent').value = '';
                 document.getElementById('editSource').value = '';
@@ -243,7 +243,7 @@
             if (typeof window.setQuestionDetailEditAvailability === 'function') {
                 window.setQuestionDetailEditAvailability(false);
             }
-            document.getElementById('editorTitle').textContent = '录入生物试题';
+            document.getElementById('editorTitle').textContent = '新建试题';
 
             document.getElementById('editContent').value = '';
             document.getElementById('editSource').value = '';
@@ -276,10 +276,10 @@
             
             
             // Sync-clear all previews to avoid 250ms debounce flash
-            document.getElementById('contentPreview').innerHTML = '<p class="text-slate-400 italic">在左侧框中输入，此处将实时展示最终排版效果...</p>';
-            document.getElementById('paperContent').innerHTML = '<p class="text-slate-400 italic text-center py-10">输入题干内容后，此处将展示实时试卷排版效果。</p>';
-            document.getElementById('answerPreview').innerHTML = '<p class="text-slate-400 italic">在左侧输入解析内容，此处将实时展示 LaTeX 渲染排版...</p>';
-            document.getElementById('paperAnalysisContent').innerHTML = '<p class="text-slate-400 italic">暂无解析内容。</p>';
+            document.getElementById('contentPreview').innerHTML = '';
+            document.getElementById('paperContent').innerHTML = '';
+            document.getElementById('answerPreview').innerHTML = '';
+            document.getElementById('paperAnalysisContent').innerHTML = '';
             
             // Refresh previews
             document.getElementById('editContent').dispatchEvent(new Event('input'));
@@ -291,7 +291,6 @@
             // Reload list styling selection
             loadQuestions();
             
-            showToast('开始录入生物试题！');
 
             // Reset the original state directly from the DOM!
             backupEditorState(null, null);
@@ -329,20 +328,20 @@
             relatedCandidatePage = 1;
             relatedCandidatePages = 0;
             const dropdown = document.getElementById('editRelatedQuestion');
-            if (dropdown) dropdown.innerHTML = '<option value="">-- 选择要关联的题目 (可选) --</option>';
+            if (dropdown) dropdown.innerHTML = '<option value="">选择关联试题</option>';
             ['editRelatedQuestionNum', 'editRelatedQuestionSearch'].forEach(id => {
                 const input = document.getElementById(id);
                 if (input) input.value = '';
             });
             const panel = document.getElementById('relatedQuestionSearchPanel');
             if (panel) panel.open = false;
-            updateRelatedCandidatePagination('展开搜索或输入编号查找题目');
+            updateRelatedCandidatePagination('');
         }
 
         function updateRelatedCandidatePagination(message) {
             const label = document.getElementById('relatedQuestionPageStatus');
-            if (label) label.textContent = message || (relatedCandidatePages
-                ? `${relatedCandidatePage} / ${relatedCandidatePages} 页` : '未找到匹配题目');
+            if (label) label.textContent = message ?? (relatedCandidatePages
+                ? `${relatedCandidatePage} / ${relatedCandidatePages} 页` : '未找到匹配试题');
             const previous = document.getElementById('relatedQuestionPrevPage');
             const next = document.getElementById('relatedQuestionNextPage');
             if (previous) previous.disabled = relatedCandidatePage <= 1;
@@ -357,7 +356,7 @@
             if (String(question.content || '').length > 40) snippet += '...';
             option.textContent = question.seq_num
                 ? `#${question.seq_num} [${getTypeText(question.question_type)}] - ${snippet}`
-                : `已选题目 ID ${question.id}`;
+                : `已选试题 ID ${question.id}`;
             return option;
         }
 
@@ -368,7 +367,7 @@
             if (!dropdown) return false;
             selection = String(selection || '');
             const previous = Array.from(dropdown.options).find(option => String(option.value) === selection);
-            dropdown.innerHTML = '<option value="">-- 选择要关联的题目 (可选) --</option>';
+            dropdown.innerHTML = '<option value="">选择关联试题</option>';
             const seen = new Set();
             items.forEach(question => {
                 const id = String(question.id);
@@ -411,13 +410,13 @@
             const timeout = setTimeout(() => controller.abort(), MathBankTimeouts.QUERY_MS);
             return fetch(`/api/questions/association-candidates?${params}`, {signal: controller.signal})
                 .then(response => {
-                    if (!response.ok) throw new Error('关联题目查找失败');
+                    if (!response.ok) throw new Error('关联试题查找失败');
                     return response.json();
                 })
                 .then(result => {
                     if (!isCurrent()) return false;
                     if (!result || !Array.isArray(result.items) || result.items.length > 20) {
-                        throw new Error('关联题目选项格式错误');
+                        throw new Error('关联试题选项格式错误');
                     }
                     const dropdown = document.getElementById('editRelatedQuestion');
                     let selection = dropdown.value;
@@ -471,7 +470,7 @@
                 relatedCandidateQuery = null;
                 relatedCandidatePage = 1;
                 relatedCandidatePages = 0;
-                updateRelatedCandidatePagination('展开搜索或输入编号查找题目');
+                updateRelatedCandidatePagination('');
             }
             const initialValue = options.expectedValue !== undefined ? options.expectedValue : dropdown.value;
             const changed = dropdown.value !== String(initialValue || '')
@@ -548,17 +547,17 @@
             const targetSelect = document.getElementById('editRelatedQuestion');
             const targetId = targetSelect ? targetSelect.value : '';
             if (!targetId) {
-                showToast('请先在编号框或下拉框中选择要关联的目标题目', 'warning');
+                showToast('请先在编号框或下拉框中选择要关联的目标试题', 'warning');
                 return;
             }
 
             if (!EditorState.questionId) {
-                showToast('当前正在录入新题目，请先保存本题后再建立实时关联。', 'info');
+                showToast('当前正在录入新试题，请先保存本题后再建立实时关联。', 'info');
                 return;
             }
 
             if (parseInt(targetId, 10) === parseInt(EditorState.questionId, 10)) {
-                showToast('题目不能与自身建立关联', 'warning');
+                showToast('试题不能与自身建立关联', 'warning');
                 return;
             }
 
@@ -584,9 +583,9 @@
                     commitEditorRelatedBaseline(session, targetId);
                     const selectedOpt = Array.from(targetSelect.options).find(option => option.value === targetId);
                     const seqNum = selectedOpt ? selectedOpt.getAttribute('data-seq-num') : '';
-                    showToast(`成功与题目 #${seqNum || targetId} 建立关联绑定！`, 'success');
+                    showToast(`成功与试题 #${seqNum || targetId} 建立关联绑定！`, 'success');
 
-                    // 刷新右侧预览区的关联变式题目卡片及下拉框
+                    // 刷新右侧预览区的关联变式试题卡片及下拉框
                     if (typeof loadAssociatedQuestionsInList === 'function') {
                         await loadAssociatedQuestionsInList(session.questionId, targetId);
                     }
@@ -675,12 +674,12 @@
             
             return fetch(`/api/questions/${questionId}/associated`, {signal: controller.signal})
                 .then(r => {
-                    if (!r.ok) throw new Error('无法加载已关联题目');
+                    if (!r.ok) throw new Error('无法加载已关联试题');
                     return r.json();
                 })
                 .then(list => {
                     if (!isCurrent()) return false;
-                    if (!Array.isArray(list)) throw new Error('已关联题目格式错误');
+                    if (!Array.isArray(list)) throw new Error('已关联试题格式错误');
                     let associatedId = "";
                     if (list.length > 0) {
                         associatedId = list.some(q => String(q.id) === String(selectionAtRequest))
@@ -759,7 +758,7 @@
 
         function blockEditorSessionChangeWhileSaving() {
             if (!saveQuestionInFlight) return false;
-            showToast('题目正在保存，请等待完成后再重置或切换', 'info');
+            showToast('试题正在保存，请等待完成后再重置或切换', 'info');
             return true;
         }
         window.blockEditorSessionChangeWhileSaving = blockEditorSessionChangeWhileSaving;
@@ -781,7 +780,7 @@
             button.classList.toggle('pointer-events-none', isBusy);
 
             if (questionDetailLoading) {
-                button.innerHTML = '<i class="fa-solid fa-spinner animate-spin"></i><span>加载题目...</span>';
+                button.innerHTML = '<i class="fa-solid fa-spinner animate-spin"></i><span>加载试题...</span>';
             } else if (isSaving) {
                 button.innerHTML = '<i class="fa-solid fa-spinner animate-spin"></i><span>保存中...</span>';
             } else {
@@ -817,7 +816,7 @@
             }
             const requestedQuestionId = Number(item && item.id);
             if (!Number.isSafeInteger(requestedQuestionId) || requestedQuestionId <= 0) {
-                showToast('无法加载题目：题目 ID 无效', 'error');
+                showToast('无法加载试题：试题 ID 无效', 'error');
                 return;
             }
             invalidatePendingQuestionDetailLoad({preserveRelated: true});
@@ -839,7 +838,7 @@
             // Lazy-load details asynchronously
             return fetch(`/api/questions/${requestedQuestionId}`, {signal: controller.signal})
                 .then(r => {
-                    if (!r.ok) throw new Error('无法加载题目详情');
+                    if (!r.ok) throw new Error('无法加载试题详情');
                     return r.json();
                 })
                 .then(async fullItem => {
@@ -847,11 +846,11 @@
                         return;
                     }
                     if (!fullItem || Number(fullItem.id) !== requestedQuestionId) {
-                        throw new Error('题目详情与请求 ID 不匹配');
+                        throw new Error('试题详情与请求 ID 不匹配');
                     }
                     if (fullItem.active_version_code && window.activeCurriculumVersion
                             && fullItem.active_version_code !== window.activeCurriculumVersion) {
-                        throw new Error('教材版本已切换，请重新打开题目');
+                        throw new Error('教材版本已切换，请重新打开试题');
                     }
                     const currentFigureLayoutRevision = typeof window.getFigureLayoutMutationRevision === 'function'
                         ? window.getFigureLayoutMutationRevision(requestedQuestionId)
@@ -884,7 +883,7 @@
                     resetRelatedQuestionPicker();
                     EditorState.useQuestion(fullItem);
                     window.BioBank.hydrateEditor(fullItem);
-                    document.getElementById('editorTitle').textContent = '编辑生物试题';
+                    document.getElementById('editorTitle').textContent = '编辑试题';
 
 
                     // Sync the active card highlight after the matching details load.
@@ -982,7 +981,7 @@
                     // Scroll to card active or highlight in current view
                     if (!silent) {
                         if (typeof window.showBankDetail === 'function') window.showBankDetail();
-                        showToast(`题目 #${fullItem.seq_num} 载入成功`);
+                        showToast(`试题 #${fullItem.seq_num} 载入成功`);
                     }
          
                     // Backup the original loaded question state directly from the DOM!
@@ -995,7 +994,7 @@
                 .catch(err => {
                     if (loadSequence !== questionDetailLoadSequence || err.name === 'AbortError') return;
                     console.error('Failed to load full question details:', err);
-                    showToast('获取题目详情失败: ' + err.message, 'error');
+                    showToast('获取试题详情失败: ' + err.message, 'error');
                     if (typeof window.setQuestionDetailEditAvailability === 'function') {
                         window.setQuestionDetailEditAvailability(false);
                     }
@@ -1010,7 +1009,7 @@
         window.reloadCurrentQuestionSilently = function() {
             if (!EditorState.questionId) return false;
             if (typeof window.isEditorModified === 'function' && window.isEditorModified()) {
-                showToast('配置已更新；当前未保存的编辑内容已保留，保存或重新打开题目后即可同步', 'info');
+                showToast('配置已更新；当前未保存的编辑内容已保留，保存或重新打开试题后即可同步', 'info');
                 return false;
             }
             selectQuestion({
@@ -1025,11 +1024,11 @@
         function saveQuestion() {
             if (window.editorCurriculumVersion && window.activeCurriculumVersion
                     && window.editorCurriculumVersion !== window.activeCurriculumVersion) {
-                showToast('教材版本已切换，请切回原版本保存，或暂存草稿后重新打开题目。', 'info');
+                showToast('教材版本已切换，请切回原版本保存，或暂存草稿后重新打开试题。', 'info');
                 return Promise.resolve(false);
             }
             if (questionDetailLoading) {
-                showToast('题目详情仍在加载，请稍候再保存', 'info');
+                showToast('试题详情仍在加载，请稍候再保存', 'info');
                 return Promise.resolve(false);
             }
             if (saveQuestionInFlight) {
@@ -1043,7 +1042,7 @@
                 if (pendingLayoutQuestionId && typeof window.waitForFigureLayoutWrite === 'function') {
                     await window.waitForFigureLayoutWrite(pendingLayoutQuestionId);
                     if (EditorState.questionId !== pendingLayoutQuestionId) {
-                        showToast('题目编辑会话已变化，本次保存已取消。', 'info');
+                        showToast('试题编辑会话已变化，本次保存已取消。', 'info');
                         return false;
                     }
                 }
@@ -1111,13 +1110,13 @@
                     duplicateDecision = await checkEditorDuplicateBeforeSave(editorSession);
                     if (!duplicateDecision.allowed) return false;
                     if (!EditorState.isCurrent(editorSession)) {
-                        showToast('题目编辑会话已变化，本次保存已取消。', 'info');
+                        showToast('试题编辑会话已变化，本次保存已取消。', 'info');
                         return false;
                     }
                 }
                 relatedQuestionId = document.getElementById('editRelatedQuestion').value;
                 if (curriculumVersion && window.activeCurriculumVersion !== curriculumVersion) {
-                    showToast('教材版本在保存检查期间已变化，请重新打开题目后保存。', 'info');
+                    showToast('教材版本在保存检查期间已变化，请重新打开试题后保存。', 'info');
                     return false;
                 }
 
@@ -1153,7 +1152,7 @@
                 });
                 if (typeof window.editorMatchesBackupSnapshot === 'function' &&
                     !window.editorMatchesBackupSnapshot(requestBackupSnapshot)) {
-                    showToast('题目在查重期间已发生变化，请重新保存。', 'info');
+                    showToast('试题在查重期间已发生变化，请重新保存。', 'info');
                     return false;
                 }
                 
@@ -1239,12 +1238,12 @@
                             needs_visual_review: true
                         };
                         const action = await openParsedDuplicateReviewModal([{
-                            label: editorSession.questionId ? '当前编辑题目' : '当前待录入题目',
+                            label: editorSession.questionId ? '当前编辑试题' : '当前待录入试题',
                             result: conflictResult
                         }], 'single');
                         if (action !== 'independent') return false;
                         if (!window.editorMatchesBackupSnapshot(requestBackupSnapshot)) {
-                            showToast('题目在复核期间已发生变化，请重新保存。', 'info');
+                            showToast('试题在复核期间已发生变化，请重新保存。', 'info');
                             return false;
                         }
                         formData.set('duplicate_snapshot_hash', String(responseData.snapshot_hash || ''));
@@ -1268,7 +1267,7 @@
                         if (data.warning) {
                             showToast(String(data.warning), 'warning');
                         } else {
-                            showToast(editorSession.questionId ? '题目已成功更新！' : '题目已成功保存！');
+                            showToast(editorSession.questionId ? '试题已更新' : '试题已保存');
                         }
                         const editorSessionStillCurrent = EditorState.isCurrent(editorSession);
                         if (editorSession.questionId) window.syncEditedPaperQuestion?.(data.question);
@@ -1334,9 +1333,9 @@
                             // input typed after the POST response arrived.
                             EditorState.useQuestion(data.question);
                             backupEditorState(data.question.id, null, savedBackupSnapshot);
-                            document.getElementById('editorTitle').textContent = '编辑生物试题';
+                            document.getElementById('editorTitle').textContent = '编辑试题';
                             if (!requestStillVisible) {
-                                showToast('题目已保存；保存后继续输入的内容仍待再次保存', 'info');
+                                showToast('试题已保存；保存后继续输入的内容仍待再次保存', 'info');
                             }
                         } else if (editorSessionStillCurrent) {
                             backupEditorState(data.question.id, null, savedBackupSnapshot);
@@ -1356,7 +1355,7 @@
                         }
                         return true;
                     } else {
-                        showToast('保存题目失败: ' + (data.detail || data.message || '未知错误'), 'error');
+                        showToast('保存试题失败: ' + (data.detail || data.message || '未知错误'), 'error');
                         return false;
                     }
                 } catch (err) {
@@ -1388,12 +1387,12 @@
             if (content.classList.contains('hidden')) {
                 content.classList.remove('hidden');
                 icon.className = 'fa-solid fa-eye-slash';
-                text.textContent = '隐藏解析';
+                text.textContent = '收起答案';
                 if (copyBtn) copyBtn.classList.remove('hidden');
             } else {
                 content.classList.add('hidden');
                 icon.className = 'fa-solid fa-eye';
-                text.textContent = '查看解析';
+                text.textContent = '查看答案';
                 if (copyBtn) copyBtn.classList.add('hidden');
             }
         }
@@ -1412,7 +1411,7 @@
             const safePath = window.MathBankSafe.safeImageUrl(imagePath);
             if (!safePath) return;
 
-            let filename = safePath.split('/').pop() || '题目配图';
+            let filename = safePath.split('/').pop() || '试题配图';
             try {
                 filename = decodeURIComponent(filename.split('?')[0]);
             } catch (error) { }
@@ -1571,7 +1570,7 @@
                 throw new Error((data && (data.detail || data.message)) || '查重服务返回了无效结果');
             }
             if (!Array.isArray(data.items)) {
-                throw new Error('查重服务未返回题目结果');
+                throw new Error('查重服务未返回试题结果');
             }
             return data;
         }
@@ -1625,8 +1624,8 @@
                 FIGURE_MISSING: '其中一题缺少可见配图',
                 FIGURE_COUNT_DIFF: '可见配图数量不同',
                 ANSWER_DIFF: '题干疑似相同，但答案或解析不同',
-                BATCH_EXACT: '与本批其他题目完全一致',
-                BATCH_SIMILAR: '与本批其他题目高度相似'
+                BATCH_EXACT: '与本批其他试题完全一致',
+                BATCH_SIMILAR: '与本批其他试题高度相似'
             };
             return labels[String(reason || '')] || window.MathBankSafe.sanitizePlainText(String(reason || ''));
         }
@@ -1713,7 +1712,7 @@
                 details.className = 'mt-2 rounded-lg border border-slate-200 p-2 dark:border-slate-700';
                 const summary = document.createElement('summary');
                 summary.className = 'min-h-11 cursor-pointer py-3 text-[10px] font-bold text-brand-600 dark:text-brand-200';
-                summary.textContent = '点击加载并渲染完整题干';
+                summary.textContent = '查看完整题干';
                 const fullContent = document.createElement('div');
                 fullContent.className = 'mt-2 break-words text-[11px] leading-5 text-slate-700 dark:text-slate-200';
                 fullContent.textContent = '展开后加载完整题干…';
@@ -1742,7 +1741,7 @@
                 const renderedContent = document.createElement('div');
                 renderedContent.className = 'mt-2 break-words text-[11px] leading-5 text-slate-700 dark:text-slate-200';
                 renderedContent.setAttribute('aria-busy', 'true');
-                renderedContent.textContent = '进入可见区域后自动渲染题干…';
+                renderedContent.textContent = '正在加载题干…';
                 scheduleParsedDuplicateCandidateRender(
                     renderedContent,
                     String(candidate.content || '')
@@ -1804,8 +1803,8 @@
                 const meta = document.createElement('p');
                 meta.className = 'mt-1 text-xs text-slate-600 dark:text-slate-300';
                 meta.textContent = result.needs_visual_review
-                    ? `候选 ${candidates.length} 道。请逐项核对题干、公式和配图。`
-                    : `候选 ${candidates.length} 道。请核对题目。`;
+                    ? `候选 ${candidates.length} 题 · 配图待核对`
+                    : `候选 ${candidates.length} 题`;
                 section.appendChild(meta);
                 candidates.forEach(candidate => appendDuplicateCandidate(section, candidate));
                 list.appendChild(section);
@@ -1824,11 +1823,11 @@
             const title = document.getElementById('parsedDuplicateReviewTitle');
             const returnBtn = document.getElementById('duplicateReviewReturnBtn');
             const independentBtn = document.getElementById('duplicateReviewIndependentBtn');
-            if (title) title.textContent = mode === 'inspect' ? '查重依据' : '发现疑似已收录题目';
+            if (title) title.textContent = mode === 'inspect' ? '查重依据' : '疑似重复试题';
             if (returnBtn) returnBtn.textContent = mode === 'inspect' ? '关闭' : '返回审查';
             if (independentBtn) {
                 independentBtn.classList.toggle('hidden', mode === 'inspect');
-                independentBtn.textContent = mode === 'single' ? '仍作为独立题保存' : '导入勾选题目及其余非重复题';
+                independentBtn.textContent = mode === 'single' ? '另存为独立试题' : '导入勾选试题及其余非重复题';
             }
 
             modal.classList.remove('hidden');
@@ -1878,7 +1877,7 @@
             try {
                 const data = await requestQuestionDuplicateCheck([item]);
                 const result = data.items.find(entry => String(entry.client_key) === item.client_key);
-                if (!result) throw new Error('查重结果与当前题目无法对应');
+                if (!result) throw new Error('查重结果与当前试题无法对应');
                 if (data.index && data.index.ready === false) {
                     const coverage = Math.min(99, Math.floor(Number(data.index.coverage || 0) * 100));
                     const warning = String(data.index.warning || '');
@@ -1887,7 +1886,7 @@
                 let duplicateOverride = '';
                 if (duplicateResultHasSignal(result)) {
                     const action = await openParsedDuplicateReviewModal([{
-                        label: editorSession && editorSession.questionId ? '当前编辑题目' : '当前待录入题目',
+                        label: editorSession && editorSession.questionId ? '当前编辑试题' : '当前待录入试题',
                         result: result
                     }], 'single');
                     if (action !== 'independent') {
@@ -1899,7 +1898,7 @@
                     buildEditorQuestionDuplicateItem(editorSession)
                 );
                 if (currentSnapshot !== localSnapshot) {
-                    showToast('题目在查重期间已发生变化，请重新保存以再次查重。', 'info');
+                    showToast('试题在查重期间已发生变化，请重新保存以再次查重。', 'info');
                     return { allowed: false, localSnapshot: localSnapshot };
                 }
                 return {
@@ -2000,33 +1999,27 @@
                 tikzWorkbenchState.referenceFile = null;
                 tikzWorkbenchState.referenceObjectUrl = '';
                 tikzWorkbenchState.referencePath = '';
-                const input = document.getElementById('answerTikzReferenceInput');
                 const preview = document.getElementById('answerTikzReferencePreview');
                 const previewWrap = document.getElementById('answerTikzReferencePreviewWrap');
-                const placeholder = document.getElementById('answerTikzReferencePlaceholder');
-                if (input) input.value = '';
-                if (preview) preview.src = '';
+                if (preview) preview.removeAttribute('src');
                 if (previewWrap) {
                     previewWrap.classList.add('hidden');
                     previewWrap.classList.remove('flex');
                 }
-                if (placeholder) placeholder.classList.remove('hidden');
             }
 
-            function setTikzReferencePath(path, sourceLabel = '已载入题目参考图') {
+            function setTikzReferencePath(path, sourceLabel = '已载入试题参考图') {
                 const safePath = window.MathBankSafe.safeImageUrl(path);
                 if (!safePath) return;
                 clearTikzReference();
                 tikzWorkbenchState.referencePath = safePath;
                 const preview = document.getElementById('answerTikzReferencePreview');
                 const previewWrap = document.getElementById('answerTikzReferencePreviewWrap');
-                const placeholder = document.getElementById('answerTikzReferencePlaceholder');
                 if (preview) preview.src = safePath;
                 if (previewWrap) {
                     previewWrap.classList.remove('hidden');
                     previewWrap.classList.add('flex');
                 }
-                if (placeholder) placeholder.classList.add('hidden');
                 setTikzWorkbenchStatus(sourceLabel, 'success');
             }
 
@@ -2144,8 +2137,8 @@
                     const labelMeta = document.createElement('span');
                     labelMeta.className = 'mt-0.5 block truncate text-[9px] text-slate-500';
                     labelMeta.textContent = asset.reference_image_path
-                        ? (isContent ? '已绑定题目参考图' : '已绑定解答参考图')
-                        : '可继续编辑';
+                        ? (isContent ? '已绑定试题参考图' : '已绑定解答参考图')
+                        : '';
                     label.append(labelTitle, labelMeta);
 
                     const editButton = document.createElement('button');
@@ -2207,19 +2200,10 @@
                 document.getElementById('answerTikzWorkbenchHeading').textContent = asset
                     ? `修改${targetLabel} TikZ 绘图`
                     : `新增${targetLabel} TikZ 绘图`;
-                document.getElementById('tikzWorkbenchTargetBadge').textContent = asset
-                    ? `修改${targetLabel}绘图`
-                    : `新增到${targetLabel}`;
                 document.getElementById('insertAnswerTikzWorkbenchLabel').textContent = asset
                     ? `更新${targetLabel}中的绘图`
-                    : `新增到${targetLabel}当前光标位置`;
-                document.getElementById('tikzWorkbenchDescription').textContent = asset
-                    ? `修改当前${targetLabel}绘图；预览通过后只更新这一幅图。`
-                    : `创建一幅新的${targetLabel}绘图；不会覆盖已有绘图。`;
-                document.getElementById('tikzWorkbenchInsertHint').textContent = asset
-                    ? `预览通过后只更新当前${targetLabel}绘图，不会新增副本。`
-                    : `预览通过后新增到${targetLabel}当前光标位置，不会覆盖已有绘图。`;
-
+                    : `插入${targetLabel}`;
+                document.getElementById('answerTikzSourceDetails').open=true;
                 if (asset && asset.reference_image_path) {
                     setTikzReferencePath(
                         asset.reference_image_path,
@@ -2268,7 +2252,7 @@
 
             window.closeTikzWorkbench = function() {
                 if (tikzWorkbenchState.busy) {
-                    showToast('TikZ 正在生成或编译，请稍候。', 'info');
+                    showToast('正在编译 TikZ…', 'info');
                     return;
                 }
                 const modal = document.getElementById('answerTikzWorkbenchModal');
@@ -2281,6 +2265,7 @@
                     surface.classList.add('scale-95');
                 }
                 setTimeout(() => {
+                    if (!modal.classList.contains('opacity-0')) return;
                     modal.classList.add('hidden');
                     modal.classList.remove('flex');
                     clearTikzReference();
@@ -2299,7 +2284,7 @@
                     throw new Error(data.detail || data.message || 'TikZ 编译失败');
                 }
                 if (!EditorState.isCurrent(tikzWorkbenchState.editorSession)) {
-                    throw new Error('当前编辑题目已变更，本次绘图结果已丢弃。');
+                    throw new Error('当前编辑试题已变更，本次绘图结果已丢弃。');
                 }
                 const source = document.getElementById('answerTikzWorkbenchCode');
                 if (source.value.trim() !== tikzCode.trim()) {
@@ -2333,7 +2318,7 @@
             window.compileTikzWorkbench = async function() {
                 const tikzCode = document.getElementById('answerTikzWorkbenchCode').value.trim();
                 if (!tikzCode) {
-                    showToast('请先输入或生成 TikZ 源码。', 'error');
+                    showToast('请输入 TikZ 源码。', 'error');
                     return;
                 }
                 setTikzWorkbenchBusy(true, '正在安全编译 TikZ…');
@@ -2369,7 +2354,7 @@
                     return;
                 }
                 if (!EditorState.isCurrent(tikzWorkbenchState.editorSession)) {
-                    showToast('当前编辑题目已变更，请重新打开绘图工作台。', 'error');
+                    showToast('当前编辑试题已变更，请重新打开绘图工作台。', 'error');
                     return;
                 }
 
@@ -2417,7 +2402,7 @@
                     window.closeTikzWorkbench();
                     contentInput.focus({ preventScroll: true });
                     showToast(editingIndex >= 0
-                        ? 'TikZ 绘图已更新，请保存题目。'
+                        ? 'TikZ 绘图已更新，请保存试题。'
                         : '已新增一幅 TikZ 绘图到题干。');
                     return;
                 }
@@ -2457,7 +2442,7 @@
                 window.renderAnswerTikzAssets();
                 window.closeTikzWorkbench();
                 answerInput.focus({ preventScroll: true });
-                showToast(editingIndex >= 0 ? 'TikZ 绘图已更新，请保存题目。' : '已新增一幅 TikZ 绘图到解答。');
+                showToast(editingIndex >= 0 ? 'TikZ 绘图已更新，请保存试题。' : '已新增一幅 TikZ 绘图到解答。');
             };
 
             function removeUploadedPathIfUnused(path, excludedAsset = null) {

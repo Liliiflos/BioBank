@@ -98,7 +98,83 @@ const mock={'/api/roster/summary':{students,exams,scores},'/api/results':{exams,
         await page.locator('.rp-identity [data-filter=end]').blur();
         assert.equal(await page.locator('.rp-exam-hit').count(),1);
         assert.equal(await page.locator('.rp-trend-plot [d*="NaN"]').count(),0);
+        await checkStudyActions(page);
         assert.deepEqual(errors,[]);
         console.log('Verified growth, keyboard, trend export, overlays, detailed ranking, ties, filters, themes and cross-exam comparison.');
     }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// Exercise import, selection and export using synthetic responses throughout.
+async function checkStudyActions(p){
+    const click=sel=>p.locator(sel).first().click();
+    const sheet={name:'scores.csv',mimeType:'text/csv',buffer:Buffer.from('姓名,总分\n学员1,96')};
+    const requests=[];
+    await p.route('**/api/roster/import',route=>{
+        requests.push(route.request().postDataJSON());
+        return route.fulfill({json:{added:1,changed:0,same:0}});
+    });
+    await p.evaluate(()=>Campus.studentImport('students'));
+    const modal=p.locator('.rp-dialog:visible');
+    await modal.waitFor();
+    const submit=modal.locator('[type=submit]');
+    assert.equal(await submit.innerText(),'预检');
+    await modal.locator('input[type=file]').setInputFiles(sheet);
+    await modal.locator('textarea').fill('姓名\n学生甲');
+    assert.equal(await modal.locator('input[type=file]').inputValue(),'');
+    await submit.click();
+    await modal.getByText('确认导入',{exact:true}).waitFor();
+    await modal.locator('textarea').fill('姓名\n学生乙');
+    assert.equal(await submit.innerText(),'预检');
+    await submit.click();
+    await modal.getByText('确认导入',{exact:true}).click();
+    await modal.waitFor({state:'hidden'});
+    assert.deepEqual(requests.map(r=>[r.commit,r.data]),[[false,'姓名\n学生甲'],[false,'姓名\n学生乙'],[true,'姓名\n学生乙']]);
+
+    mock['/api/roster/students']={students};
+    await p.evaluate(()=>Campus.results('e0'));
+    await click('#resultsView [data-act=editGrid]');
+    const value=p.locator('#gbGridContent input[data-idx]').first();
+    await value.fill('55');
+    await value.fill('150');
+    await p.fill('#gbEditFilter','学生乙');
+    assert(await p.locator('#gbDialog [data-act=saveGrid]').isDisabled());
+    await p.fill('#gbEditFilter','');
+    assert.equal(await value.inputValue(),'150');
+    await value.fill('90');
+    assert(await p.locator('#gbDialog [data-act=saveGrid]').isEnabled());
+    await click('#gbDialog [data-act=close]');
+
+    await p.evaluate(()=>Campus.importScores());
+    await p.route('**/api/results/decode-sheet*',r=>r.fulfill({json:{sheets:['成绩'],rows:[['姓名','总分'],['学员1','96']]}}));
+    const file=p.locator('#gbFile');
+    await file.setInputFiles(sheet);
+    await p.waitForSelector('#gbMap table');
+    assert.equal(await p.locator('#resultsView p.gb-meta').count(),0);
+    assert.equal(await p.locator('#resultsView [data-act=check]').innerText(),'预检');
+    await p.route('**/api/results/decode-sheet*',r=>r.fulfill({status:422,json:{detail:'表格解析失败'}}));
+    await file.setInputFiles(sheet);
+    await p.waitForSelector('#gbError:visible');
+    assert.equal(await p.locator('#gbMap table').count(),0);
+    assert(await p.locator('#resultsView [data-act=check]').isDisabled());
+    assert(await p.locator('#resultsView [data-act=commit]').isHidden());
+
+    await p.evaluate(()=>Campus.insights({}));
+    await click('#insightsView .iv-main[data-iv=pick]');
+    await p.fill('#iv-dialog [data-key=searchExam]','C-e32');
+    assert.equal(await p.locator('[data-check=exams]').count(),1);
+    await click('[data-iv=only][data-id=exams]');
+    await click('[data-iv=apply]');
+    assert.deepEqual(await p.evaluate(()=>Insights.capture().examIds),['e32']);
+
+    await p.evaluate(()=>ExportCenter.open('people'));
+    await p.waitForSelector('#otName');
+    const toggle=p.locator('#otMain [data-ot=toggle][data-key=table]');
+    assert.equal(await toggle.innerText(),'取消全选');
+    await toggle.click();
+    assert(await p.locator('#otActions [data-ot=save]').isDisabled());
+    assert.equal(await toggle.innerText(),'全选');
+    await toggle.click();
+    assert.equal(await p.locator('#otMain [data-box=addon]:checked').count(),0);
+    assert.equal((await p.locator('#otActions [data-ot=save]').innerText()).trim(),'导出 Excel');
+    console.log('Study import, edit validation, source reset, analysis scope and export selection verified.');
+}

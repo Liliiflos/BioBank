@@ -96,20 +96,14 @@ body[data-workspace=export] #appContentShell header .ex-header{display:none}
 #dataLocationView .storage-heading{justify-content:space-between;margin-bottom:18px}
 #dataLocationView h2{font-size:18px;font-weight:650;display:flex;gap:11px;align-items:center}
 #dataLocationView i{color:var(--camp-accent)}
+#dataLocationView button.primary i{color:inherit}
 #storageState{color:var(--camp-accent);background:var(--camp-soft);border-radius:9px;padding:6px 10px}
 #dataLocationView .storage-current{padding:18px 20px;background:var(--camp-soft);border:1px solid var(--camp-edge);border-radius:12px}
 #dataLocationView .storage-current-label{display:flex;gap:9px;align-items:center;color:var(--camp-accent);font-weight:600}
 #activePath,#storageBackupPath{overflow-wrap:anywhere;user-select:text;line-height:1.55;margin-top:6px}
 #activePath{font-size:clamp(16px,1.35vw,20px);font-weight:650}
 #storageBackupPath{color:var(--camp-muted,var(--camp-ink))}
-#dataLocationView .storage-files{padding-bottom:16px;border-bottom:1px solid var(--camp-edge)}
-#dataLocationView .storage-files summary{cursor:pointer;color:var(--camp-accent);width:fit-content}
-#dataLocationView .storage-files dl{display:grid;grid-template-columns:auto 1fr;gap:7px 22px;overflow-wrap:anywhere;margin:12px 0 0}
-#dataLocationView .storage-files dt{font-weight:600;user-select:text}
-#dataLocationView .storage-files dd{margin:0;color:var(--camp-muted,var(--camp-ink))}
 @media(max-width:650px){
-    #dataLocationView .storage-files dl{grid-template-columns:1fr;gap:3px}
-    #dataLocationView .storage-files dd{margin-bottom:6px}
     #dataLocationView .storage-current{padding:14px}
 }
 #dataLocationView button,#dataLocationView input{padding:10px 15px;font-size:14px;border-radius:9px;background:var(--camp-surface);color:var(--camp-ink);border:1px solid var(--camp-edge);transition:background .15s}
@@ -169,9 +163,7 @@ dialog.storage-handoff button:disabled{opacity:.48;cursor:default}
 @media(prefers-reduced-motion:reduce){#exportView #otMain>*{animation:none}}
 
 #dataLocationView .storage-label{display:block;margin:18px 0 9px;font-weight:600}
-#dataLocationView .storage-help,#dataLocationView .storage-guide,#locationStatus.is-info{color:var(--camp-muted,var(--camp-ink));line-height:1.75}
-#dataLocationView .storage-help{margin:9px 0 18px}
-#dataLocationView .storage-guide{margin-top:18px;border-top:1px solid var(--camp-edge);padding-top:16px;display:flex;align-items:baseline;gap:10px}
+#locationStatus.is-info{color:var(--camp-muted,var(--camp-ink));line-height:1.75}
 #dataLocationView .storage-dir{overflow-wrap:anywhere;margin-bottom:8px;font-size:15px;color:var(--camp-accent)}
 #dataLocationView .storage-path :focus-visible{outline:2px solid var(--study-mark);outline-offset:2px}
 #dataLocationView .storage-check{scroll-margin:20px}
@@ -196,4 +188,13 @@ dialog.storage-handoff button:disabled{opacity:.48;cursor:default}
 @media(max-width:339px){
  #appContentShell #workspaceDropdownBtn::before{content:"☰";font-size:16px}
  #appContentShell #workspaceDropdownBtn>div{display:none}
+}
+
+#editorSaveStatus:empty,#studyUploadInfo:empty,#githubUpdateChecked:empty,dialog.storage-restarting p:empty {display:none}
+#dataLocationView button:disabled {cursor:default}
+#appContentShell .records-filters #savedPaperReset {padding:8px 14px;min-height:40px}
+#appContentShell .records-filters button {white-space:nowrap}
+.camp-import-tabs [aria-controls] + button:not([aria-controls]) {margin-inline-start:8px}
+@media(max-width:720px) {
+    .camp-import-tabs [aria-controls] + button:not([aria-controls]) {margin-inline-start:0}
 }

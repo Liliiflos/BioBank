@@ -279,7 +279,7 @@ function refreshSubKnowledgeSummary(kind) {
     const summary = document.getElementById(`${kind}SubKnowledgeSummary`);
     if (!summary) return;
     const count = getSubKnowledgeSelection(kind).length;
-    summary.textContent = count ? `细分知识点（已选 ${count} 项）` : '细分知识点（可多选）';
+    summary.textContent = count ? `细分知识点（已选 ${count} 项）` : '细分知识点';
 }
 function searchSubKnowledgeOptions(kind, value) {
     const container = document.getElementById(`${kind}SubKnowledgeOptions`);
@@ -324,7 +324,7 @@ function renderSubKnowledgeOptions(kind, selected = null) {
     if (!candidates.length) {
         const empty = document.createElement('p');
         empty.className = 'sub-knowledge-empty';
-        empty.textContent = '当前目录暂无候选，可填写完整路径添加。';
+        empty.textContent = '当前目录暂无知识点';
         container.appendChild(empty);
     }
     refreshSubKnowledgeSummary(kind);
@@ -662,7 +662,7 @@ function mountKnowledgePointPicker(kind, host) {
     view.menu.hidden = true;
     view.picker = knowledgePointNode('div', '', 'mb-kp-picker'); view.picker.id = 'mb-kp-picker-' + kind;
     view.picker.open = false; view.picker.hidden = true;
-    view.toggle = knowledgePointButton(kind === 'edit' ? '选择知识点' : '选择／设置', () => setKnowledgePointPickerOpen(view, view.picker.hidden));
+    view.toggle = knowledgePointButton('选择知识点', () => setKnowledgePointPickerOpen(view, view.picker.hidden));
     view.toggle.classList.add('mb-kp-toggle'); view.toggle.setAttribute('aria-controls', view.picker.id);
     view.toggle.setAttribute('aria-expanded', 'false');
     header.append(heading, view.toggle, view.selected); host.append(header);
@@ -675,7 +675,7 @@ function mountKnowledgePointPicker(kind, host) {
     if (kind !== 'edit') {
         const controls = knowledgePointNode('div', '', 'mb-kp-filter-controls');
         [['knowledge_point_mode', '匹配方式', [['any','任意一个'],['all','同时包含全部']]],
-            ['knowledge_point_role', '考查作用', [['main','主要考查'],['all','包括辅助']]]].forEach(([key, title, options]) => {
+            ['knowledge_point_role', '考查作用', [['main','主考点'],['all','主次合计']]]].forEach(([key, title, options]) => {
                 const label = knowledgePointNode('label', title); const select = document.createElement('select');
                 select.className = 'glass-select'; select.setAttribute('aria-label', title);
                 options.forEach(([value, text]) => { const option = knowledgePointNode('option', text); option.value = value; select.append(option); });
@@ -692,7 +692,7 @@ function mountKnowledgePointPicker(kind, host) {
     view.current = knowledgePointButton('本节推荐', () => { view.scope = 'current'; view.query = ''; view.page = 0; view.options.scrollTop = 0; renderKnowledgePointPicker(kind); });
     view.global = knowledgePointButton('全库目录', () => { view.scope = 'global'; view.query = ''; view.page = 0; view.options.scrollTop = 0; renderKnowledgePointPicker(kind); });
     view.search = document.createElement('input'); view.search.type = 'search'; view.search.className = 'glass-input';
-    view.search.placeholder = '搜索知识点名称，编码用 #1230';
+    view.search.placeholder = '搜索知识点名称或 #编号';
     view.search.setAttribute('aria-label','搜索知识点名称，按编码查找请输入井号加完整编码');
     view.search.addEventListener('input', () => { view.query = view.search.value; view.scope = 'global'; view.page = 0; view.options.scrollTop = 0; renderKnowledgePointOptions(view); });
     tools.append(view.current, view.global, view.search); panel.append(tools);
@@ -903,7 +903,7 @@ function renderKnowledgePointOptions(view) {
     if (tree) renderKnowledgePointTree(view, buildKnowledgePointTree(candidates, knowledgePointVersion(), window.systemMetadata?.curriculum || {}, entry?.hierarchy), selected, location);
     else candidates.slice(view.page * 6, (view.page + 1) * 6).forEach(point => view.options.append(knowledgePointOption(view, point, selected)));
     if (entry?.ready && !candidates.length) view.options.append(knowledgePointNode('span',
-        query ? '未找到匹配的知识点。' : recommended ? '本节暂无推荐，可切换全库目录。' : '暂无可选知识点。','mb-kp-info'));
+        query ? '未找到匹配的知识点。' : recommended ? '本节暂无推荐知识点' : '暂无可选知识点。','mb-kp-info'));
     view.pager.hidden = pages <= 1; view.previous.disabled = view.page === 0; view.next.disabled = view.page === pages - 1;
     view.pageLabel.textContent = `${view.page + 1} / ${pages}`;
     view.options.scrollTop = scrollTop;
@@ -927,7 +927,7 @@ function renderKnowledgePointPicker(kind) {
                 if (view.menuCode) setKnowledgePointPickerOpen(view, false);
                 renderKnowledgePointPicker(kind);
             });
-            button.setAttribute('aria-label',(item.name || knowledgePointName(item.code)) + '，' + (item.role === 'auxiliary' ? '辅助涉及' : '主要考查') + '，编辑');
+            button.setAttribute('aria-label',(item.name || knowledgePointName(item.code)) + '，' + (item.role === 'auxiliary' ? '次考点' : '主考点') + '，编辑');
             button.setAttribute('aria-expanded',String(view.menuCode === item.code)); button.disabled = Boolean(KnowledgePointState.busy); view.selected.append(button);
         });
         const menuItem = accepted.find(item => item.code === view.menuCode);
@@ -935,7 +935,7 @@ function renderKnowledgePointPicker(kind) {
         if (menuItem) {
             view.menu.append(knowledgePointNode('span',menuItem.name || knowledgePointName(menuItem.code)));
             const select = document.createElement('select'); select.className = 'glass-select'; select.setAttribute('aria-label','知识点考查作用');
-            [['main','主要考查'],['auxiliary','辅助涉及']].forEach(([value,text]) => { const option = knowledgePointNode('option',text); option.value = value; select.append(option); });
+            [['main','主考点'],['auxiliary','次考点']].forEach(([value,text]) => { const option = knowledgePointNode('option',text); option.value = value; select.append(option); });
             select.value = menuItem.role; select.addEventListener('change', () => { if (!KnowledgePointState.busy) KnowledgePointState.setRole(menuItem.code,select.value); });
             view.menu.append(select, knowledgePointButton('移除', () => { if (!KnowledgePointState.busy) { KnowledgePointState.remove(menuItem.code); view.menuCode = ''; } }),
                 knowledgePointButton('完成', () => { view.menuCode = ''; renderKnowledgePointPicker(kind); }));
@@ -943,7 +943,7 @@ function renderKnowledgePointPicker(kind) {
             provenance.append(knowledgePointNode('summary','查看来源与依据'));
             const origin = menuItem.origin;
             const research = origin && typeof origin === 'object' && (origin.source === 'ai_research_candidates' || origin.kind === 'reviewed_research_candidate');
-            provenance.append(knowledgePointNode('p',research ? 'AI研究标注（已接入，可修改）' : origin === 'manual' ? '手动标注' : origin === 'ai_classification' ? 'AI 自动分类（可修改）' : '已有知识点标注'));
+            provenance.append(knowledgePointNode('p',research ? 'AI 研究标注' : origin === 'manual' ? '手动标注' : origin === 'ai_classification' ? 'AI 自动分类' : '已有知识点标注'));
             if (Array.isArray(menuItem.scope)) {
                 const scope = menuItem.scope.filter(value => typeof value === 'string' || typeof value === 'number').join('、');
                 if (scope) provenance.append(knowledgePointNode('p','范围：' + scope));
@@ -1004,7 +1004,7 @@ function renderKnowledgePointBadges(host, value, f = null, compact = false) {
     const container = knowledgePointNode('div', '', 'mb-kp-badges');
     if (f?.knowledge_point_codes.length) container.append(knowledgePointNode('span','命中考点：','mb-kp-info'));
     (compact ? filtered.slice(0,3) : filtered).forEach(item => container.append(knowledgePointNode('span',
-        (item.name || knowledgePointName(item.code)) + ' · ' + (item.role === 'auxiliary' ? '辅助' : '主要'),'mb-kp-badge')));
+        (item.name || knowledgePointName(item.code)) + ' · ' + (item.role === 'auxiliary' ? '次考点' : '主考点'),'mb-kp-badge')));
     if (compact && filtered.length > 3) container.append(knowledgePointNode('span',`+${filtered.length - 3}`,'mb-kp-badge'));
     host.append(container);
 }
@@ -1017,7 +1017,7 @@ function renderBankKnowledgePointConditions() {
     if (f.knowledge_point_unlabeled) host.append(knowledgePointButton('未标注知识点 ×', () => updateKnowledgePointFilter('bank',{knowledge_point_unlabeled:false})));
     if (f.knowledge_point_codes.length) host.append(knowledgePointNode('span',
         (f.knowledge_point_mode === 'all' ? '同时包含全部' : '包含任意一个') + ' · '
-        + (f.knowledge_point_role === 'all' ? '含辅助' : '主要考查'),'mb-kp-info'));
+        + (f.knowledge_point_role === 'all' ? '主次合计' : '主考点'),'mb-kp-info'));
     host.hidden = !host.childNodes.length;
 }
 window.onEditorKnowledgePointChange = () => {
@@ -1403,23 +1403,20 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     <div class="bg-white rounded-2xl w-full max-w-sm shadow-2xl p-6 space-y-4 transform scale-100 transition-all border border-slate-100">
                         <div class="flex items-center space-x-2 pb-2 border-b">
                             <i class="fa-solid fa-circle-question text-brand-600 text-base animate-pulse"></i>
-                            <h3 id="unsavedChangesModalTitle" class="font-bold text-sm text-slate-800">当前编辑内容有未保存的修改</h3>
+                            <h3 id="unsavedChangesModalTitle" class="font-bold text-sm text-slate-800">保存当前修改？</h3>
                         </div>
-                        <p class="text-xs text-slate-500 leading-relaxed">
-                            您刚才编辑的题目尚未存入正式题库。请选择您希望如何处理这些修改？
-                        </p>
                         <div class="flex flex-col space-y-2 pt-2">
                             <button id="saveToBankBtn" type="button" class="w-full px-4 py-2 bg-brand-600/80 hover:bg-brand-600 text-white rounded-xl font-semibold transition-all text-xs flex items-center justify-center space-x-1.5 backdrop-blur-sm border border-brand-500/20 shadow-sm">
                                 <i class="fa-solid fa-cloud-arrow-up"></i>
-                                <span>存入本地库 (正式题库)</span>
+                                <span>保存</span>
                             </button>
                             <button id="saveToDraftsBtn" type="button" class="w-full px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-xl font-semibold transition-all text-xs flex items-center justify-center space-x-1.5 active:scale-[0.98]">
                                 <i class="fa-solid fa-box-archive"></i>
-                                <span>暂存至草稿箱</span>
+                                <span>保存草稿</span>
                             </button>
                             <button id="discardBtn" type="button" class="w-full px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold transition-all text-xs flex items-center justify-center space-x-1.5 active:scale-[0.98]">
                                 <i class="fa-solid fa-trash-can"></i>
-                                <span>直接离开 (不保存)</span>
+                                <span>放弃修改</span>
                             </button>
                         </div>
                         <div class="flex justify-end pt-2 border-t">
@@ -1471,26 +1468,22 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                                 <i class="fa-solid fa-wand-magic-sparkles text-brand-600 text-sm animate-pulse"></i>
                             </div>
                             <div>
-                                <h3 id="missingClassificationModalTitle" class="font-bold text-sm text-slate-800">题目分类信息不完整</h3>
-                                <p class="text-[10px] text-slate-400">MATHBANK 教研分类指引</p>
+                                <h3 id="missingClassificationModalTitle" class="font-bold text-sm text-slate-800">补充试题分类</h3>
                             </div>
                         </div>
-                        <p class="text-xs text-slate-500 leading-relaxed">
-                            为了确保题目能够被精准定位和检索，每道题都需要分配<strong>学段（如：必修一）</strong>与<strong>章节</strong>。您可以选择：
-                        </p>
                         <div class="flex flex-col space-y-2 pt-1">
                             <button id="manualCompulsoryBtn" type="button" class="w-full px-4 py-2.5 bg-slate-50 hover:bg-slate-100 active:scale-[0.99] text-slate-700 rounded-xl font-semibold transition-all text-xs flex items-center justify-center space-x-2 border border-slate-200/50">
                                 <i class="fa-solid fa-pen-to-square text-slate-500"></i>
-                                <span>手动选择 / 输入教材定位</span>
+                                <span>手动选择教材位置</span>
                             </button>
                             <button id="autoSaveClassifyBtn" type="button" class="w-full px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white rounded-xl font-bold transition-all text-xs flex items-center justify-center space-x-2 shadow-sm">
                                 <i class="fa-solid fa-wand-magic-sparkles"></i>
-                                <span>交给系统自动分析并定位</span>
+                                <span>自动匹配教材位置</span>
                             </button>
                         </div>
                         <div class="flex justify-end pt-2 border-t border-slate-100">
                             <button id="cancelCompulsoryBtn" type="button" class="px-4 py-2 border border-slate-200 rounded-xl text-slate-500 hover:bg-slate-50 transition-all text-[11px] font-medium active:scale-[0.98]">
-                                取消保存
+                                取消
                             </button>
                         </div>
                     </div>
@@ -1525,7 +1518,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
         // Check if editor has unsaved changes, show modal if needed, then run callback
         async function checkAndSwitch(actionCallback) {
             if (window.isQuestionSaveInFlight && window.isQuestionSaveInFlight()) {
-                showToast('题目正在保存，请等待完成后再切换', 'info');
+                showToast('试题正在保存，请等待完成后再切换', 'info');
                 return;
             }
             if (isEditorModified()) {
@@ -1574,7 +1567,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             missing.push(...sourceIssues.values());
             if (window.BioBank?.validateEditorTopics()) missing.push('知识点');
             status.textContent = typeof isQuestionSaveInFlight === 'function' && isQuestionSaveInFlight()
-                ? '正在保存…' : isEditorModified() ? '有未保存的修改' : EditorState.questionId ? '已保存' : '新题目 · 尚未入库';
+                ? '正在保存…' : isEditorModified() ? '待保存' : EditorState.questionId ? '已保存' : '';
             hint.textContent = missing.length && modal.dataset.validationAttempted === 'true' ? '待补充　' + missing.join('、') : '';
             hint.classList.toggle('is-complete', missing.length === 0);
         }
@@ -1629,13 +1622,14 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             if (count === 0 && document.activeElement === clear) {
                 document.getElementById('bankFilterFields').focus({preventScroll: true});
             }
-            clear.hidden = count === 0;
+            clear.hidden = count === 0 && !document.getElementById('searchInput')?.value.trim();
             renderBankFilterConditions(selected, subdivisions, searchRules);
             renderBankKnowledgePointConditions();
             document.getElementById('bankWorkspaceSection')?.classList.toggle('bank-has-filter-summary', count > 0);
             fitBankFilterPopover();
         }
         function clearBankFilters(initialBioFilters) {
+            document.getElementById('searchInput').value = '';
             window.BioBank.clearFilters('bank', initialBioFilters);
             window.BioBank.mountFilters('bank', document.getElementById('bankBioFilters'), window.refreshBankBioFilters);
             KnowledgePointState.setFilter('bank', {knowledge_point_codes: [], knowledge_point_mode:'any',
@@ -1771,7 +1765,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             const editButton = document.getElementById('editQuestionFromPreviewBtn');
             if (!modal) return;
             if (editButton && editButton.disabled && !modal.dataset.allowNewQuestion) {
-                showToast('请先从题库中选择一道题目', 'info');
+                showToast('请先选择一道试题', 'info');
                 return;
             }
 
@@ -1850,7 +1844,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 window.__preserveNewQuestionEditor = true;
                 startNewQuestion();
                 const title = document.getElementById('editorTitle');
-                if (title) title.textContent = '录入生物试题';
+                if (title) title.textContent = '新建试题';
                 setQuestionDetailEditAvailability(false);
                 const modal = document.getElementById('editorSection');
                 if (modal) {
@@ -1999,7 +1993,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             backupEditorState(EditorState.questionId, draft.id);
             
             updateDraftCountBadge();
-            showToast('已暂存至草稿箱！');
+            showToast('已保存草稿！');
             
             // Reload drafts if active
             if (activeSidebarTab === 'drafts') {
@@ -2097,7 +2091,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             }
             renderEditorPaperMeta();
             
-            document.getElementById('editorTitle').textContent = `编辑草稿 - 暂存中`;
+            document.getElementById('editorTitle').textContent = `编辑草稿`;
             
             // Restore one stable association target without downloading the bank.
             if (typeof refreshRelatedDropdown === 'function') {
@@ -2233,7 +2227,6 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     <div class="ui-state ui-state-empty bank-list-state">
                         <span class="ui-state-icon" aria-hidden="true"><i class="fa-solid fa-box-open"></i></span>
                         <strong class="ui-state-title">草稿箱空空如也</strong>
-                        <span class="ui-state-description">编辑题目时保存的草稿会显示在这里。</span>
                     </div>`;
                 renderSidebarPagination(0, 1, 'drafts');
                 return;
@@ -2505,15 +2498,15 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             const selectedKnow = knowSelect.value;
             
             // 1. Compulsory
-            compSelect.innerHTML = '<option value="">-- 选择学段 --</option>';
+            compSelect.innerHTML = '<option value="">选择学段</option>';
             Object.keys(categoryTree).forEach(c => {
                 compSelect.innerHTML += `<option value="${window.MathBankSafe.escapeAttribute(c)}">${window.MathBankSafe.escapeText(c)}</option>`;
             });
             
             compSelect.onchange = () => {
                 const comp = compSelect.value;
-                chapSelect.innerHTML = '<option value="">-- 选择章节 --</option>';
-                knowSelect.innerHTML = '<option value="">-- 先选择章节 --</option>';
+                chapSelect.innerHTML = '<option value="">选择章节</option>';
+                knowSelect.innerHTML = '<option value="">选择章节</option>';
                 knowSelect.disabled = true;
                 
                 if (comp && categoryTree[comp]) {
@@ -2530,7 +2523,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             chapSelect.onchange = () => {
                 const comp = compSelect.value;
                 const chap = chapSelect.value;
-                knowSelect.innerHTML = '<option value="">-- 选择小节 (可不选，默认整章) --</option>';
+                knowSelect.innerHTML = '<option value="">整章</option>';
                 
                 if (comp && chap && Array.isArray(categoryTree[comp]?.[chap])) {
                     knowSelect.disabled = false;
@@ -2671,7 +2664,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     const parsedTotal = Number(payload.total);
                     const totalItems = Number.isFinite(parsedTotal) && parsedTotal >= 0 ? parsedTotal : 0;
                     batch.disabled = !totalItems;
-                    batch.title = `将当前结果中的全部 ${totalItems} 道题加入试题篮，自动跳过已选题目`;
+                    batch.title = `将当前结果中的全部 ${totalItems} 道题加入试题篮，自动跳过已选试题`;
                     batch.onclick = () => window.addFilteredQuestionsToCart(batch, params, totalItems,
                         () => activeSidebarTab === 'bank' && loadSequence === bankQuestionsLoadSequence);
                     const parsedTotalPages = Number(payload.total_pages);
@@ -2712,7 +2705,6 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                             <div class="ui-state ui-state-empty bank-list-state">
                                 <span class="ui-state-icon" aria-hidden="true"><i class="fa-solid fa-box-open"></i></span>
                                 <strong class="ui-state-title">匹配 0 道题</strong>
-                                <span class="ui-state-description">请调整搜索词或筛选条件后重试。</span>
                             </div>`;
                         renderSidebarPagination(0, 1, 'bank');
                         return;
@@ -2762,7 +2754,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                                     <div class="bank-question-tags">${tagsHtml}</div>
                                     ${difficultyBadge}
                                     <span class="text-[10px] font-normal px-1.5 py-0.5 rounded bg-brand-50 text-brand-600 shadow-sm">#${window.MathBankSafe.escapeText(item.seq_num)}</span>
-                                    <button type="button" aria-label="删除题目" onclick="event.stopPropagation(); deleteQuestion(${item.id})" class="bank-remove bank-remove-one" title="删除这道题">
+                                    <button type="button" aria-label="删除试题" onclick="event.stopPropagation(); deleteQuestion(${item.id})" class="bank-remove bank-remove-one" title="删除试题">
                                         <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
                                     </button>
                                 </div>
@@ -2927,7 +2919,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
 
             const seqBadge = EditorState.seqNum != null
                 ? `<span class="text-[10px] font-normal px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">编号：#${escapeEditorMetaText(EditorState.seqNum)}</span>`
-                : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-200 text-slate-500">编号：新题目</span>';
+                : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-200 text-slate-500">新建试题</span>';
 
             const createdAtBadge = EditorState.createdAt
                 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 inline-flex items-center"><i class="fa-regular fa-clock mr-1"></i>${escapeEditorMetaText(String(EditorState.createdAt).slice(0, 10))}</span>`
@@ -2943,8 +2935,6 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             }
 
             const currentQuestion = window.BioBank?.currentEditorOrigin();
-            const experimentHint = document.getElementById('experimentEditHint');
-            if (experimentHint) experimentHint.hidden = editQType.value !== 'experimental';
             const difficulty = editDifficulty.value;
             const difficultyText = getEstimatedDifficultyText(difficulty);
             const diffColor = (typeof getDifficultyColor === 'function')
@@ -3129,8 +3119,8 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 }
                 
                 if (!text.trim()) {
-                    previewContainer.innerHTML = '<p class="text-slate-400 italic">在左侧框中输入，此处将实时展示最终排版效果...</p>';
-                    paperContainer.innerHTML = '<p class="text-slate-400 italic text-center py-10">输入题干内容后，此处将展示实时试卷排版效果。</p>';
+                    previewContainer.innerHTML = '';
+                    paperContainer.innerHTML = '';
                     return;
                 }
                 
@@ -3157,8 +3147,8 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 const paperContainer = document.getElementById('paperAnalysisContent');
                 
                 if (!text.trim()) {
-                    previewContainer.innerHTML = '<p class="text-slate-400 italic">在左侧输入解析内容，此处将实时展示极其精美的 LaTeX 排版...</p>';
-                    paperContainer.innerHTML = '<p class="text-slate-400 italic">暂无解析内容。</p>';
+                    previewContainer.innerHTML = '';
+                    paperContainer.innerHTML = '';
                     return;
                 }
                 
@@ -4522,11 +4512,11 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                                .replace(/\n\n+/g, paragraphBreak)
                                .replace(/\n/g, ' ');
                                
-            // 转换 Markdown 题目插图与配图语法 ![](/static/uploads/xxx.png) 为精美自适应预览图
+            // 转换 Markdown 试题插图与配图语法 ![](/static/uploads/xxx.png) 为精美自适应预览图
             tempText = tempText.replace(/!\[(.*?)\]\(([^)]+)\)/g, function(match, alt, src) {
                 const safeSrc = window.MathBankSafe.safeImageUrl(src);
                 if (!safeSrc) return '';
-                const safeAlt = window.MathBankSafe.escapeAttribute(alt || '题目配图');
+                const safeAlt = window.MathBankSafe.escapeAttribute(alt || '试题配图');
                 const key = window.ImageLayoutTools ? window.ImageLayoutTools.key(src) : src;
                 const layout = Object.prototype.hasOwnProperty.call(imageLayouts || {}, key) ? imageLayouts[key] : null;
                 const align = layout && ['left', 'center', 'right'].includes(layout.align) ? layout.align : 'center';
@@ -4689,12 +4679,12 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                                     + (member.resolved ? '题库 #' + member.seq : unavailable);
                                 if (member.resolved) {
                                     control.type = 'button';
-                                    control.setAttribute('aria-label', '打开' + label + '对应的题库题目 #' + member.seq);
+                                    control.setAttribute('aria-label', '打开' + label + '对应的题库试题 #' + member.seq);
                                     const key = entry.marker.slice(1, -1) + '-' + memberIndex;
                                     control.setAttribute('data-question-reference-key', key);
                                     controls.set(key, {...member, isCurrent: entry.isCurrent,
                                         sourceQuestionId: entry.sourceQuestionId, originalSource: entry.originalSource});
-                                } else control.setAttribute('aria-label', label + '对应的题目' + unavailable);
+                                } else control.setAttribute('aria-label', label + '对应的试题' + unavailable);
                                 fragment.appendChild(control);
                             });
                         }
@@ -4733,7 +4723,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     // ID. External deletion/import can reuse an SQLite ID without
                     // this page having received a mutation/focus event yet.
                     const response = await fetch(`/api/questions/${sourceId}`);
-                    if (!response.ok) throw new Error('引用来源题目已失效');
+                    if (!response.ok) throw new Error('引用来源试题已失效');
                     const owner = await response.json();
                     if (sequence !== jumpSequence || !EditorState.isCurrent(session)
                             || (typeof entry.isCurrent === 'function' && !entry.isCurrent())) return;
@@ -4750,7 +4740,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                         return;
                     }
                 } catch (_) {
-                    showToast('无法核对引用题目，请稍候再试', 'error');
+                    showToast('无法核对引用试题，请稍候再试', 'error');
                     return;
                 }
                 selectQuestionById(entry.target);

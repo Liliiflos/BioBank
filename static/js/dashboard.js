@@ -28,7 +28,7 @@
     }
     function recent(originals, saved) {
         const items = originals.length ? originals : saved;
-        el('homeListTitle').textContent = originals.length ? '近期原卷' : '最近组卷';
+        el('homeListTitle').textContent = originals.length ? '近期原卷' : '我的试卷';
         el('homeListAction').onclick = () => !originals.length ? window.openSavedPapersModal() :
             window.selectWorkspace('originals', '原卷库');
         const list = el('homeList');
@@ -48,9 +48,9 @@
             return line;
         }));
         if (!items.length) {
-            const button = make('button', '导入第一份试卷');
+            const button = make('button', '导入试卷');
             button.className = 'studio-link';
-            button.onclick = () => window.selectWorkspace('import','导入中心');
+            button.onclick = () => window.Campus.importPage('paper');
             list.append(button);
         }
     }
@@ -66,8 +66,6 @@
             if (token !== revision) return;
             const originals = index.papers.filter(p => p.kind === 'source');
             const saved = index.papers.filter(p => p.kind === 'saved');
-            const topicCount = disciplines.reduce((count, d) => count + d.topics.length, 0);
-            el('homeSummary').textContent = `知识目录覆盖 ${disciplines.length} 个学科，共 ${topicCount.toLocaleString()} 个知识点`;
             el('homeTotal').textContent = stats.total_count.toLocaleString();
             el('homeVisual').textContent = stats.visual_count.toLocaleString();
             el('homeOriginal').textContent = index.original_count ?? originals.length;
@@ -77,12 +75,12 @@
             el('homeCartInfo').textContent = cart.length
                 ? `${window.PaperStore.meta?.title || '当前试卷'} · 已选 ${cart.length} 题，共 ${Number(score.toFixed(2))} 分`
                 : '0 题';
-            el('homeCartAction').onclick = () => window.selectWorkspace('paper','选题组卷');
-            el('homeCartAction').textContent = cart.length ? '继续组卷 →' : '开始选题 →';
+            el('homeCartAction').onclick = () => window.Campus.cart();
+            el('homeCartAction').textContent = cart.length ? '继续组卷 →' : '选题组卷 →';
             subjects(disciplines, totals.counts);
             recent(originals, saved);
         } catch (error) {
-            const retry = make('button', '重新加载工作台');
+            const retry = make('button', '重试');
             retry.className = 'studio-link';
             retry.onclick = window.loadDashboardData;
             el('homeStatus').replaceChildren(error.message + '  ', retry);
@@ -93,7 +91,6 @@
         window.requestAnimationFrame(() => window.openNewQuestionEditor?.());
     };
     window.resumeSavedPaper = async function (id) {
-        window.selectWorkspace('paper', '选题组卷');
         await window.loadSavedPaper(id);
     };
 })();

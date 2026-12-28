@@ -76,7 +76,7 @@
                 <button type="button" data-view="edit" aria-pressed="${editing}"><i class="fa-solid fa-pen-ruler"></i>调整排版</button>
                 <button type="button" data-view="print" aria-pressed="${!editing}"><i class="fa-solid fa-file-pdf"></i>打印预览</button>
             </div>
-            ${editing ? '<span class="print-mode-tip">拖动题目排序，点击图片调尺寸</span>' :
+            ${editing ? '' :
             `<div class="print-paging" hidden>
                 <button type="button" data-prev aria-label="上一页"><i class="fa-solid fa-chevron-left"></i></button>
                 <label><select aria-label="跳至指定页"></select><span></span></label>
@@ -243,7 +243,7 @@
 
     function mount(sheet, payload) {
         const badge = document.querySelector('.paper-live-badge');
-        if (badge) badge.textContent = !payload ? '卷面预览' : editing ? '连续编辑' : '正在分页';
+        if (badge) badge.textContent = !payload ? '卷面预览' : editing ? '调整排版' : '正在分页';
         if (!payload) {
             if (!window.PaperStore?.cart?.length) resetView();
             return;

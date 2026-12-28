@@ -29,7 +29,7 @@
             link.href = URL.createObjectURL(blob);
             link.click();
             setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-            window.showToast?.('已导出机读答案，题号按卷面顺序从 1 起连续排列。', 'success');
+            window.showToast?.('机读答案已导出', 'success');
         } catch (error) {
             window.showToast?.(error.message, 'error');
         } finally {

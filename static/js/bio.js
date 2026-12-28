@@ -8,7 +8,7 @@
     const taxonomyFilters = ['discipline', 'bio_section', 'topic'];
     const maxSecondaryTopics = 3;
     const filterNames = {
-        discipline: '学科', bio_section: '专题', topic: '知识点', topic_role: '知识点角色',
+        discipline: '学科', bio_section: '专题', topic: '知识点', topic_role: '考点范围',
         has_visual: '图表', duplicate_level: '查重', paper_year: '年份', paper_id: '原卷',
         topic_state: '归类状态', original_number: '原题号', bio_usage: '组卷记录',
         bio_year_from: '起始年份', bio_year_to: '结束年份',
@@ -132,7 +132,7 @@
         const [disciplineLabel, discipline] = selectControl('学科');
         const [sectionLabel, section] = selectControl('专题');
         const [topicLabel, topic] = selectControl('知识点');
-        const lookupLabel = node('label', '查找知识点');
+        const lookupLabel = node('label', '搜索知识点');
         const lookup = node('input', '', 'glass-input');
         lookup.type = 'search';
         lookup.placeholder = '名称、编号或考查范围';
@@ -226,7 +226,7 @@
                         label: section.value ? '' : numberedTitle(item),
                         items: sectionMembers.get(item.id).filter(matches).map(candidate => [candidate.id, numberedTitle(candidate)]),
                     })));
-                const firstOption = query && !groups.some(group => group.items.length) ? '可调整检索词' : topicPlaceholder;
+                const firstOption = query && !groups.some(group => group.items.length) ? '匹配 0 项' : topicPlaceholder;
                 setOptionGroups(topic, firstOption, groups, value);
             }
 
@@ -263,7 +263,7 @@
                 updateTopics(previous);
                 if (previous !== topic.value) notify();
                 const hits = topic.options.length - 1;
-                if (lookup.value.trim()) topic.options[0].textContent = hits ? `选择匹配的知识点（${hits} 项）` : '试试其他检索词';
+                if (lookup.value.trim()) topic.options[0].textContent = hits ? `匹配知识点（${hits} 项）` : '匹配 0 项';
             });
             lookup.addEventListener('keydown', event => {
                 if (event.key !== 'Enter' || event.isComposing) return;
@@ -286,7 +286,7 @@
         const search = node('input');
         search.type = 'search';
         search.placeholder = '卷名、卷号、来源或年份';
-        search.setAttribute('aria-label','查找原卷');
+        search.setAttribute('aria-label','搜索原卷');
         const filterHost = node('div'), list = node('div','正在读取原卷…','bb-original-list');
         header.append(node('strong','按原卷选题'), search,
             button('全部原卷',()=>{ select('',''); dialog.close(); }),
@@ -356,7 +356,7 @@
             option('查重', 'duplicate_level', '全部试题', [['any', '全部疑似重复'], ...Object.entries(duplicateKinds), ['clear', '零候选']]));
         if (bank) basic.append(option('知识点状态', 'topic_state', '全部状态', [['pending', '待复核'], ['classified', '已归类']]));
         const knowledge = node('div', '', 'facet-group facet-knowledge');
-        const roleField = option('考点角色', 'topic_role', '主次考点', Object.entries(roles));
+        const roleField = option('考点范围', 'topic_role', '主次考点合计', Object.entries(roles));
         const role = roleField.querySelector('select');
         function updateRole() {
             const secondary = secondaryOnly(state.topic?.value || state.bio_section?.value);
@@ -798,13 +798,18 @@
             const questions = data.questions || [];
             status.textContent = `题组原有 ${data.expected_count ?? questions.length} 道小题 · 题库收录 ${questions.length} 道`;
             const actions = node('div', '', 'bio-actions');
-            const add = button('整组入篮', () => {
+            const add = button('全部加入试题篮', () => {
                 if (!window.addQuestionsToCart(questions)) return;
+                for (const control of document.querySelectorAll('[data-archive-add]')) {
+                    if (!isInCart(control.dataset.archiveAdd)) continue;
+                    control.disabled = true;
+                    control.textContent = '已加入试题篮';
+                }
                 add.disabled = true;
-                add.textContent = '本组已入篮';
+                add.textContent = '已加入试题篮';
             }, true);
             add.disabled = !questions.length || questions.every(question => isInCart(question.id));
-            if (questions.length && add.disabled) add.textContent = '本组已入篮';
+            if (questions.length && add.disabled) add.textContent = '已加入试题篮';
             actions.append(add);
             results.append(actions);
             const material = data.group.material?.trim();
@@ -881,7 +886,7 @@
         const details = node('details', '', 'bio-difficulty-detail');
         details.open = host.querySelector('details')?.open === true;
         const summary = node('summary');
-        details.append(summary, node('p', '四项各计 0–3 分。合计 0–2 简单，3–5 中等，6–8 困难，9–12 极难。任一项为 3 分时至少评为困难。'));
+        details.append(summary);
         const target = node('input', '', 'glass-input');
         target.value = estimate?.target ?? '全国中学生生物学联赛备赛者';
         target.maxLength = 100;
@@ -903,7 +908,7 @@
             evidence.maxLength = 600;
             evidence.placeholder = '填写本题对应的判断步骤或证据';
             evidence.setAttribute('aria-label', label+'依据');
-            axis.append(node('strong',label),select,node('small'),evidence);
+            axis.append(node('strong',label),select,evidence);
             details.append(axis);
         }
         host.hidden = false;
@@ -911,7 +916,7 @@
         const refresh = () => {
             for (const axis of host.querySelectorAll('[data-axis]')) {
                 const level = axis.querySelector('select').value;
-                axis.querySelector('small').textContent = anchors?.dimensions[axis.dataset.axis].anchors[level] || '';
+                axis.querySelector('select').title = anchors?.dimensions?.[axis.dataset.axis]?.anchors?.[level] || '';
             }
             const rating = editorAssessment();
             const scores = rating && Object.values(rating.dimensions).map(d=>d.level);
@@ -1072,9 +1077,9 @@
             && !['待补', '待补充', '待定', '未知', '未分类', '手工录入', '来源待补', '原题号待补'].includes(value);
         const name = source.normalize('NFKC').replace(/(?<!\d)(?:19|20|21)\d{2}(?!\d)\s*(?:年度?)?/g, '').trim();
         return [
-            ['editSource', '来源', hasValue(name), '入库前请填写来源，例如联赛真题或学校考试。'],
-            ['editSourceYear', '年份', /^[1-9]\d{3}$/.test(current.source_year), '入库前请填写四位年份。'],
-            ['editOriginalNumber', '原题号', hasValue(current.original_number), '入库前请填写原题号，例如 30 或 2（1）。'],
+            ['editSource', '来源', hasValue(name), '请填写来源，例如联赛真题或学校考试。'],
+            ['editSourceYear', '年份', /^[1-9]\d{3}$/.test(current.source_year), '请填写四位年份。'],
+            ['editOriginalNumber', '原题号', hasValue(current.original_number), '请填写原题号，例如 30 或 2（1）。'],
         ].filter(([, , valid]) => !valid);
     }
 
@@ -1190,7 +1195,7 @@
             },
         });
         const topic = picker.topic;
-        const [roleLabel, role] = selectControl('知识点角色');
+        const [roleLabel, role] = selectControl('考点范围');
         role.replaceChildren(...Object.entries(roles).map(([id, title]) => new Option(title, id)));
         const add = button('添加主考点', () => {
             if (add.disabled || (role.value === 'primary' && secondaryOnly(topic.value))) return;
@@ -1277,9 +1282,9 @@
         const pause = byId('bioImportPause');
         const detail = byId('bioImportPreview');
         const names = {
-            queued: '待校验', invalid: '检查文件', checking: '校验中', ready: '校验通过',
+            queued: '待预检', invalid: '检查文件', checking: '预检中', ready: '预检通过',
             duplicate: '批内重复', conflict: '版本冲突', error: '待重试',
-            saving: '入库中', added: '已入库', existing: '已收录',
+            saving: '导入中', added: '已导入', existing: '已收录',
         };
         const entries = [];
         let selected = null;
@@ -1301,7 +1306,7 @@
                 renderImportPreview(shownData);
                 if (complete(selected)) {
                     const id = shownData.paper.id;
-                const open = button('查看原卷', () => openArchive(id));
+                    const open = button('查看原卷', () => openArchive(id));
                     open.className = 'bio-import-open';
                     detail.insertBefore(open, detail.querySelector('ul'));
                 }
@@ -1328,21 +1333,26 @@
             const checked = ready.filter(selectedReady);
             const todo = entries.filter(needsCheck);
             input.disabled = busy;
-            clear.disabled = busy;
+            clear.disabled = busy || !entries.length;
             preview.disabled = busy || !todo.length;
-            preview.textContent = todo.length && todo.every(item => item.phase === 'error') ? '重新校验' : '校验并预览';
+            preview.textContent = todo.length && todo.every(item => item.phase === 'error') ? '重新预检' : '预检';
             confirm.disabled = busy || !checked.length;
-            confirm.textContent = checked.length ? `确认入库（${checked.length} 份）` : '确认入库';
+            confirm.textContent = checked.length ? `确认导入（${checked.length} 份）` : '确认导入';
             queue.hidden = entries.length === 0;
             form.classList.toggle('has-files', !queue.hidden);
             byId('studyUploadTitle').textContent = queue.hidden ? '选择试卷' : '继续添加试卷';
+            const fileInfo = byId('studyUploadInfo');
+            if (fileInfo) {
+                fileInfo.hidden = queue.hidden;
+                fileInfo.textContent = queue.hidden ? '' : (entries.reduce((size,row) => size + row.file.size, 0) / 1048576).toFixed(2) + ' MiB';
+            }
             byId('bioImportCount').textContent = `共 ${entries.length} 份文件`;
             all.disabled = busy || !ready.length;
             all.checked = ready.length > 0 && checked.length === ready.length;
             all.indeterminate = checked.length > 0 && checked.length < ready.length;
             progress.hidden = pause.hidden = !busy;
             pause.disabled = paused;
-            pause.textContent = paused ? '等待当前任务完成' : '完成当前任务后暂停';
+            pause.textContent = paused ? '等待当前任务完成' : '暂停';
             for (const entry of entries) {
                 const {row, box, show, subtitle, tag, remove, retry} = entry.ui;
                 row.classList.toggle('is-current', entry === selected);
@@ -1365,9 +1375,9 @@
             const count = state => entries.filter(item => item.state === state).length;
             const issues = count('error') + count('invalid') + count('conflict');
             if (paused) summary.push('已暂停');
-            if (count('queued')) summary.push(`${count('queued')} 份待校验`);
-            if (ready.length) summary.push(`校验通过 ${ready.length} 份，已选 ${checked.length} 份（${sum(checked, 'question_count')} 题）`);
-            if (count('added')) summary.push(`已入库 ${count('added')} 份，新增 ${sum(entries, 'imported')} 题`);
+            if (count('queued')) summary.push(`${count('queued')} 份待预检`);
+            if (ready.length) summary.push(`预检通过 ${ready.length} 份，已选 ${checked.length} 份（${sum(checked, 'question_count')} 题）`);
+            if (count('added')) summary.push(`已导入 ${count('added')} 份，新增 ${sum(entries, 'imported')} 题`);
             if (count('existing')) summary.push(`已收录 ${count('existing')} 份`);
             if (count('duplicate')) summary.push(`批内重复 ${count('duplicate')} 份`);
             if (issues) summary.push(`${issues} 份待处理`);
@@ -1385,7 +1395,7 @@
             const row = node('li');
             const box = node('input');
             box.type = 'checkbox';
-            box.setAttribute('aria-label', '入库 ' + file.name);
+            box.setAttribute('aria-label', '导入 ' + file.name);
             box.onchange = () => { entry.checked = box.checked; sync(); };
             const show = button('', () => {
                 selected = entry;
@@ -1410,7 +1420,7 @@
             remove.setAttribute('aria-label', '移除 ' + file.name);
             const retry = button('重试', () => run(false, entry));
             retry.className = 'bio-import-link';
-            retry.setAttribute('aria-label', '重新校验 ' + file.name);
+            retry.setAttribute('aria-label', '重新预检 ' + file.name);
             const tools = node('div', '', 'bio-import-tools');
             tools.append(retry, remove);
             row.append(box, show, tag, tools);
@@ -1453,7 +1463,7 @@
                 }
                 if (!result?.paper?.id || !Array.isArray(result.questions) ||
                     (commit ? !Number.isInteger(result.imported) : !/^[a-f0-9]{64}$/.test(result.package_digest))) {
-                    throw new Error('请刷新页面并重新校验，确认本机题库服务已更新。');
+                    throw new Error('请刷新页面并重新预检，确认本机题库服务已更新。');
                 }
                 if (commit) {
                     entry.phase = result.imported ? 'added' : 'existing';
@@ -1464,8 +1474,8 @@
                 entry.data = result;
             } catch (error) {
                 entry.phase = 'error';
-                entry.error = error.name === 'AbortError' ? '处理超时，请重新校验后重试。'
-                    : error instanceof TypeError ? '请检查本机连接和源文件，再重新校验。' : error.message;
+                entry.error = error.name === 'AbortError' ? '处理超时，请重新预检后重试。'
+                    : error instanceof TypeError ? '请检查本机连接和源文件，再重新预检。' : error.message;
             } finally {
                 clearTimeout(timeout);
             }
@@ -1495,7 +1505,7 @@
                     sync();
                     const range = wave.length === 1 ? next : `${next - 1}–${next}`;
                     const filenames = wave.map(entry => entry.file.name).join('、');
-                    status.textContent = `${commit ? '正在入库' : '正在校验'} ${range} / ${batch.length} · ${filenames}`;
+                    status.textContent = `${commit ? '正在导入' : '正在预检'} ${range} / ${batch.length} · ${filenames}`;
                     await Promise.all(wave.map(async entry => {
                         await processFile(entry, commit);
                         progress.value += 1;
@@ -1683,7 +1693,7 @@
         more.setAttribute('aria-expanded', 'false');
         more.prepend(icon('sliders'));
         form.querySelector('.archive-filter-actions').prepend(more);
-        const intake = button('导入原卷', () => selectWorkspace('import', '导入试题'));
+        const intake = button('导入试卷', () => window.Campus.importPage('paper'));
         intake.prepend(icon('file-import'));
         const years = node('div', '', 'ph-years');
         years.id = 'phYears';
@@ -1707,8 +1717,8 @@
         summary.id = 'phYearsSummary';
         summary.hidden = true;
         form.querySelector('.archive-years').append(summary);
-        byId('bioPapersTitle').placeholder = '卷名、来源或试卷编号';
-        form.querySelector('label[for=bioPapersTitle]').textContent = '查找原卷';
+        byId('bioPapersTitle').placeholder = '卷名、卷号、来源或年份';
+        form.querySelector('label[for=bioPapersTitle]').textContent = '搜索原卷';
         byId('bioPapersSort').append(new Option('最近成绩日期', 'recent'), new Option('成绩次数最多', 'used'));
         form.append(years);
 
@@ -1745,7 +1755,7 @@
         range('试卷题量', 'phCount', '最少', '最多', 1);
         range('整卷难度系数', 'phCoefficient', '0.000', '1.000', 0, 1);
         pick('题型', 'phType', 'filterType');
-        pick('题目难度', 'phDifficulty', 'filterDifficulty');
+        pick('试题难度', 'phDifficulty', 'filterDifficulty');
         pick('题面', 'phVisual', '全部题面', [['true','图表题'], ['false','文字与公式题']]);
         const picker = taxonomyPicker({}, state => {
             archiveTopics = state;
@@ -1755,7 +1765,7 @@
         taxonomy.id = 'phTopics';
         taxonomy.append(...picker.fields);
         advanced.append(taxonomy);
-        pick('考点角色', 'phRole', '主次考点', Object.entries(roles));
+        pick('考点范围', 'phRole', '主次考点合计', Object.entries(roles));
         range('图表题占比（%）', 'phRatio', '最低', '最高', 0, 100);
         range('匹配题数', 'phHits', '最少', '最多');
         form.append(advanced);
@@ -2059,7 +2069,7 @@
                 analyze.disabled = true;
                 window.BankDelete.suspendArchives();
                 archiveResultIds = [];
-                status.textContent = '正在查找原卷…';
+                status.textContent = '正在搜索原卷…';
                 if (!archiveListRequest) {
                     const controller = new AbortController();
                     const pending = Promise.all([
@@ -2110,7 +2120,7 @@
             if (!rows.length) {
                 const empty = node('div','','ph-empty');
                 empty.append(icon('folder-open'), node('strong', data.total ? '匹配原卷 0 份' : '原卷库为空'),
-                    button(data.total ? '清空筛选' : '导入原卷', () => data.total ? byId('bioPapersReset').click() : selectWorkspace('import','导入试题')));
+                    button(data.total ? '重置' : '导入试卷', () => data.total ? byId('bioPapersReset').click() : window.Campus.importPage('paper')));
                 list.append(empty);
             }
             const filterChanged = lastListFilter !== criteria.toString();
@@ -2175,22 +2185,25 @@
         if (q.answer_markdown) {
             const answer = node('details', '', 'bio-original-answer');
             const answerBody = node('div', '', 'preview-box');
-            answer.append(node('summary', '答案与解析'), answerBody);
+            const caption = node('summary', '查看答案');
+            answer.append(caption, answerBody);
             item.append(answer);
             answer.addEventListener('toggle', () => {
-                if (!answer.open || answerBody.childElementCount) return;
+                caption.textContent = answer.open ? '收起答案' : '查看答案';
+                if (!answer.open || answerBody.childNodes.length) return;
                 window.renderQuestionPreviewContent(answerBody, q.answer_markdown, {includeImages: true, imageLayouts: q.image_layouts});
             });
         }
         if (q.id) {
-            const add = button(isInCart(q.id) ? '已在试题篮' : '加入试题篮', () => {
-                if (!window.addQuestionsToCart([{id: q.id, score: q.score}])) return;
+            const add = button(isInCart(q.id) ? '已加入试题篮' : '加入试题篮', () => {
+                if (!window.addQuestionsToCart([{id: q.id, score: q.score, question_type:q.question_type}])) return;
                 add.disabled = true;
-                add.textContent = '已在试题篮';
+                add.textContent = '已加入试题篮';
             });
+            add.dataset.archiveAdd = q.id;
             add.disabled = isInCart(q.id);
             const actions = node('div', '', 'bio-actions');
-            actions.append(add, button('题库原题', () => window.Campus.question(q.id)));
+            actions.append(add, button('查看试题', () => window.Campus.question(q.id)));
             item.append(actions);
         }
     }
@@ -2224,7 +2237,7 @@
             tags[0][0] : info.module_subjects?.join(' · ') || info.substantial_subjects + ' 门主要学科'));
         summary.append(node('span', difficultyLabel(info, true)), icon('angle-down'));
         const box = node('div','','ph-structure-body');
-        const distribution = (title, entries, known, remainder, note, base = info.question_count) => {
+        const distribution = (title, entries, known, remainder, base = info.question_count) => {
             const list = node('section');
             list.append(node('h3', title + ' · ' + known + ' / ' + info.question_count + ' 题'));
             if (known<base) entries.push([remainder,base-known]);
@@ -2238,20 +2251,14 @@
                 line.append(node('span',name),bar,node('b',count+' 题'),node('b',rate.toFixed(1)+'%'));
                 list.append(line);
             }
-            list.append(node('p',note));
             box.append(list);
         };
-        const reason = info.module_subjects?.length ? '同一联赛部分的主考点占比达 80%，至少两门学科各占 15% 以上。' :
-            info.paper_kind === 'single' ? '主考点占比达 80%，或主考点达三分之二且加权占比达 80%，归为单科卷。' :
-            info.paper_kind === 'unknown' ? '补充主考点后可查看卷型。' :
-            '按主考点占比达 3% 的学科计数，7 门及以上为综合卷，其余为模块卷。';
-        const concentration = tags.length && info.subject_concentration != null ?
-            tags[0][0] + '加权占比 ' + (100 * info.subject_concentration).toFixed(1) + '%。' : '';
-        distribution('主次考点合计',Object.entries(info.subject_coverage || info.subject_counts),info.subject_count,'',
-            '以已归类题数为基数，每题在同一学科计一次。主次合计与主考点按 2∶1 加权。',info.subject_count);
-        distribution('主考学科',tags,info.subject_count,'',concentration + reason,info.subject_count);
-        distribution('题目难度',Object.entries(paperLevels).map(([k,v])=>[v,info.difficulty_counts[k]]),info.rated_count,'待评估',
-            '简单、中等、困难、极难分别取量表中点 1、4、7、10.5 分。按已评级题目中各档的题量占比加权求和，再除以 12。系数越大，试卷越难。');
+        distribution('主次考点合计',Object.entries(info.subject_coverage || info.subject_counts),info.subject_count,'',info.subject_count);
+        distribution('主考点',tags,info.subject_count,'',info.subject_count);
+        distribution('试题难度',Object.entries(paperLevels).map(([k,v])=>[v,info.difficulty_counts[k]]),info.rated_count,'待评估');
+        if (tags.length && info.subject_concentration != null) {
+            box.children[1].querySelector('h3').textContent += ' · ' + tags[0][0] + '加权 ' + (100 * info.subject_concentration).toFixed(1) + '%';
+        }
         details.replaceChildren(summary,box);
     }
 
@@ -2294,7 +2301,7 @@
         const caption = node('div', '', 'ph-caption');
         caption.append(node('h2', BioSources.corrected(paper.title)), starButton(id));
         const actions = node('div', '', 'bio-actions ph-actions');
-        const entry = button('录入成绩', () => window.Campus.importScores(key), true);
+        const entry = button('导入成绩', () => window.Campus.importScores(key), true);
         entry.prepend(icon('file-import'));
         const results = button('成绩分析', () => window.Campus.results('',key));
         const knowledge = button('考点分析', () => window.BioAnalysis.openPaper(key));
@@ -2304,7 +2311,7 @@
         actions.append(entry, results, knowledge, exportBtn);
         if (questions.length && questions.every(q => q.question_type === 'mtf')) {
             const keyButton = button('机读答案', () => window.MtfKey.download({paperKey:key}, keyButton));
-            keyButton.title = '原卷 MTF 机读标准答案 · 按原卷顺序从 1 编号 · Excel';
+            keyButton.title = '导出机读答案';
             keyButton.prepend(icon('file-excel'));
             actions.append(keyButton);
         }
@@ -2336,9 +2343,9 @@
         if (questions.length) {
             const bank = button('题库记录', () => openBank({paper_id:{value:id, label:paper.title}}));
             bank.prepend(icon('book-open'));
-            const cart = button('整卷加入试题篮', () => {
-                selectWorkspace('paper', '选题组卷');
-                window.addQuestionsToCart(questions.map(q => ({id:q.id,score:q.score})));
+            const cart = button('全部加入试题篮', () => {
+                const items = questions.map(({id, score, question_type}) => ({id, score, question_type}));
+                if (window.addQuestionsToCart(items)) selectWorkspace('paper', '选题组卷');
             });
             cart.prepend(icon('plus'));
             links.append(bank, cart);

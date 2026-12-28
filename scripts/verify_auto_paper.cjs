@@ -20,6 +20,7 @@ for (let i=0;i<250;i++) {
 }
 assert.equal(draw(pool,2,[rule('1.1')],everything).complete,false);
 assert.equal(draw(pool,3,[rule('1')],everything).items.length,2);
+assert.equal(draw([{id:5,primary:null},...pool],2,[rule('1')],everything).items.length,2);
 assert.equal(draw(pool.concat(pool),5,everything,everything).items.length,4);
 assert.equal(draw(pool,2,scopes,[rule('hard')]).complete,false);
 if (process.argv[2]) {

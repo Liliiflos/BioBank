@@ -6,7 +6,7 @@
         awardMode:'events',awardSort:'year',awardDesc:true,awardChecks:new Set(),examSet:null,compareView:'trend',
         lines:new Set(['rate','peerRate','avgRate']),fit:true,trendMode:'',admin:'',comparedPaper:'',heatText:'value',heatSort:'',
         people:[], exams:[], series:new Map(), info:{}, heatPage:0, heatCount:12 };
-    let generation = 0, dialog, timer, uploadData;
+    let generation = 0, dialog, timer;
     const h = value => String(value ?? '').replace(/[&<>"']/g, x => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
     const date = () => new Date(Date.now()+28800000).toISOString().slice(0,10);
     const num = (x, digits=1) => Number.isFinite(x) ? Number(x.toFixed(digits)).toLocaleString('zh-CN',{maximumFractionDigits:digits}) : '—';
@@ -72,7 +72,7 @@
                 const group=valid.filter(g=>prefix?g.startsWith(prefix):!['高','初','小'].includes(g.charAt(0)));
                 if(!group.length)return '';
                 return '<section><div class="rp-heading"><h4>'+title+'</h4>'+
-                    button(group.every(g=>draft.has(g))?'取消本组':'全选本组','grade-all',JSON.stringify(group),'rp-plain')+
+                    button(group.every(g=>draft.has(g))?'取消全选':'全选','grade-all',JSON.stringify(group),'rp-plain')+
                     '</div><div class="rp-grade-options">'+group.map(g=>'<label class="rp-inline">'+
                         '<input type="checkbox" value="'+h(g)+'" '+(draft.has(g)?'checked':'')+'>'+h(labelGrade(g))+'</label>').join('')+'</div></section>';
             };
@@ -216,8 +216,8 @@
     function filters() {
         const all=awardsOf(state.people);
         return '<div class="rp-filters"><label class="rp-search">'+icon('magnifying-glass')+'<input type="search" aria-label="搜索学生" placeholder="姓名、学号、班级或奖项" data-search value="'+h(state.query)+'"></label>'+
-            gradeButton()+filter('group','竞赛班',[...groups(),['_','待分班']])+
-            (state.tab==='students'?filter('admin','行政班',unique(state.people.map(s=>s.administrativeClass))):'')+filter('status','全部状态',[['active','在读'],['inactive','退赛']])+
+            gradeButton()+filter('group','全部竞赛班',[...groups(),['_','待分班']])+
+            filter('admin','全部行政班',unique(state.people.map(s=>s.administrativeClass)))+filter('status','全部状态',[['active','在读'],['inactive','退赛']])+
             (state.tab==='awards'? filter('awardYear','获奖年份',unique(all.map(a=>a.year)).reverse())+
             filter('event','赛事',unique(all.map(a=>a.name)))+filter('level','奖项等级',unique(all.map(a=>a.level))) :
             filter('signal','成绩变化',['近期上升','近期回落','波动偏大']))+
@@ -261,7 +261,7 @@
         const selected=state.checked, students=sorted(people);
         const actions=selected.size?'<div class="rp-actions"><b>已选 '+selected.size+' 人</b>'+
             button('成长对比','compare-picked','','rp-main','chart-line')+button('学情分析','insights')+button('修改届别与班组','group')+button('设为在读','activate')+button('设为退赛','deactivate')+
-            button('删除','delete','','rp-danger')+button('取消选择','clear')+'</div>':'';
+            button('删除','delete','','rp-danger')+button('取消全选','clear')+'</div>':'';
         const check='<input aria-label="全选筛选结果" type="checkbox" data-check-all '+(students.every(s=>selected.has(s.id))?'checked':'')+'>';
         const columns=allCols.filter(([k])=>visibleCols.has(k));
         const rows=page(students).map(s=>row(['<input aria-label="选中'+h(s.name)+'" type="checkbox" data-check="'+h(s.id)+'" '+(selected.has(s.id)?'checked':'')+'>',
@@ -279,7 +279,7 @@
         const cards=levels.map(([level,n])=>button(h(level||'其他')+' <b>'+n+'</b>','award-level',level,'rp-medal','medal')).join('');
         const groups=state.awardMode==='people'?[...grouped.values()]:items.map(a=>[a]);
         const tools=choose([['events','逐条记录'],['people','按学生汇总']],'award-mode',state.awardMode)+
-            (picks.size?button('删除所选 · '+picks.size,'delete-awards','','rp-danger','trash')+button('取消选择','clear-awards'):'');
+            (picks.size?button('删除 · '+picks.size,'delete-awards','','rp-danger','trash')+button('取消全选','clear-awards'):'');
         const field=group=>{
             const a=group[0];
             return ({student:a.student.name,grade:a.grade,group:a.student.competitionClass,year:Math.max(...group.map(v=>v.year||0)),event:a.name,level:a.level,count:group.length})[state.awardSort];
@@ -365,7 +365,7 @@
         const chosen=new Set(all.filter(e=>!state.examSet||state.examSet.has(e.id)).map(e=>e.id));
         const content='<div class="rp-filters"><label class="rp-search">'+icon('magnifying-glass')+
             '<input type="search" name="examQuery" placeholder="考试、日期或试卷编号"></label>'+
-            ['最近 5 场','全选结果','取消结果','清空'].map((label,n)=>button(label,'pick',n)).join('')+
+            ['近 5 场','全选','取消全选','清空'].map((label,n)=>button(label,'pick',n)).join('')+
             '</div><div class="rp-pick-count"></div><div class="rp-exams"></div>';
         const node=modal('考试范围',content,async()=>{
             if(!chosen.size)throw Error('请选择考试');
@@ -524,7 +524,7 @@
             meters('最近名次',latest?(latest.rank+' / '+latest.count):'—','ranking-star')+meters('累计获奖',awards.length,'medal')+'</div>'+
             '<div class="rp-columns"><section class="rp-box"><div class="rp-heading"><h3>个人成长</h3></div>'+
             trendControls()+spark(data)+trajectory(s,data)+'</section>'+
-            '<section class="rp-box"><div class="rp-heading"><h3>获奖记录</h3>'+button('新增','edit-award',s.id,'rp-plain','plus')+'</div>'+
+            '<section class="rp-box"><div class="rp-heading"><h3>获奖记录</h3>'+button('新增获奖记录','edit-award',s.id,'rp-plain','plus')+'</div>'+
             (awards.length?'<div class="rp-award-list">'+awards.map(a=>'<div>'+icon('medal')+'<b>'+h(a.year||'—')+'</b><span>'+h(a.name)+' · '+h(a.level)+'</span></div>').join('')+'</div>':empty('暂无获奖记录'))+'<div class="rp-contact">'+button('联系方式与备注','contact',s.id,'rp-plain','address-card')+'</div></section></div>'+
             (topics.length?'<section class="rp-box"><div class="rp-heading"><h3>历次小题分 · 主考点</h3></div>'+
                 table(['学科','专题','主考点','题数','得分 / 满分','得分率'],[...topics].sort((a,b)=>a.rate-b.rate).map(t=>
@@ -542,18 +542,29 @@
             meters('有成绩',people.filter(x=>history(x.id).length).length,'chart-simple')+meters('获奖记录',state.tab==='awards'?awardRows().length:awardsOf(people).length,'medal')+'</div>';
         return stats+(state.tab==='growth'?growthTable(people):state.tab==='compare'?comparison(people):state.tab==='awards'?awardTable():state.tab==='classes'?groupTable(people):rosterTable(people));
     }
+    function syncSelection(){
+        const all=root().querySelector('[data-check-all]');
+        if(all)all.indeterminate=!all.checked&&state.checked.size>0;
+        if(state.awardChecks.size){
+            for(const check of root().querySelectorAll('[data-awards]:not(:checked)')){
+                check.indeterminate=JSON.parse(check.dataset.awards).some(k=>state.awardChecks.has(k));
+            }
+        }
+    }
     function render(part=false) {
         if (part&&root().querySelector('.rp-contents')) {
             root().querySelector('.rp-contents').innerHTML=listContents();
+            syncSelection();
             const plot=root().querySelector('.rp-trend-plot');
             if(plot)plot.scrollLeft=plot.scrollWidth;
             return;
         }
         root().innerHTML='<div class="rp-wrap"><div class="rp-note" role="status" hidden></div>'+(state.id?details():
             '<div class="rp-heading">'+choose([['students','学生名册'],['classes','班级概况'],['growth','成长矩阵'],['compare','跨卷对比'],['awards','获奖记录']],'tab',state.tab)+
-            '<div class="rp-spacer"></div>'+(['growth','compare','classes'].includes(state.tab)?button('学情分析','insights','','','chart-line'):button('导入','import','','','file-import'))+button('导出','export','','','file-export')+
-            (state.tab==='awards'?button('新增获奖','add-award','','rp-main','plus'):state.tab==='students'?button('新增学生','new','','rp-main','user-plus'):'')+'</div>'+
+            '<div class="rp-spacer"></div>'+(['growth','compare','classes'].includes(state.tab)?button('学情分析','insights','','','chart-line'):button(state.tab==='awards'?'导入获奖记录':'导入学生','import','','','file-import'))+button('导出','export','','','file-export')+
+            (state.tab==='awards'?button('新增获奖记录','add-award','','rp-main','plus'):state.tab==='students'?button('新增学生','new','','rp-main','user-plus'):'')+'</div>'+
             '<section class="rp-box rp-main-list">'+filters()+'<div class="rp-contents">'+listContents()+'</div></section>')+'</div>';
+        syncSelection();
         const graph=root().querySelector('.rp-chart');
         if(graph) graph.scrollLeft=graph.scrollWidth;
     }
@@ -607,6 +618,7 @@
     function resetPage() {state.page=0;state.heatPage=0;state.checked.clear();state.awardChecks.clear();}
     function reset() {
         compareIds.clear();state.comparedPaper='';
+        state.sort='name';state.desc=false;state.awardSort='year';state.awardDesc=true;
         state.examSet=null;state.heatSort='';state.gradeSet.clear();state.gradeBasis='current';for(const key of ['admin','group','query','status','signal','start','end','awardYear','event','level'])state[key]='';
         resetPage();
     }
@@ -658,7 +670,7 @@
         (kind==='awards'?field('year','年份',r.year??date().slice(0,4),'number','min="1000" max="9999"')+
          field('event','赛事',r.name,'text','list="rp-events"')+field('level','奖项等级',r.level,'text','list="rp-levels"'):
          field('startDate','起始日期',r.startDate,'date')+field('endDate','结束日期',r.endDate,'date')+field('pastGrade','届别',r.grade))+
-        button('移除','remove-entry','','rp-danger')+'</div>';
+        button('删除','remove-entry','','rp-danger')+'</div>';
     const datalist=(name,values)=>'<datalist id="rp-'+name+'">'+values.map(s=>'<option value="'+h(s)+'"></option>').join('')+'</datalist>';
     function helpers(){
         const all=awardsOf(state.people);
@@ -717,29 +729,40 @@
     function importDialog(kind=state.tab==='awards'?'awards':'students'){
         const file=kind==='legacy';
         const header=file?'':kind==='awards'?'姓名\t赛事\t年份\t奖项等级':'姓名\t年级\t竞赛班\t行政班\t学生电话\t家长电话\t身份证号\t家庭住址\t备注\t学号';
-        const body=choose([['students','学生名册'],['awards','获奖记录'],['legacy','学生系统 3.0']],'import-kind',kind)+
+        const title={students:'导入学生',awards:'导入获奖记录',legacy:'导入旧版档案'}[kind];
+        const body=choose([['students','学生名册'],['awards','获奖记录'],['legacy','旧版档案']],'import-kind',kind)+
             '<div class="rp-file"><input type="file" accept="'+(file?'.json':'.xlsx,.xls,.csv,.tsv,.txt')+'" name="file"><div class="rp-sheets"></div></div>'+
             (file?'':'<label>粘贴表格<textarea name="data" rows="7" placeholder="'+h(header)+'"></textarea></label>')+
             '<div class="rp-preview" aria-live="polite"></div>';
-        uploadData=null;
-        const node=modal('导入资料',body,async(form,node)=>{
-            const preview=node.querySelector('.rp-preview');
+        let checked=null,revision=0;
+        const node=modal(title,body,async(form,node)=>{
+            const preview=node.querySelector('.rp-preview'),job=revision;
+            const stale=()=>job!==revision||!node.open;
+            // Submit the exact worksheet that passed the last preview.
+            const commit=checked!==null;
             let text=String(form.data||'');
-            if(form.file?.size){
+            if(!commit&&form.file?.size){
                 if(file)text=await form.file.text();
                 else{
                     const source=new FormData();
                     source.set('file',form.file);
                     const selected=form.sheet||'0';
                     const result=await api('results/decode-sheet?page='+encodeURIComponent(selected),source);
+                    if(stale())return false;
                     text=result.rows.map(row=>row.map(cell=>'"'+String(cell).replaceAll('"','""')+'"').join('\t')).join('\n');
                     node.querySelector('.rp-sheets').innerHTML=result.sheets.length>1?
                         '<label>工作表<select name="sheet">'+options(result.sheets.map((name,i)=>[i,name]),selected)+'</select></label>':'';
                 }
             }
-            if(!text.trim())throw Error(file?'请选择 JSON 文件':'请选择文件或粘贴表格');
-            const payload={kind,data:file?JSON.parse(text.replace(/^\uFEFF/,'')):text,commit:uploadData===text};
-            const report=await api('roster/import',payload);
+            if(stale())return false;
+            if(!commit&&!text.trim())throw Error(file?'请选择 JSON 文件':'请选择文件或粘贴表格');
+            const payload={kind,data:checked??(file?JSON.parse(text.replace(/^\uFEFF/,'')):text),commit};
+            const controls=[...node.querySelectorAll('input,select,textarea,button[type=button]')];
+            if(commit)controls.forEach(t=>t.disabled=true);
+            let report;
+            try{report=await api('roster/import',payload);}
+            finally{if(commit)controls.forEach(t=>t.disabled=false);}
+            if(stale())return false;
             node.querySelector('.rp-error').textContent='';
             const stats=['新增 '+report.added,'更新 '+report.changed,'相同 '+report.same];
             if(file)stats.push('考试 '+report.exams,'成绩 '+report.scores);
@@ -749,17 +772,26 @@
             }
             if(!payload.commit){
                 preview.innerHTML='<p>'+h(stats.join('　'))+'</p>';
-                node.querySelector('[type=submit]').textContent='确认合并';
-                uploadData=text;
+                node.querySelector('[type=submit]').textContent='确认导入';
+                checked=payload.data;
                 return false;
             }
             reset();state.tab=kind==='awards'?'awards':'students';await open();
             if(file) window.Campus.refresh?.(true).catch(()=>{});
             notify(stats.join(' · '));
-        },'预览');
+        },'预检');
         node.addEventListener('input',event=>{
-            if(event.target.name==='file')node.querySelector('.rp-sheets').replaceChildren();
-            uploadData=null;node.querySelector('[type=submit]').textContent='预览';node.querySelector('.rp-preview').textContent='';
+            const source=event.target.name;
+            if(source==='file'||source==='data'){
+                node.querySelector('.rp-sheets').replaceChildren();
+                if(source==='file'&&!file)node.querySelector('[name=data]').value='';
+                if(source==='data')node.querySelector('[name=file]').value='';
+            }
+            revision++;
+            checked=null;
+            node.querySelector('[type=submit]').textContent='预检';
+            node.querySelector('.rp-preview').textContent='';
+            node.querySelector('.rp-error').textContent='';
         });
     }
     const quantile=(xs,q)=>{
@@ -959,7 +991,7 @@
               case 'line':if(state.lines.has(id)){if(state.lines.size>1)state.lines.delete(id);}else state.lines.add(id);render();break;
               case 'edit':case 'edit-award':case 'new':await edit(id,r==='edit-award');break;
               case 'add-award':{
-                  modal('新增获奖','<label>学生<select name="sid" required>'+options([['','选择学生'],...sorted(lists()).map(s=>[s.id,[s.name,s.grade,s.competitionClass,s.studentNo].filter(Boolean).join(' · ')])],'')+'</select></label>',
+                  modal('新增获奖记录','<label>学生<select name="sid" required>'+options([['','选择学生'],...sorted(lists()).map(s=>[s.id,[s.name,s.grade,s.competitionClass,s.studentNo].filter(Boolean).join(' · ')])],'')+'</select></label>',
                       async form=>{await edit(form.sid,true);},'下一步');break;
               }
               case 'entry':{

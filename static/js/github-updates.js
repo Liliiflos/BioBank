@@ -10,7 +10,7 @@
     const labels = {program:'软件', data:'题库'};
     const rows = [...root.querySelectorAll('.gh-product')];
     let state, selection, timer;
-    let busy = false;
+    let busy = false, exporting = false;
     const size = n => n >= 1024 ** 3 ? (n / 1024 ** 3).toFixed(2) + ' GiB'
         : n >= 1024 ** 2 ? (n / 1024 ** 2).toFixed(1) + ' MiB' : Math.ceil(n / 1024) + ' KiB';
 
@@ -19,13 +19,13 @@
         status.classList.toggle('gh-error', error);
     }
     function controls() {
-        const locked = busy || !!selection || ['downloading','ready'].includes(state?.task?.status);
+        const locked = busy || exporting || !!selection || ['downloading','ready'].includes(state?.task?.status);
         check.disabled = locked;
         for (const row of rows) {
             const item = state?.[row.dataset.kind];
             row.querySelector('button').disabled = locked || !item?.available || !item.latest;
         }
-        confirm.disabled = back.disabled = shutdown.disabled = cancel.disabled = busy;
+        get('Export').disabled = confirm.disabled = back.disabled = shutdown.disabled = cancel.disabled = busy || exporting;
     }
 
     function showPlan() {
@@ -40,16 +40,17 @@
         progress.hidden = !loading;
         plan.querySelector('.storage-actions').hidden = loading;
         plan.querySelector('.gh-replace').hidden = !data || loading;
+        get('Export').hidden = !data || !choosing;
         if (choosing) {
             const bytes = state[task.kind].bytes;
             title.textContent = '更新至' + name + (bytes ? ' · ' + size(bytes) : '');
-            info.textContent = '确认后开始下载。安全关闭题库后，下次启动时应用更新。';
+            info.textContent = '下次启动时安装更新。';
             confirm.textContent = data ? '确认替换题库' : '确认更新软件';
             title.focus({preventScroll:true});
             plan.scrollIntoView({block:'nearest'});
         } else if (ready) {
             title.textContent = name + ' 已就绪';
-            info.textContent = '请保存编辑内容，点击「安全关闭题库」，然后双击「启动题库系统.bat」应用更新。';
+            info.textContent = '关闭题库后，双击「启动题库系统.bat」安装更新。';
         } else {
             title.textContent = '正在下载' + name;
             const done = Math.max(0, Number(task.done) || 0);
@@ -72,7 +73,7 @@
         get('Auth').textContent = auth;
         get('Checked').textContent = checkedAt
             ? '上次检查 ' + new Date(checkedAt * 1000).toLocaleString('zh-CN',{dateStyle:'short',timeStyle:'short'})
-            : '点击「检查更新」从 GitHub 获取发布版本。';
+            : '';
         for (const row of rows) {
             const kind = row.dataset.kind, item = state[kind];
             row.querySelector('.gh-current').textContent = item.current || (kind === 'data' ? '本地题库' : '本机软件');
@@ -139,6 +140,13 @@
         showPlan();
         controls();
         row.querySelector('button').focus({preventScroll:true});
+    };
+    get('Export').onclick = async () => {
+        if (busy || exporting || !selection) return;
+        exporting = true;
+        controls();
+        try { await window.DataLocation.exportAll(get('Export')); }
+        finally { exporting = false; controls(); }
     };
     confirm.onclick = () => request('/prepare', selection);
     shutdown.onclick = () => window.confirmShutdown();

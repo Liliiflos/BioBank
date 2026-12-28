@@ -29,7 +29,7 @@
         selectionBar.hidden = !bank || !selected.size;
         byId('bankSelectedCount').textContent = `已选 ${selected.size} 题` +
             (selected.size > count ? ` · 本页 ${count} 题` : '');
-        all.textContent = fetching ? '正在选择…' : `选择全部 ${total} 题`;
+        all.textContent = fetching ? '正在选择…' : `全选结果（${total} 题）`;
         all.hidden = selected.size >= total;
         all.disabled = locked;
         remove.disabled = locked || !selected.size;
@@ -64,7 +64,7 @@
         label.onclick = event => event.stopPropagation();
         const input = document.createElement('input');
         input.type = 'checkbox';
-        input.setAttribute('aria-label', `选择题目 #${item.seq_num}`);
+        input.setAttribute('aria-label', `选择试题 #${item.seq_num}`);
         input.onchange = () => {
             if (input.checked) selected.add(id);
             else selected.delete(id);
@@ -265,7 +265,7 @@
             if (data.partial_group_count) line(`${data.partial_group_count} 个题组仅删除所选小题，保留其余小题和共用材料。`);
         }
         if (data.affected_paper_count) {
-            line(`${data.affected_paper_count} 份已组试卷将移除相关题目并重算总分。`, summary, 'strong');
+            line(`${data.affected_paper_count} 份已组试卷将移除相关试题并重算总分。`, summary, 'strong');
             const list = line('', summary, 'ul');
             for (const paper of data.affected_papers) {
                 const row = line('', list, 'li');
@@ -273,7 +273,7 @@
                 line(`移除 ${paper.removed} 题 · 剩余 ${paper.remaining} 题`, row, 'span');
             }
         } else line('涉及已组试卷 0 份。');
-        line('确认后将永久删除所选试题。可先在设置中导出全部数据。', summary, 'small');
+        line(emptyArchive ? '确认后将永久删除所选原卷档案。' : '确认后将永久删除所选试题。', summary, 'strong');
     }
 
     function reportError(error) {
@@ -295,7 +295,7 @@
         confirm.disabled = true;
         confirm.textContent = '确认删除';
         retry.hidden = true;
-        summary.textContent = '正在核对题目、题组和已组试卷…';
+        summary.textContent = '正在核对试题、题组和已组试卷…';
         try {
             const data = await request('/api/questions/delete/preview', body, current.signal);
             if (current !== pending) return;
@@ -405,7 +405,7 @@
     function single(id) {
         id = Number(id);
         const seq = cards.get(id)?.seq ?? (id === Number(window.EditorState.questionId) ? window.EditorState.seqNum : null);
-        open({ids: [id], title: seq ? `题目 #${seq}` : ''});
+        open({ids: [id], title: seq ? `试题 #${seq}` : ''});
     }
 
     remove.onclick = () => {

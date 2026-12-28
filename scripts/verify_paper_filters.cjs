@@ -53,7 +53,7 @@ assert.equal(matches({include:['category:培训机构'],exclude:['institution:�
 
 papers.push({title:'我的练习',key:'saved:1',kind:'saved',count:1,year:2025});
 const q={id:1,seq_num:34,source:'远程根基计划1',content:'选择正确的选项',difficulty:'hard',bio_difficulty:'hard',question_type:'single_choice',
-    number:'1',score:1,topics:[{id:'A.1.1',role:'primary'}]};
+    answer_markdown:'A',number:'1',score:1,topics:[{id:'A.1.1',role:'primary'}]};
 let archiveRequests=0, examCount=3;
 let holdVisual;
 async function route(r) {
@@ -200,6 +200,30 @@ async function route(r) {
         });
         await page.locator('#bioPaperDetail .bb-question-level').first().waitFor({state:'visible'});
         assert.equal(await page.locator('#bioPaperDetail .bb-question-level').first().textContent(),'困难');
+        const details = page.locator('#bioPaperDetail');
+        assert.equal(await page.locator('.origin-help,.ph-source-help,.ph-structure-body p').count(),0);
+        const answer=details.locator('.bio-original-answer summary').first();
+        assert.equal(await answer.textContent(),'查看答案');
+        await answer.evaluate(el=>el.click());
+        await page.waitForFunction(()=>document.querySelector('#bioPaperDetail .bio-original-answer summary').textContent==='收起答案');
+        await answer.evaluate(el=>el.click());
+        await page.waitForFunction(()=>document.querySelector('#bioPaperDetail .bio-original-answer summary').textContent==='查看答案');
+        const navigation=await page.evaluate(()=>{
+            const result=[];
+            const original=[window.Campus.importPage,window.addQuestionsToCart,window.selectWorkspace];
+            try {
+                window.Campus.importPage=tab=>result.push(tab);
+                window.addQuestionsToCart=items=>{result.push(items[0].question_type); return false;};
+                window.selectWorkspace=page=>result.push(page);
+                const byText=(host,label)=>[...document.querySelectorAll(host+' button')].find(b=>b.textContent===label);
+                byText('#bioPapersForm','导入试卷').click();
+                byText('#bioPaperDetail .ph-links','全部加入试题篮').click();
+            } finally {
+                [window.Campus.importPage,window.addQuestionsToCart,window.selectWorkspace]=original;
+            }
+            return result;
+        });
+        assert.deepEqual(navigation,['paper','single_choice']);
         const loaded=archiveRequests;
         const ids=()=>page.evaluate(()=>PaperHub.exportKeys('filtered').map(key=>key.slice(7)));
         const setFilter=(id,value,event='change')=>page.evaluate(([id,value,event])=>{
@@ -336,6 +360,25 @@ async function route(r) {
             return [selected,labels,picker.value().include];
         });
         assert.deepEqual(refreshTest,[['institution:乙'],['甲','乙','丙'],[]]);
+        const state=await page.evaluate(async papers=>{
+            const host=document.createElement('div');
+            document.body.append(host);
+            const search=document.createElement('input');
+            try {
+                // Restoring a subject and immediately resetting must not restore
+                // that subject again when the asynchronous catalogue arrives.
+                let calls=0;
+                const picker=await new Promise((resolve,reject)=>{
+                    const timer=setTimeout(()=>reject(Error('metrics timeout')),4000);
+                    const picker=BioSources.paperFilter(host,{papers,search,state:{subject:'细胞生物学'},onChange:()=>{
+                        if (++calls===2) {clearTimeout(timer);resolve(picker);}
+                    }});
+                    host.querySelector('.bb-status button').click();
+                });
+                return [picker.snapshot().subject,picker.filter().length];
+            } finally {host.remove();}
+        },papers);
+        assert.deepEqual(state,['',papers.length]);
         assert.deepEqual(errors,[]);
         console.log('Archive, analysis, grade links, export and bank picker filters passed.');
     } catch(e) { console.error(errors); throw e; }

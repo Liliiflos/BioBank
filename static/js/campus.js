@@ -51,6 +51,10 @@
         if(!current)return;
         current.scroll=el(current.id+'WorkspaceSection')?.scrollTop || 0;
         if(current.id==='bank') current.view={opened:el('bankWorkspaceSection').classList.contains('bank-detail-open'),selected:document.querySelector('.bank-detail-panel [data-usage-id]')?.dataset.usageId,top:el('questionsList').scrollTop};
+        if(current.id==='records')current.view={
+            fields: ['savedPaperSearch','savedPaperType','savedPaperSort'].map(key=>[key,el(key).value]),
+            top: el('savedPapersListContainer').scrollTop
+        };
         if(current.id==='originals')current.view=window.PaperHub.capture();
         if(current.id==='insights')current.view=window.Insights.capture();
         if(current.id==='analysis'){
@@ -99,7 +103,9 @@
         next=null;restoring=false;
         arrows();
     }
-    const modalOpen=()=>!!document.querySelector('dialog[open],[aria-modal=true][aria-hidden=false],.modal-overlay:not(.hidden):not([hidden])')?.getClientRects().length;
+    const modalOpen=()=>Array.from(document.querySelectorAll(
+        'dialog[open],[aria-modal=true]:not([aria-hidden=true]),.modal-overlay:not(.hidden):not([hidden])'
+    )).some(node=>node.getClientRects().length && getComputedStyle(node).visibility!=='hidden');
     function back(){if(trail[cursor-1]&&!modalOpen())history.back();}
     function forward(){if(trail[cursor+1]&&!modalOpen())history.forward();}
     window.addEventListener('popstate',event=>{
@@ -113,7 +119,13 @@
         cursor=key.index;
         current=trail[cursor];
         restoring=true;
-        if(current.id==='records')window.openSavedPapersModal();
+        if(current.id==='records'){
+            const entry=current;
+            for(const [id,value] of entry.view?.fields || [])el(id).value=value;
+            window.openSavedPapersModal().then(()=>{
+                if(current===entry && entry.view)el('savedPapersListContainer').scrollTop=entry.view.top;
+            });
+        }
         else window.selectWorkspace(current.id,pageName(current.id));
     });
     // Chromium handles hardware navigation through popstate. Handle mouse drivers
@@ -259,16 +271,21 @@
         if(id==='records') refresh().catch(()=>{});
         if(section && entry.scroll>0 && mayRestore())requestAnimationFrame(()=>{if(mayRestore()) section.scrollTop=entry.scroll;});
     }
+    function cart(){
+        const tab=window.PaperStore.cart.length ? 'selected' : 'all';
+        window.setPaperMobilePane('questions');
+        if(current?.id==='paper')return window.switchPaperStreamTab(tab);
+        window.PaperStore.filters.tab=tab;
+        return window.selectWorkspace('paper','选题组卷');
+    }
     function results(examId='',paperKey=''){go('results',{examId,paperKey});}
     function importScores(paperKey='',examId=''){go('results',{mode:'import',paperKey,examId});}
     function student(studentId=''){go('roster',{studentId});}
     function paper(key){
         if(key.startsWith('source:')) return window.PaperHub.open(key.slice(7));
-        window.openSavedPapersModal().then(()=>{
-            el('savedPaperSearch').value=paperCode(key);
-            if(el('savedPaperType'))el('savedPaperType').value='';
-            window.filterSavedPapers();
-        });
+        el('savedPaperSearch').value=paperCode(key);
+        el('savedPaperType').value='';
+        window.openSavedPapersModal();
     }
     function question(id){
         window.selectWorkspace('bank','题库管理');
@@ -294,7 +311,7 @@
         return '<span class="camp-rank" style="'+bg+'">第 <strong>'+rank+'</strong> 名</span>'+
             (count?'<span class="camp-rank-count"> / '+fmt(count)+' 人</span>':'');
     }
-    window.Campus={api,esc,fmt,rankBadge,cache,refresh,paperCode,examCode,enter,show,back,forward,exportPage:args=>go('export',args),results,importScores,importPage,student,paper,question,analysisLinks,
+    window.Campus={api,esc,fmt,rankBadge,cart,cache,refresh,paperCode,examCode,enter,show,back,forward,exportPage:args=>go('export',args),results,importScores,importPage,student,paper,question,analysisLinks,
         mark:(examId,studentId)=>go('results',{examId,studentId,tab:'rank'}),
         resultItem:(examId,position)=>go('results',{examId,tab:position?'items':'rank',position}),
         insights:(args={})=>go('insights',args),

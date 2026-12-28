@@ -3383,7 +3383,6 @@ body.question-editor-open {
     min-height: 56px;
     display: grid;
     grid-template-columns: 30px minmax(0, 1fr);
-    grid-template-rows: auto auto;
     column-gap: 0.65rem;
     align-items: center;
     padding: 0.55rem 0.75rem;
@@ -3401,7 +3400,6 @@ body.question-editor-open {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    grid-row: 1 / span 2;
     border-radius: 9px;
     color: var(--text-tertiary);
     background: rgba(148, 163, 184, 0.13);
@@ -3410,14 +3408,7 @@ body.question-editor-open {
 }
 
 .question-editor-step strong {
-    align-self: end;
-    font-size: 0.76rem;
-}
-
-.question-editor-step small {
-    align-self: start;
-    color: var(--text-tertiary);
-    font-size: 0.61rem;
+    font-size: 0.83rem;
 }
 
 .question-editor-step:hover {
@@ -3694,10 +3685,6 @@ body.question-editor-open {
         width: 24px;
         height: 24px;
         flex: 0 0 24px;
-    }
-
-    .question-editor-step small {
-        display: none;
     }
 
     .question-editor-step strong {

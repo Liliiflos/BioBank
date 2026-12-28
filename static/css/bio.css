@@ -438,14 +438,12 @@
 .bio-difficulty-detail :is(input,select,textarea) {
     padding:5px 8px; width:100%; border-radius:7px; font-size:13px; min-width:0
 }
-.bio-difficulty-detail :is(small,textarea) {grid-column: 1/-1}
-.bio-difficulty-detail small {font-size:12px;color:var(--study-muted)}
+.bio-difficulty-detail textarea {grid-column: 1/-1}
 #previewSection[data-empty-results] .bank-preview-content {display:none}
 #previewSection[data-empty-results]::after {
-    content:'调整筛选条件后可在这里查看题目'; margin:auto; padding:24px;
+    content:'匹配 0 题'; margin:auto; padding:24px;
     color:var(--study-muted); font-size:14px
 }
-.bio-difficulty-detail p,
 .bio-difficulty-criteria {
     margin-top: .45rem;
     font-size: .78rem;

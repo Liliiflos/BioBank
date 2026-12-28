@@ -6,7 +6,7 @@ img[data-safe-image-open]:focus-visible { outline:3px solid var(--study-mark); o
     width:100%; height:100%; max-width:none; max-height:none; box-sizing:border-box;
     overflow:hidden; overscroll-behavior:contain; cursor:zoom-out;
 }
-#imageLightbox[open] { display:grid; grid-template-rows:minmax(0,1fr) auto auto; gap:10px }
+#imageLightbox[open] { display:grid; grid-template-rows:minmax(0,1fr) auto; gap:10px }
 #imageLightbox::backdrop { background:rgb(9 17 30/.82); backdrop-filter:blur(4px) }
 #imageLightbox .iv-stage {
     min-height:0; min-width:0; display:flex; overflow:auto; overscroll-behavior:contain;
@@ -36,11 +36,8 @@ img[data-safe-image-open]:focus-visible { outline:3px solid var(--study-mark); o
 #imageLightbox .iv-actions button:disabled { color:var(--camp-muted); opacity:.48; cursor:default; background:none }
 #imageLightbox .iv-actions [data-zoom=fit] { min-width:64px; font-variant-numeric:tabular-nums }
 #imageLightbox .iv-actions a { color:var(--camp-accent); background:var(--camp-soft) }
-#imageViewerHint { margin:0; text-align:center; color:#fff; font-size:14px; line-height:1.4 }
 @media(max-width:420px) {
     #imageLightbox .iv-actions { gap:0 }
     #imageLightbox .iv-actions :is(button,a) { min-width:34px; padding-inline:6px }
-    #imageViewerHint { font-size:12px }
 }
-@media(pointer:coarse),(max-width:380px) { #imageViewerHint span { display:none } }
 @media print { #imageLightbox, #imageLightbox::backdrop { display:none!important } }

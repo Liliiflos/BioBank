@@ -16,7 +16,7 @@ const table=(heads,body)=>`<div class="gb-grid"><table><thead><tr>${heads.map(t=
 const line=(...cells)=>'<tr>'+cells.map(t=>'<td>'+t+'</td>').join('')+'</tr>';
 const blank=t=>'<div class="gb-blank">'+H(t)+'</div>';
 const pill=(t,c='')=>'<span class="gb-pill '+c+'">'+H(t)+'</span>';
-const header=(t,sub,a)=>`<div class="gb-head"><div><h1>${H(t)}</h1><div class="gb-meta">${sub}</div></div><div class="gb-actions">${a}</div></div><div role="alert" id="gbError" hidden></div>`;
+const header=(t,sub,a)=>`<div class="gb-head"><div><h1>${H(t)}</h1>${sub?'<div class="gb-meta">'+sub+'</div>':''}</div><div class="gb-actions">${a}</div></div><div role="alert" id="gbError" hidden></div>`;
 const stats=arr=>'<div class="gb-stats">'+arr.map(([t,v])=>'<article><span>'+t+'</span><b>'+v+'</b></article>').join('')+'</div>';
 const rate=n=>n==null?'—':N(n)+'%';
 const scoreFormat=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:4});
@@ -96,16 +96,16 @@ const gradePapers=rows=>[...new Set(rows.filter(e=>e.paperState==='current'&&e.p
 function selectionBar(rows,key){
     const count=selected(rows,key).length, target=key==='id'?'batch':'student';
     const box=root.querySelector('[data-pick="'+target+'All"]');
-    if(box){box.indeterminate=count>0&&count<rows.length;box.checked=count>0&&count===rows.length;}
+    if(box){box.disabled=!rows.length;box.indeterminate=count>0&&count<rows.length;box.checked=count>0&&count===rows.length;}
     const el=$('gbBatch');
     el.hidden=!count;
     if(!count)return;
     const keys=key==='id'?gradePapers(selected(rows)):[];
-    el.innerHTML='<strong>选中 '+count+(key==='id'?' 份成绩':' 人')+'</strong>'+tag('cancelSelection','取消选择','','link')+
-        (state.trash?tag('batch','恢复所选','restore'):
+    el.innerHTML='<strong>已选 '+count+(key==='id'?' 份成绩':' 人')+'</strong>'+tag('cancelSelection','取消全选','','link')+
+        (state.trash?tag('batch','恢复','restore'):
             tag('insights','学情分析')+(keys.length?tag('paperCompare','考点分析 · '+keys.length+' 卷'):'')+exportButton()+
             (key==='id'?tag('editMeta','批量编辑'):data.exam.hasItems?primary('reviewSelected','组错题卷'):'')+
-            tag('batch','移除所选',key==='id'?'remove':'removeStudents','danger'));
+            tag('batch',key==='id'?'移至回收站':'删除成绩',key==='id'?'remove':'removeStudents','danger'));
 }
 function listPage(){
     const current=paper(state.paperKey);
@@ -137,7 +137,7 @@ function listPage(){
             line(tick('batch',e.id,e.name,state.picks.includes(e.id)),H(e.date), (state.trash?H(e.name):link('detail',H(e.name),e.id))+(e.hasItems?' '+pill('小题分'):''),
               paperRef(e),
               e.count,N(e.mean)+' / '+points(e.totalScore),bar(e.mean==null?null:e.mean*100/e.totalScore,e.name),
-              state.trash?tag('restore','恢复',e.id):link('detail','分析',e.id)+link('editMeta','编辑',e.id)+(e.paperKey?'':link('bind','关联试卷',e.id)))
+              state.trash?tag('restore','恢复',e.id):link('detail','分析',e.id)+link('editMeta','编辑信息',e.id)+(e.paperKey?'':link('bind','关联试卷',e.id)))
         ).join(''));
         selectionBar(rows,'id');
     };
@@ -163,7 +163,7 @@ function detail(){
       tag('all','全部成绩')+tag('editMeta','编辑信息',e.id)+tag('insights','学情分析')+exportButton()+primary('supplement','补录成绩',e.id))+
       `<section class="gb-context"><div>${live?link('paper',H(paperName(e)),e.paperKey):H(e.paperTitle||'外部成绩')+(e.paperKey?' '+pill('历史卷面','warm'):'')}
         ${live?link('analysis','考点分析',e.paperKey):''}${live?link('related','同卷成绩',e.paperKey):''}</div>
-        <div>${e.hasItems?'':tag('bind',e.paperKey?'修改关联':'关联试卷',e.id)}${e.canUndo?tag('undo','撤销上次变更',e.id):''}${tag('delete',icon('trash-can')+' 移除',e.id,'danger')}</div></section>`+
+        <div>${e.hasItems?'':tag('bind',e.paperKey?'修改关联':'关联试卷',e.id)}${e.canUndo?tag('undo','撤销上次变更',e.id):''}${tag('delete',icon('trash-can')+' 移至回收站',e.id,'danger')}</div></section>`+
       stats([['有效人数',e.count],['满分',points(e.totalScore)],['平均分',N(e.mean)],['中位数',N(e.median)],['最高分',N(e.max)],['最低分',N(e.min)]])+
       '<section class="gb-panel"><div class="gb-tabs">'+fields.map(([k,t])=>tag('tab',t,k,state.tab===k?'chosen':'')).join('')+'</div><div id="gbBody"></div></section>';
     body();
@@ -255,7 +255,7 @@ function rankTable(){
     $('gbRanks').innerHTML=table([tick('studentAll','','全选当前学生'),'总排名','姓名','年级','竞赛班','总分','得分率','百分等级','T 值','操作'],rows.map(s=>line(
         tick('student',s.studentId,s.name,state.picks.includes(s.studentId)),Campus.rankBadge(s),link('student',H(s.name),s.studentId),
         H(s.grade||'—'),H(s.competitionClass||'—'),'<strong>'+points(s.rawScore)+'</strong>',bar(s.rawScore*100/total,s.name),N(s.percentile),N(s.t),
-        (s.marks.length?link('marks','小题分',s.studentId)+link('reviewSelected','错题卷',s.studentId):'')+link('editOne','修改',s.studentId)+tag('removeOne','移除',s.studentId,'link danger'))).join(''));
+        (s.marks.length?link('marks','小题分',s.studentId)+link('reviewSelected','组错题卷',s.studentId):'')+link('editOne','编辑',s.studentId)+tag('removeOne','删除',s.studentId,'link danger'))).join(''));
     selectionBar(rows,'studentId');
     $('gbChosen').innerHTML=(state.range?tag('clearRange',N(state.range.lo)+' – '+N(state.range.hi)+' 分 '+icon('xmark'),'','chosen'):'')+
         '<b>'+rows.length+' 人</b>'+(window.VisualTheme?'<span class="gb-rank-key">全场百分等级　低<i></i>高</span>':'');
@@ -330,7 +330,7 @@ function body(){
             tag('clearRank','重置','','link')+tag('plots',state.collapsed?'展开图表':'收起图表')+
             '</div><div id="gbBands" '+(state.collapsed?'hidden':'')+'></div>'+
             '<div class="gb-rank-actions"><div id="gbChosen"></div>'+tag('quick',icon('paste')+' 粘贴补录')+
-            tag('editGrid',icon('pen-to-square')+' 成绩表编辑')+'</div><div id="gbBatch" hidden></div><div id="gbRanks"></div>';
+            tag('editGrid',icon('pen-to-square')+' 编辑成绩表')+'</div><div id="gbBatch" hidden></div><div id="gbRanks"></div>';
         host.querySelector('.gb-filter').oninput=ev=>{
             Object.assign(state,{name:$('gbName').value,group:$('gbGroup').value,grade:$('gbGrade').value,order:$('gbOrder').value});
             if(ev.target.id!=='gbOrder')state.range=null;
@@ -339,11 +339,11 @@ function body(){
         drawDistribution();
     }else if(state.tab==='compare'){
         const peers=peersOf(e);
-        host.innerHTML='<div class="gb-filter">'+select('gbPeer',peers.map(r=>[r.id,r.date+' · '+r.name]),state.peer)+tag('peerTrends','对比学情')+tag('peerExport','导出两场成绩')+'</div><div id="gbDiff"></div>';
+        host.innerHTML='<div class="gb-filter">'+select('gbPeer',peers.map(r=>[r.id,r.date+' · '+r.name]),state.peer)+tag('peerTrends','学情分析')+tag('peerExport','导出成绩')+'</div><div id="gbDiff"></div>';
         $('gbPeer').onchange=compare;compare();
     }else{
         const topicMode=state.tab==='topics';
-        host.innerHTML='<div class="gb-filter">'+input('gbFind',state.find,'placeholder="题号、学科或考点" type="search"')+
+        host.innerHTML='<div class="gb-filter">'+input('gbFind',state.find,'placeholder="题号、学科或知识点" type="search"')+
          (topicMode?select('gbDepth',[['subject','学科'],['module','专题'],['topic','主考点']],state.depth):'')+
          select('gbSort',[['position','按卷面顺序'],['rate','得分率升序'],['loss','总失分降序']],state.sort)+'</div><div id="gbRows"></div>';
         host.querySelector('.gb-filter').oninput=itemRows;itemRows();
@@ -363,23 +363,32 @@ function itemRows(){
     if(state.sort==='rate')view.sort((a,b)=>(a.rate??Infinity)-(b.rate??Infinity));
     if(state.sort==='loss')view.sort((a,b)=>(b.possible-b.earned)-(a.possible-a.earned));
     const loss=i=>i.possible>0?N(i.possible-i.earned):'—';
-    $('gbRows').innerHTML=bySubject?table(['分类','题数','有效人题','得分率','总失分','明细'],view.map(g=>line(H(g.name),g.qs.length,g.count,bar(g.rate,g.name),loss(g),link('subset','查看试题',g.qs.map(i=>i.position).join(',')))).join('')):
-      '<div class="gb-map-title"><strong>各题得分率</strong><span><i class="heat-weak"></i> ＜45%</span><span><i class="heat-low"></i> 45–65%</span><span><i class="heat-mid"></i> 65–85%</span><span><i class="heat-high"></i> ≥85%</span></div>'+mapHeat(view)+table(['题序 · 原题号','主考点','人数','均分 / 满分','得分率','总失分','操作'],view.map(i=>line(H(shortItem(i)),H(i.topic||'—'),i.count,N(i.mean)+' / '+points(i.score),bar(i.rate,'第 '+i.position+' 题'),loss(i),link('item','学生明细',i.position)+(i.questionId?link('question','原题',i.questionId):''))).join(''));
+    $('gbRows').innerHTML=bySubject?table(['分类','题数','有效人题','得分率','总失分','明细'],view.map(g=>line(H(g.name),g.qs.length,g.count,bar(g.rate,g.name),loss(g),link('subset','试题列表',g.qs.map(i=>i.position).join(',')))).join('')):
+      '<div class="gb-map-title"><strong>各题得分率</strong><span><i class="heat-weak"></i> ＜45%</span><span><i class="heat-low"></i> 45–65%</span><span><i class="heat-mid"></i> 65–85%</span><span><i class="heat-high"></i> ≥85%</span></div>'+mapHeat(view)+table(['题序 · 原题号','主考点','人数','均分 / 满分','得分率','总失分','操作'],view.map(i=>line(H(shortItem(i)),H(i.topic||'—'),i.count,N(i.mean)+' / '+points(i.score),bar(i.rate,'第 '+i.position+' 题'),loss(i),link('item','学生明细',i.position)+(i.questionId?link('question','查看试题',i.questionId):''))).join(''));
 }
 
+function sameQuestions(current,candidate){
+    return !!current.exam.paperKey&&current.exam.paperKey===candidate.exam.paperKey&&
+        current.items.length===candidate.items.length&&current.items.every((item,n)=>{
+            const other=candidate.items[n];
+            return item.questionId===other.questionId&&item.number===other.number&&item.score===other.score;
+        });
+}
 async function compare(){
     const peer=state.peer=$('gbPeer').value,view=$('gbDiff');
+    comparison=null;
+    view.textContent='正在读取成绩…';
     try{
         const c=await api(url(peer));
-        if(!$('gbPeer')||$('gbPeer').value!==peer)return;
+        if($('gbDiff')!==view||$('gbPeer')?.value!==peer)return;
         comparison=c;
         const pair=[data.exam,c.exam];
-        const equivalent=!!data.exam.paperKey&&data.items.length===c.items.length&&data.items.every((i,n)=>i.questionId===c.items[n].questionId && i.number===c.items[n].number && i.score===c.items[n].score);
+        const equivalent=sameQuestions(data,c);
         view.innerHTML=table(['成绩记录','成绩编号','日期','人数','满分','均分','中位数','得分率'],pair.map(e=>line(link('detail',H(e.name),e.id),H(examNo(e)),H(e.date),e.count,points(e.totalScore),N(e.mean),N(e.median),bar(e.mean==null?null:e.mean*100/e.totalScore,e.name))).join(''));
         if(equivalent&&pair.every(e=>e.hasItems)){
             view.innerHTML+=table(['题序 · 原题号','主考点','当前得分率','对照得分率','变化（百分点）'],data.items.map((i,n)=>line(link('item',H(shortItem(i)),i.position),H(i.topic),bar(i.rate,'当前 · 第 '+i.position+' 题'),bar(c.items[n].rate,'对照 · 第 '+i.position+' 题'),i.rate==null||c.items[n].rate==null?'—':N(i.rate-c.items[n].rate))).join(''));
         }else if(!equivalent&&data.exam.paperKey)view.innerHTML+=blank('卷面或分值版本有差异 · 按整卷统计');
-    }catch(err){view.textContent=err.message;}
+    }catch(err){if($('gbDiff')===view&&$('gbPeer')?.value===peer)view.textContent=err.message;}
 }
 function closeDialog(){const d=$('gbDialog');if(d){d.close();d.remove();}}
 function dialog(title,content,buttons=''){
@@ -417,8 +426,8 @@ function choosePaper(value,onChange){
     sel.onchange=()=>{value=sel.value;onChange(value);};
     search.oninput=draw;draw();
 }
-const chooseFields=()=>field('查找试卷',input('gbLookup','','type="search" placeholder="新旧卷号、年份或名称"'))+
-    '<div class="wide" id="gbPaperFilters"></div>'+field('题库试卷','<select id="gbPaper"></select>','wide');
+const chooseFields=()=>field('搜索试卷',input('gbLookup','','type="search" placeholder="新旧卷号、年份或名称"'))+
+    '<div class="wide" id="gbPaperFilters"></div>'+field('关联试卷','<select id="gbPaper"></select>','wide');
 let binding;
 async function bind(id){
     binding=cache.exams.find(e=>e.id===id);
@@ -457,15 +466,16 @@ function details(action,value){
         const summary=table(['得分 / 满分','名次','班组','T 值','百分等级'],line(points(s.rawScore)+' / '+points(e.totalScore),Campus.rankBadge(s,e.count),H(s.competitionClass||'—'),N(s.t),N(s.percentile)));
         const marks=s.marks.length?table(['题序 · 原题号','主考点',...(s.scan?['作答','答案','错项']:[]),'得分','满分','试题'],items.map((i,n)=>line(H(shortItem(i)),H(i.topic),
           ...(s.scan?[H(s.scan.responses[n]??'—'),H(s.scan.keys[n]??'—'),s.scan.errorsPerItem[n]??'—']:[]),
-          points(s.marks[n]),points(i.score),i.questionId?link('question','查看',i.questionId):'—')).join('')):'';
-        dialog(s.name+' · '+points(s.rawScore)+' 分',meta+summary+marks,tag('close','整场成绩')+tag('student','学生档案',value));
+          points(s.marks[n]),points(i.score),i.questionId?link('question','查看试题',i.questionId):'—')).join('')):'';
+        dialog(s.name+' · '+points(s.rawScore)+' 分',meta+summary+marks,tag('close','关闭')+tag('student','学生档案',value));
     }else if(action==='item'){
         const n=items.findIndex(i=>String(i.position)===value),i=items[n];
+        if(!i)return notice('请核对试卷题序');
         dialog('第 '+i.position+' 题 · '+i.topic,'<p>'+H(i.section||'')+'　原题号 '+H(i.number)+'</p>'+table(['学生','班组','小题分','满分'],scores.map(s=>line(link('student',H(s.name),s.studentId),H(s.competitionClass||'—'),points(s.marks[n]),points(i.score))).join('')),
-        (i.questionId?tag('question','题库原题',i.questionId):'')+(e.paperKey.startsWith('source:')&&i.questionId&&paper(e.paperKey)?primary('sourceItem','定位原卷',i.questionId):''));
+        (i.questionId?tag('question','查看试题',i.questionId):'')+(e.paperKey.startsWith('source:')&&i.questionId&&paper(e.paperKey)?primary('sourceItem','定位原卷',i.questionId):''));
     }else{
         const set=new Set(value.split(','));
-        dialog('考点对应试题',table(['题序 · 原题号','主考点','得分率','明细'],items.filter(i=>set.has(String(i.position))).map(i=>line(H(shortItem(i)),H(i.topic),bar(i.rate,'第 '+i.position+' 题'),link('item','学生明细',i.position)+(i.questionId?link('question','原题',i.questionId):''))).join('')));
+        dialog('考点对应试题',table(['题序 · 原题号','主考点','得分率','明细'],items.filter(i=>set.has(String(i.position))).map(i=>line(H(shortItem(i)),H(i.topic),bar(i.rate,'第 '+i.position+' 题'),link('item','学生明细',i.position)+(i.questionId?link('question','查看试题',i.questionId):''))).join('')));
     }
 }
 function csv(name,rows){
@@ -544,7 +554,7 @@ function exportContext(scope='current'){
     if(e.hasItems){
         const subset=scope!=='all'&&['topics','items'].includes(state.tab)&&state.find?
             items.filter(i=>match([i.position,i.number,i.topic,i.module,i.subject,i.section].join(' '),state.find)):items;
-        add('小题分统计',['卷面位置','原题号','原分节','学科','专题','主考点','人数','均分','题目满分','得分率%','总失分'],
+        add('小题分统计',['卷面位置','原题号','原分节','学科','专题','主考点','人数','均分','小题满分','得分率%','总失分'],
           subset.map(i=>[i.position,i.number,i.section,i.subject,i.module,i.topic,i.count,i.mean,i.score,i.rate,i.possible==null?null:i.possible-i.earned]));
         const groups=new Map();
         for(const i of subset){
@@ -564,7 +574,7 @@ function exportContext(scope='current'){
                 return [examNo(p),p.name,p.date,st.count,p.count,a,b,a==null||b==null?null:a-b];
             }));
         if(comparison&&comparison.exam.id===state.peer&&comparison.exam.hasItems&&e.hasItems&&
-           items.length===comparison.items.length&&items.every((i,n)=>i.number===comparison.items[n].number&&i.score===comparison.items[n].score))
+           sameQuestions(data,comparison))
             add('同卷小题对比',['对照编号','题序','主考点','当前得分率%','对照得分率%','变化（百分点）'],items.map((i,n)=>{
                 const r=comparison.items[n].rate;
                 return [examNo(comparison.exam),i.position,i.topic,i.rate,r,i.rate==null||r==null?null:i.rate-r];
@@ -595,7 +605,9 @@ async function openImport(key,detail){
 }
 async function loadItems(key){
     const d=draft;
-    d.items=[];d.max=[];
+    d.items=[];d.max=[];d.start='';
+    updateHint();
+    if(key&&d.rows.length)mapPage(true);
     if(key){
         const p=await api('/paper?paperKey='+encodeURIComponent(key));
         if(d!==draft||!$('gbMap')||key!==d.paperKey)return;
@@ -612,25 +624,23 @@ function importPage(){
     const d=draft,e=data?.exam;
     root.innerHTML=header(e?'补录成绩':'导入成绩',e?pill(examNo(e)):'',tag('return','返回')+tag('template',icon('download')+' 下载模板'))+
     `<div class="gb-panel gb-import"><div class="gb-block"><h2>成绩归属</h2><span id="gbInfo"></span></div>
-    <div class="gb-fields">${e?field('题库试卷',input('gbFixed',e.paperTitle||'外部成绩','readonly'),'wide'):chooseFields()}
+    <div class="gb-fields">${e?field('关联试卷',input('gbFixed',e.paperTitle||'外部成绩','readonly'),'wide'):chooseFields()}
     ${field('成绩名称',input('gbTitle',d.name,'maxlength="160"'),'wide')}
     ${field('日期',input('gbDate',d.date,'type="date"'))}
     ${field('满分',input('gbTotal',d.total,'type="number" min="0" step="any"'))}
     ${field('旧卷号',input('gbAlias',d.alias))}</div></div>
     <section class="gb-panel gb-import"><div class="gb-block"><h2>机读成绩</h2><div class="gb-actions">
     <input id="gbFile" type="file" hidden accept=".csv,.tsv,.txt,.xlsx,.xls,.xlsm">
-    ${tag('file',icon('file-excel')+' Excel / CSV')}${tag('paste',icon('paste')+' 粘贴表格')}</div></div>
-    <p class="gb-meta">导入机读小题分或原始涂卡。表头包括考号、姓名、班级、总成绩及 t1、t2 …，题序按卷面顺序对应。</p>
+    ${tag('file',icon('file-excel')+' 选择文件')}${tag('paste',icon('paste')+' 粘贴表格')}</div></div>
     <div id="gbPasteBox" ${d.rows.length?'hidden':''}><textarea id="gbPaste" rows="4" placeholder="考号　姓名　班级　总成绩　t1　t2　t3 …"></textarea>${tag('decode','读取表格')}</div>
     <div id="gbScanMode" class="gb-scan" hidden>
-        <label class="gb-field">读取方式<select id="gbReadMode"><option value="marks">导入已有小题分</option><option value="scan">按涂卡和标准答案判分</option></select></label>
+        <label class="gb-field">读取方式<select id="gbReadMode"><option value="marks">导入分数</option><option value="scan">涂卡判分</option></select></label>
         <label class="gb-field" id="gbStartBox">起始题序<input id="gbStart" type="number" step="1" min="1" placeholder="自动匹配"></label>
-        <p class="gb-meta" id="gbRule">逐项判断错 0、1、2、3 项及以上分别得 100%、50%、10%、0。漏涂用英文句点表示，按错项计。单选、多选按完全正确计分。原表总分用于核对。</p>
     </div>
     <div id="gbMap"></div></section>
-    <div id="gbReview"></div><div class="gb-bottom"><span role="status" id="gbStatus"></span>${primary('check','预检成绩')}${primary('commit','确认导入','','')}</div>`;
+    <div id="gbReview"></div><div class="gb-bottom"><span role="status" id="gbStatus"></span>${primary('check','预检')}${primary('commit','确认导入','','')}</div>`;
     $('gbPaste').value=d.text||'';
-    $('gbPaste').oninput=()=>{d.text=$('gbPaste').value;d.rows=[];$('gbMap').replaceChildren();invalidate();};
+    $('gbPaste').oninput=()=>{d.text=$('gbPaste').value;resetSheet(d);};
     for(const [id,key] of Object.entries({gbTitle:'name',gbDate:'date',gbTotal:'total',gbAlias:'alias'}))$(id).oninput=()=>{d[key]=$(id).value;invalidate();};
     if(!e)choosePaper(d.paperKey,async key=>{
         if(key===d.paperKey)return;
@@ -642,7 +652,13 @@ function importPage(){
     });
     $('gbReadMode').onchange=()=>{d.readMode=$('gbReadMode').value;mapPage(true);};
     $('gbStart').oninput=()=>{d.start=$('gbStart').value;mapPage(true);};
-    $('gbFile').onchange=()=>{const file=$('gbFile').files[0];if(file)decode(file,0);};
+    $('gbFile').onchange=()=>{
+        const file=$('gbFile').files[0];
+        if(!file)return;
+        $('gbPaste').value=d.text='';
+        $('gbPasteBox').hidden=true;
+        decode(file,0);
+    };
     updateHint();
     if(d.rows.length)mapPage(!d.mapped.length);
     invalidate();
@@ -656,13 +672,23 @@ function invalidate(){
     const check=root.querySelector('[data-act=check]');check.hidden=false;check.disabled=!draft.rows.length;
     notice('');
 }
+function resetSheet(d){
+    // A new source invalidates the old preview before any asynchronous reads.
+    Object.assign(d,{request:(d.request||0)+1,rows:[],rowNumbers:[],header:0,mapped:[],max:[],readMode:null,start:'',sheets:[],file:null});
+    $('gbMap').replaceChildren();
+    $('gbScanMode').hidden=true;
+    invalidate();
+}
 async function decode(file,page){
-    const d=draft; invalidate();const ticket=version;$('gbStatus').textContent='正在读取…';
+    const d=draft;
+    resetSheet(d);
+    const ticket=d.request, active=()=>draft===d&&ticket===d.request&&!!$('gbMap');
+    $('gbStatus').textContent='正在读取…';
     try{
         const form=new FormData();form.append('file',file);
         const result=await api('/decode-sheet?page='+page,form);
-        if(ticket!==version||d!==draft)return;
-        Object.assign(d,{file,page,sheets:result.sheets,rows:result.rows,rowNumbers:result.rowNumbers,header:0,readMode:null,start:''});
+        if(!active())return;
+        Object.assign(d,{file,page,sheets:result.sheets,rows:result.rows,rowNumbers:result.rowNumbers});
         const line=d.rows.findIndex(r=>r.some(c=>/^(学生姓名|姓名|考生姓名|学号|学生编号|准考证号|考号|总分|总成绩)$/.test(normalizedHeader(c))));
         if(line>=0)d.header=line;
         else if(d.rows.length&&d.rows[0].length>1&&!isNaN(Number(d.rows[0][1])))d.header=-1;
@@ -675,21 +701,27 @@ async function decode(file,page){
                 const matches=cache.papers.filter(p=>[code(p.paperKey),p.paperKey].includes(keys[0]));
                 const target=keys.length===1&&matches.length===1?matches[0]:null;
                 if(target){
-                    d.paperKey=target.paperKey;d.name ||=target.title;d.total ||=target.totalScore||'';
-                    const full=await api('/paper?paperKey='+encodeURIComponent(d.paperKey));
-                    if(ticket!==version||d!==draft)return;
-                    d.items=full.items;importPage();
+                    const full=await api('/paper?paperKey='+encodeURIComponent(target.paperKey));
+                    if(!active())return;
+                    if(!d.paperKey){
+                        d.paperKey=target.paperKey;d.name ||=target.title;d.total ||=target.totalScore||'';
+                        d.items=full.items;importPage();return;
+                    }
                 }
             }
         }
         mapPage(true);
         if(!d.rows.length)$('gbStatus').textContent='当前表格为空';
-    }catch(err){$('gbStatus').textContent=err.message;}
+    }catch(err){
+        if(!active())return;
+        resetSheet(d);
+        notice(err.message);
+    }
 }
 
 const core=[['','忽略'],['name','姓名'],['studentNo','档案学号'],['examNo','机读考号'],['studentId','学生编号'],['competitionClass','竞赛班'],['classHint','班级 · 区分同名'],['grade','年级'],['rawScore','总分']];
 const normalizedHeader=t=>String(t??'').normalize('NFKC').replace(/\s+/g,'');
-const ticketMark=t=>normalizedHeader(t).match(/^t(\d+)(?:题)?(?:得分|分数|分)?$/i);
+const ticketMark=t=>normalizedHeader(t).match(/^t(\d+)(?:题)?(?:得分|分数|分|答案|作答)?$/i);
 function guess(t,index){
     const text=normalizedHeader(t);
     if(draft.header===-1)return ['name','rawScore'][index]||'';
@@ -714,15 +746,14 @@ function machineStatus(){
     const positions=columns.map(i=>d.mapped[i]).filter(v=>/^m\d+$/.test(v));
     const heading='识别到 '+columns.length+(d.readMode==='scan'?' 列涂卡':' 列机读小题分');
     let problem='',detail='';
-    if(d.totalOnly)detail='本次只读取总成绩。';
-    else if(!d.items.length)problem='请在成绩归属中选择试卷，或选择仅导入总分。';
+    if(d.totalOnly)detail='仅导入总分';
+    else if(!d.items.length)problem=d.readMode==='scan'?'请选择试卷':'请选择试卷或仅导入总分';
     else if(skipped.length){
         problem=skipped.slice(0,4).join('、')+(skipped.length>4?' 等 '+skipped.length+' 列':'')+' 待对应，请核对试卷和题号。';
     }else if(new Set(positions).size!==positions.length)problem='小题分重复对应到同一题，请核对题号。';
     else{
-        detail='已对应 '+positions.length+' / '+d.items.length+' 题。';
-        if(d.readMode==='scan'&&!d.manualMap&&!d.start&&positions.length<d.items.length)detail='预检时依据各行总成绩匹配连续题段，也可填写起始题序。';
-        else if(positions.length<d.items.length)detail+='其余题位保留已有分数，首次导入时留空。';
+        detail='已对应 '+positions.length+' / '+d.items.length+' 题';
+        if(d.readMode==='scan'&&!d.manualMap&&!d.start&&positions.length<d.items.length)detail='自动匹配 · '+positions.length+' / '+d.items.length+' 题';
     }
     return {heading,problem,detail};
 }
@@ -753,16 +784,16 @@ function mapPage(reset){
         d.readMode=raw?'scan':'marks';
     }
     const scan=d.readMode==='scan';
-    $('gbScanMode').hidden=false;
+    $('gbScanMode').hidden=!cols;
     $('gbReadMode').value=d.readMode;
-    $('gbStartBox').hidden=$('gbRule').hidden=!scan;
+    $('gbStartBox').hidden=!scan;
     $('gbStart').value=d.start||'';
     if(scan&&!data&&!d.total&&d.items.length){
         const total=d.items.reduce((a,item)=>a+(item.score??2),0);
         $('gbTotal').value=d.total=Number(total.toFixed(4));
     }
     if(reset){d.totalOnly=false;d.mapped=names.map(guess);d.manualMap=false;}
-    const choices=core.concat(d.items.map(i=>['m'+i.position,'题序 '+i.position+' · 原题 '+i.number]));
+    const choices=core.concat(d.items.map(i=>['m'+i.position,'题序 '+i.position+' · 原题号 '+i.number]));
     const sample=rows.slice(0,3);
     const max=d.items.length&&!data?.exam.hasItems;
     $('gbMap').innerHTML='<div class="gb-filter">'+H(d.file.name)+' '+(d.sheets.length>1?select('gbSheet',d.sheets.map((v,i)=>[i,v]),d.page):'')+
@@ -808,6 +839,7 @@ function mapPage(reset){
 }
 async function preview(){
     const d=draft, mapped=d.mapped.filter(Boolean);
+    if(!d.rows.length)return;
     const machine=machineStatus();
     if(machine?.problem)throw Error(machine.problem);
     const keys=d.rows[d.header]||[];
@@ -931,7 +963,7 @@ function editMeta(id){
         input('gbMetaMax'+n,e.totalScore,'type="number" min="0" step="any" aria-label="满分"'),
         input('gbMetaAlias'+n,e.paperType,'aria-label="旧卷号"'));
     const d=dialog('编辑成绩信息 · '+rows.length+' 份',table(['名称','日期','满分','旧卷号'],rows.map(fields).join('')),
-        tag('close','取消')+primary('saveMetadata','保存变更'));
+        tag('close','取消')+primary('saveMetadata','保存'));
     d.classList.add('gb-wide','gb-meta-edit');
     d.entries=()=>rows.map((e,i)=>({id:e.id,version:e.version,name:$('gbMetaName'+i).value,
         date:$('gbMetaDate'+i).value,totalScore:$('gbMetaMax'+i).value,paperType:$('gbMetaAlias'+i).value}));
@@ -941,7 +973,7 @@ function confirmBatch(kind){
     const list=selected(activeRows(),data?'studentId':'id');
     const entries=data?[{id:data.exam.id,version:data.exam.version,studentIds:list.map(s=>s.studentId)}]:
         list.map(e=>({id:e.id,version:e.version}));
-    const label=kind==='restore'?'恢复成绩':data?'移除所选学生成绩':'移至回收站';
+    const label=kind==='restore'?'恢复':data?'删除成绩':'移至回收站';
     dialog(label,'<p>'+list.length+(data?' 条成绩':' 份成绩')+'</p>'+
         '<div class="gb-confirm">'+list.map(e=>pill(e.name)).join('')+'</div>',tag('close','取消')+primary('commitBatch',label,kind)).entries=()=>entries;
 }
@@ -970,7 +1002,7 @@ function editOne(sid){
     let body=top;
     if(s.marks.length)body+='<div class="gb-mark-inputs">'+data.items.map((item,n)=>
         field('第 '+item.position+' 题 / '+points(item.score),input('gbItem'+n,s.marks[n],'type="number" step="any" min="0" data-q="'+n+'"'))).join('')+'</div>';
-    const d=dialog('修改成绩 · '+s.name,body,tag('close','取消')+primary('saveGrid','保存成绩'));
+    const d=dialog('编辑成绩 · '+s.name,body,tag('close','取消')+primary('saveGrid','保存'));
     function marks(){
         return s.marks.map((v,n)=>{
             const val=$('gbItem'+n).value;
@@ -991,15 +1023,18 @@ function editOne(sid){
 }
 async function editGrid(){
     const e=data.exam,active=pickedOrView(),seen=new Set(data.scores.map(s=>s.studentId));
-    const box=dialog('成绩表编辑 · '+e.name,
+    const box=dialog('编辑成绩表 · '+e.name,
         '<div class="gb-editor-filters"><input id="gbEditFilter" type="search" aria-label="筛选学生" placeholder="姓名、学号、班级">'+
         '<label><input id="gbMore" type="checkbox"> 显示待补学生</label><span id="gbChanges"></span></div><div id="gbGridContent"></div>',
-        tag('close','取消')+primary('saveGrid','保存成绩'));
+        tag('close','取消')+primary('saveGrid','保存'));
     box.classList.add('gb-wide');
+    const save=box.querySelector('[data-act=saveGrid]');
+    save.disabled=true;
     const result=await api('/api/roster/students');
     if(box!==$('gbDialog'))return;
     const others=result.students.filter(s=>s.isActive&&!seen.has(s.id)).map(s=>({...s,studentId:s.id}));
-    const students=[...active,...others],updates=new Map();
+    const students=[...active,...others],updates=new Map(),invalid=new Map();
+    save.disabled=false;
     function setValue(el,raw){
         const i=+el.dataset.idx,student=students[i];
         if(raw!==''&&(!Number.isFinite(Number(raw))||+raw<0||+raw>e.totalScore))
@@ -1014,7 +1049,7 @@ async function editGrid(){
         const q=$('gbEditFilter').value,extra=$('gbMore').checked;
         const rows=students.map((s,i)=>{
             if((i>=active.length&&!extra)||!match([s.name,s.studentNo,s.grade,s.competitionClass].join(' '),q))return '';
-            const value=updates.get(i)?.rawScore??s.rawScore;
+            const value=invalid.get(i)?.raw??updates.get(i)?.rawScore??s.rawScore;
             return line(H(s.name),H(s.studentNo||'—'),H(s.grade||'—'),H(s.competitionClass||'—'),points(s.rawScore),
                 s.marks?.length?pill('小题分'):input('gbRaw'+i,value,'aria-label="'+H(s.name)+' 总分" inputmode="decimal" data-idx="'+i+'" class="'+(updates.has(i)?'changed':'')+'"'));
         });
@@ -1029,8 +1064,11 @@ async function editGrid(){
     };
     $('gbGridContent').oninput=ev=>{
         const el=ev.target;
-        try{setValue(el,el.value.trim());$('gbProblem').textContent='';el.setCustomValidity('');}
-        catch(err){$('gbProblem').textContent=err.message;el.setCustomValidity(err.message);}
+        const i=+el.dataset.idx;
+        try{setValue(el,el.value.trim());invalid.delete(i);el.setCustomValidity('');}
+        catch(err){invalid.set(i,{message:err.message,raw:el.value});el.setCustomValidity(err.message);}
+        $('gbProblem').textContent=invalid.values().next().value?.message||'';
+        save.disabled=!!invalid.size;
     };
     $('gbGridContent').onpaste=ev=>{
         const text=ev.clipboardData.getData('text/plain').trimEnd();
@@ -1046,6 +1084,7 @@ async function editGrid(){
         });
     };
     box.entries=()=>{
+        if(invalid.size)throw Error(invalid.values().next().value.message);
         for(const el of inputs())setValue(el,el.value.trim());
         return [...updates.values()];
     };
@@ -1053,7 +1092,7 @@ async function editGrid(){
 }
 function pasteScores(){
     const d=dialog('粘贴补录 · '+data.exam.name,'<textarea id="gbFast" rows="7" placeholder="姓名&#9;总分" aria-label="姓名和总分"></textarea><div id="gbFastResult"></div>',
-        tag('close','取消')+tag('fastCheck','校验')+primary('fastApply','确认补录'));
+        tag('close','取消')+tag('fastCheck','预检')+primary('fastApply','确认导入'));
     d.querySelector('[data-act=fastApply]').disabled=true;
     $('gbFast').oninput=()=>{d.revision=(d.revision||0)+1;d.submission=null;d.querySelector('[data-act=fastApply]').disabled=true;$('gbFastResult').innerHTML='';};
     $('gbFast').focus();
@@ -1063,7 +1102,7 @@ async function fastCheck(){
     if(!text)throw Error('请粘贴成绩');
     const values=text.split(/\r?\n/).map(r=>r.split(/[\t,，;； ]+/).map(v=>v.trim()));
     const kind=values[0][0];
-    const key=/^(学号|考号)$/.test(kind)?'studentNo':kind==='学生编号'?'studentId':'name';
+    const key=kind==='考号'?'examNo':kind==='学号'?'studentNo':kind==='学生编号'?'studentId':'name';
     if(/^(姓名|学生|考生姓名|学生姓名|学号|考号|学生编号)$/.test(kind))values.shift();
     if(values.some(v=>v.length!==2))throw Error('粘贴补录采用两列，机读小题分可从「补录成绩」导入');
     const body={id:data.exam.id,version:data.exam.version,rows:values.map(v=>({[key]:v[0],rawScore:v[1]}))};
@@ -1105,7 +1144,7 @@ async function action(name,v){
         case 'saveLink':return change(name,v);
         case 'restore':return change(name,v);
         case 'delete':case 'undo':case 'removeOne':{
-            const label=({delete:'移至回收站',undo:'撤销上次变更',removeOne:'移除本条成绩'})[name];
+            const label=({delete:'移至回收站',undo:'撤销上次变更',removeOne:'删除成绩'})[name];
             const s=data.scores.find(s=>s.studentId===v);
             return dialog(label,'<p>'+H(data.exam.name)+(s?' · '+H(s.name)+' · '+points(s.rawScore)+' 分':' · '+data.exam.count+' 人')+'</p>',
                 tag('close','取消')+primary('confirm-'+name,label,v));
@@ -1183,7 +1222,7 @@ root.addEventListener('click',async ev=>{
     if(lock)el.disabled=true;
     try{await action(a,el.dataset.val);}
     catch(e){if($('gbProblem'))$('gbProblem').textContent=e.message;else notice(e.message);}
-    finally{if(lock)el.disabled=false;}
+    finally{if(lock)el.disabled=a==='check'&&!draft?.rows.length;}
 });
 window.Gradebook={open,capture,exportContext,exportBatch};
 })();

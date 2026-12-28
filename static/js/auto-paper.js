@@ -31,7 +31,8 @@
         for (const q of pool) {
             if (seen.has(q.id)) continue;
             seen.add(q.id);
-            const i = scopes.findIndex(s => !s.code || q.primary === s.code || q.primary.startsWith(s.code + '.'));
+            const primary = String(q.primary ?? '');
+            const i = scopes.findIndex(s => !s.code || primary === s.code || primary.startsWith(s.code + '.'));
             const j = levels.findIndex(s => !s.code || s.code === q.difficulty);
             if (i>=0 && j>=0) buckets[i][j].push(q);
         }
@@ -82,7 +83,7 @@
         if (cls) e.className=cls;
         return e;
     };
-    let dialog, catalog, pool, limit, plan, activeCart, sourcePicker;
+    let dialog, catalog, pool, limit, plan, activeCart, sourcePicker, requestId = 0;
     const currentCart = () => JSON.stringify(window.PaperStore.cart.map(item => [item.id, item.score]));
     function options(select, entries, value) {
         select.replaceChildren(...entries.map(([key,label]) => new Option(label,key)));
@@ -113,7 +114,7 @@
         id('accept').disabled=true;
         id('run').textContent='生成选题方案';
         id('message').textContent='';
-        id('experiment').hidden=id('type').value!=='experimental';
+        id('accept').textContent=id('target').value==='replace' && window.PaperStore.cart.length ? '替换试题篮' : '加入试题篮';
         id('subjects').hidden=!id('custom').checked;
         id('levels').hidden=!id('stratified').checked;
         id('level').disabled=id('stratified').checked;
@@ -127,7 +128,8 @@
             const rows=[...container.children];
             const weights=rows.map(row=>Number(row.querySelector('input').value));
             let values=[];
-            if (total>0 && total<=limit && Number.isInteger(total) && weights.some(Boolean) && weights.every(n=>n>=0)) values=allocate(total,weights);
+            if (total>0 && total<=limit && Number.isInteger(total) && weights.some(Boolean)
+                && weights.every(n=>Number.isInteger(n) && n>=0 && n<=1000)) values=allocate(total,weights);
             rows.forEach((row,i)=>{row.querySelector('output').textContent=values[i]==null?'—':values[i]+' 题';});
         }
     }
@@ -137,7 +139,7 @@
             const count=Number(id('count').value);
             const append=id('target').value==='append';
             const basket=new Set(window.PaperStore.cart.map(x=>Number(x.id)));
-            if (count+(append?basket.size:0)>limit) throw Error('题篮容量为 '+limit+' 题，当前可选 '+(append?limit-basket.size:limit)+' 题。');
+            if (count+(append?basket.size:0)>limit) throw Error('试题篮容量为 '+limit+' 题，当前可选 '+(append?limit-basket.size:limit)+' 题。');
             const scopes = id('custom').checked ? [...id('rules').children].map(row=>{
                 const [d,s,w]=row.children;
                 return {code:s.value||d.value,label:d.selectedOptions[0].text+(s.value?' · '+s.selectedOptions[0].text:''),weight:Number(w.value)};
@@ -174,13 +176,13 @@
             showRow(['选题条件','候选','目标','选中'],'ap-heading');
             for (const item of [...plan.byScope,...plan.byLevel]) showRow([item.label,item.available,item.target,item.actual],item.target===item.actual?'':'ap-missing');
             report.append(grid);
-            if (!plan.complete) report.append(element('p','请调整标出的配额或扩大选题范围。学科和难度条件需要同时满足。','ap-missing'));
+            if (!plan.complete) report.append(element('p','请调整题量或筛选条件','ap-missing'));
             else {
                 const counts={};
                 for (const q of plan.items) counts[q.difficulty]=(counts[q.difficulty]||0)+1;
                 report.append(element('p',Object.entries(difficultyNames).filter(([k])=>counts[k]).map(([k,v])=>v+' '+counts[k]+' 题').join('　')));
                 const list=element('details');
-                list.append(element('summary','查看拟选题目'));
+                list.append(element('summary','查看已选试题'));
                 for (const q of plan.items) list.append(element('p',['#'+q.seq_num,window.BioSources.label(q),q.year && q.year+' 年',kinds[q.question_type],difficultyNames[q.difficulty]].filter(Boolean).join(' · ')+'　'+q.excerpt));
                 report.append(list);
             }
@@ -200,7 +202,7 @@
         dialog.id='autoPaperDialog';
         dialog.setAttribute('aria-labelledby','ap-title');
         dialog.innerHTML=`
-        <header><h2 id="ap-title">自动组卷</h2><button type="button" id="ap-close" aria-label="关闭自动组卷">×</button></header>
+        <header><h2 id="ap-title">自动组卷</h2><button type="button" id="ap-reset" class="glass-btn" disabled>重置</button><button type="button" id="ap-close" aria-label="关闭自动组卷">×</button></header>
         <form id="ap-options">
             <div class="ap-setup">
                 <label>抽取题数<input type="number" id="ap-count" min="1" step="1" required value="20"></label>
@@ -208,24 +210,21 @@
                 <label>难度<select id="ap-level"></select></label>
                 <label>每题分值<input type="number" min="0" max="1000" step="0.01" id="ap-points" placeholder="沿用原分值"></label>
             </div>
-            <small id="ap-experiment" hidden>每项实验按一道题抽取，材料、图表与内部小问一起入卷。抽取 1 题即可组成实验卷。</small>
             <div class="ap-section" id="ap-sources"></div>
             <div class="ap-section">
-                <label class="ap-check"><input type="checkbox" id="ap-custom">指定学科与专题比例</label>
-                <small>从符合条件的题目中随机抽取。指定范围时，按主考点归属分配题量。</small>
+                <label class="ap-check"><input type="checkbox" id="ap-custom">按主考点分配题量</label>
                 <div id="ap-subjects" hidden>
                     <div class="ap-scope ap-heading"><span>学科</span><span>专题</span><span>权重</span><span>题数</span></div>
                     <div id="ap-rules"></div>
                     <div class="ap-actions"><button type="button" id="ap-add">＋ 添加范围</button><button type="button" id="ap-all">全科等比</button></div>
-                    <small>单科或单个专题保留一行。权重 2 和 1 表示题量比 2∶1，余数按小数部分从大到小分配。</small>
                 </div>
             </div>
             <div class="ap-section">
-                <label class="ap-check"><input type="checkbox" id="ap-stratified">指定难度比例</label>
+                <label class="ap-check"><input type="checkbox" id="ap-stratified">按难度分配题量</label>
                 <div id="ap-levels" hidden></div>
             </div>
             <details class="ap-section">
-                <summary>更多条件 · 年份、图表题与使用记录</summary>
+                <summary>年份、题面与使用记录</summary>
                 <div class="ap-setup">
                     <label>起始年份<select id="ap-from"></select></label>
                     <label>结束年份<select id="ap-to"></select></label>
@@ -235,13 +234,12 @@
                 </div>
             </details>
             <div class="ap-setup ap-end">
-                <label>题目顺序<select id="ap-order"><option value="scope">按范围排列</option><option value="shuffle">随机排列</option></select></label>
-                <label>试题篮<select id="ap-target"><option value="replace">替换当前题目</option><option value="append">追加到试题篮</option></select></label>
+                <label>试题顺序<select id="ap-order"><option value="scope">按范围排列</option><option value="shuffle">随机排列</option></select></label>
+                <label>试题篮<select id="ap-target"><option value="replace">替换试题篮</option><option value="append">加入试题篮</option></select></label>
             </div>
-            <small>共用材料按小题计数，卷面自动合并同组材料。确认方案后写入试题篮。</small>
             <div id="ap-report" hidden></div>
         </form>
-        <footer><span role="status" id="ap-message"></span><button class="glass-btn" id="ap-run" type="button">生成选题方案</button><button class="glass-btn-primary" id="ap-accept" type="button" disabled>采用方案</button></footer>`;
+        <footer><span role="status" id="ap-message"></span><button class="glass-btn" id="ap-run" type="button">生成选题方案</button><button class="glass-btn-primary" id="ap-accept" type="button" disabled>加入试题篮</button></footer>`;
         document.body.append(dialog);
         options(id('type'),[['','全部题型'],...Object.entries(kinds)]);
         let beforeExperiment = null;
@@ -261,10 +259,21 @@
             const input=element('input');
             Object.assign(input,{type:'number',min:'0',max:'1000',step:'1',value:String([2,4,3,1][index])});
             input.setAttribute('aria-label',difficultyNames[key]+'权重');
+            input.defaultValue=input.value;
             label.append(input,element('output'));
             id('levels').append(label);
         }
         id('close').onclick=()=>dialog.close();
+        id('reset').onclick=()=>{
+            id('options').reset();
+            id('target').value=window.PaperStore.cart.length?'append':'replace';
+            sourcePicker.clear({silent:true});
+            beforeExperiment=null;
+            id('rules').replaceChildren();
+            reset();
+            id('count').focus();
+            id('options').scrollTop=0;
+        };
         id('options').oninput=reset;
         id('options').onchange=reset;
         id('options').onsubmit=event=>{event.preventDefault();generate();};
@@ -279,8 +288,9 @@
     }
     async function open() {
         if (!dialog) mount();
+        const request=++requestId;
         dialog.showModal();
-        id('run').disabled=id('accept').disabled=true;
+        id('reset').disabled=id('run').disabled=id('accept').disabled=true;
         id('report').hidden=id('options').hidden=true;
         id('message').textContent='正在读取题库…';
         try {
@@ -291,21 +301,25 @@
             };
             const [data,tree]=await Promise.all([get('/api/bio/selection/pool'),
                 window.BioBank?.taxonomyData?.() ?? get('/api/bio/taxonomy')]);
+            if (request!==requestId || !dialog.open) return;
             catalog=tree;pool=data.items;limit=data.cart_limit;
             const sources=data.source_catalog ?? [...new Set(pool.map(q=>q.source).filter(Boolean))];
             if (sourcePicker) sourcePicker.setSources(sources);
             else sourcePicker=window.BioSources.mount(id('sources'), {sources,onChange:reset});
             id('count').max=String(limit);
             const years=[...new Set(pool.map(q=>q.year).filter(Boolean))].sort((a,b)=>a-b).map(y=>[String(y),y+' 年']);
-            options(id('from'),[['','最早年份'],...years]);
-            options(id('to'),[['','最近年份'],...years.reverse()]);
+            const from=id('from').value,to=id('to').value;
+            options(id('from'),[['','最早年份'],...years],years.some(([y])=>y===from)?from:'');
+            options(id('to'),[['','最近年份'],...years.reverse()],years.some(([y])=>y===to)?to:'');
             id('target').value=window.PaperStore.cart.length?'append':'replace';
             id('options').hidden=false;
             reset();
-            id('run').disabled=false;
+            id('reset').disabled=id('run').disabled=false;
             id('count').focus();
             id('options').scrollTop=0;
-        } catch (error) {id('message').textContent=error.message;}
+        } catch (error) {
+            if (request===requestId && dialog.open) id('message').textContent=error.message;
+        }
     }
     window.BioAutoPaper={open};
 })();

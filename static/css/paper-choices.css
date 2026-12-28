@@ -49,7 +49,7 @@
 #pcPreview .pc-topics { display:flex; gap:6px; flex-wrap:wrap; margin-block:10px 16px }
 #pcPreview .pc-topics span { padding:3px 8px; border-radius:6px; font-size:12px; background:var(--study-canvas) }
 #pcPreview .pc-topics .pc-shared { background:var(--study-gentle); color:var(--study-accent) }
-#pcPreview :is(h3,.pc-note) { color:var(--study-accent); font-size:13px; margin-block:8px }
+#pcPreview h3 { color:var(--study-accent); font-size:13px; margin-block:8px }
 @media (max-width:720px) {
     #paperChoiceDialog .pc-body { grid-template-columns:1fr; grid-template-rows:35% 65% }
     #paperChoiceDialog :is(header,footer,.pc-tools), #pcPreview { padding:10px 12px }

@@ -369,7 +369,7 @@
             window.PaperStore.cart.push({ id: qid, score: normalizePaperScore(score, sourcePaperScore(q)) });
             saveCartToStorage();
             const seqNum = (q && q.seq_num !== undefined) ? q.seq_num : qid;
-            if (window.showToast) window.showToast(`已将题目 #${seqNum} 加入试卷`, 'success');
+            if (window.showToast) window.showToast(`已将试题 #${seqNum} 加入试题篮`, 'success');
             refreshPaperCartAfterChange();
         }
     };
@@ -424,7 +424,7 @@
             if (!response.ok) throw new Error(data.detail || '请重新加载题库后重试。');
             if (!Array.isArray(data.items) || data.items.length !== total ||
                     !Number.isSafeInteger(data.cart_limit)) {
-                throw new Error('题库结果已变化，请刷新列表后再次入篮。');
+                throw new Error('题库结果已变化，请刷新后再加入试题篮。');
             }
             window.addQuestionsToCart(data.items, data.cart_limit);
         } catch (error) {
@@ -545,7 +545,7 @@
         }
         const q = window.PaperStore.questionsMap[qid];
         const seqNum = (q && q.seq_num !== undefined) ? q.seq_num : qid;
-        if (window.showToast) window.showToast(`已将题目 #${seqNum} 移出试卷`, 'info');
+        if (window.showToast) window.showToast(`已将试题 #${seqNum} 移出试题篮`, 'info');
     };
 
     window.toggleCart = function (qid, score = null) {
@@ -560,21 +560,21 @@
     window.applyAutomaticPaper = function (items, replace, limit) {
         const store = window.PaperStore;
         if (!items.length || items.length + (replace ? 0 : store.cart.length) > limit) return false;
-        if (replace && store.cart.length && !window.confirm(`用新选的 ${items.length} 题替换题篮中的 ${store.cart.length} 题？已保存的试卷会保留。`)) return false;
+        if (replace && store.cart.length && !window.confirm(`用新选的 ${items.length} 题替换试题篮中的 ${store.cart.length} 题？已保存的试卷会保留。`)) return false;
         if (replace) store.cart = [];
         window.addQuestionsToCart(items, limit);
         return true;
     };
 
     window.clearCart = function () {
-        if (confirm('确定要清空已加入试卷的所有题目吗？')) {
+        if (confirm('清空试题篮中的全部试题？')) {
             window.PaperStore.cart = [];
             saveCartToStorage();
             if (window.PaperStore.activeWorkspace === 'paper') {
                 renderPart3QuestionStream();
                 window.renderPaperCanvas();
             }
-            if (window.showToast) window.showToast('已清空试卷题目', 'info');
+            if (window.showToast) window.showToast('试题篮已清空', 'info');
         }
     };
 
@@ -780,7 +780,7 @@
     };
     window.clearPaperFilters = function () {
         window.BioBank.clearFilters('paper');
-        Object.assign(window.PaperStore.filters, {compulsory:'', chapter:'', knowledge:'', sub_knowledge:[], sub_knowledge_mode:'any', question_type:'', difficulty:''});
+        Object.assign(window.PaperStore.filters, {keyword:'', compulsory:'', chapter:'', knowledge:'', sub_knowledge:[], sub_knowledge_mode:'any', question_type:'', difficulty:''});
         window.PaperStore.keywordRules = [];
         KnowledgePointState.setFilter('paper', {knowledge_point_codes:[], knowledge_point_mode:'any', knowledge_point_role:'main',
             knowledge_point_status:'all', knowledge_point_unlabeled:false});
@@ -887,7 +887,7 @@
     function isPaperCartSnapshotCurrent(expectedSignature, actionLabel) {
         if (getPaperCartSignature() === expectedSignature) return true;
         if (window.showToast) {
-            window.showToast(`卷面题目已变化，本次${actionLabel}已停止，请重新操作。`, 'warning');
+            window.showToast(`卷面试题已变化，本次${actionLabel}已停止，请重新操作。`, 'warning');
         }
         return false;
     }
@@ -943,10 +943,10 @@
     function buildCartQuestionLoadError(confirmedMissingIds, failedIds) {
         const messages = [];
         if (confirmedMissingIds.length > 0) {
-            messages.push(`有 ${confirmedMissingIds.length} 道已选题目已删除或不存在`);
+            messages.push(`有 ${confirmedMissingIds.length} 道已选试题已删除或不存在`);
         }
         if (failedIds.length > 0) {
-            messages.push(`有 ${failedIds.length} 道已选题目暂未通过服务端核验`);
+            messages.push(`有 ${failedIds.length} 道已选试题暂未通过服务端核验`);
         }
         return messages.length > 0 ? `${messages.join('；')}。` : '';
     }
@@ -1096,7 +1096,7 @@
             return false;
         }
         if (!complete) {
-            const message = window.PaperStore.cartQuestionLoad.error || '已选题目尚未完整加载。';
+            const message = window.PaperStore.cartQuestionLoad.error || '已选试题尚未完整加载。';
             if (window.showToast) {
                 window.showToast(`${message} 暂不能${actionLabel}。`, 'error');
             }
@@ -1257,22 +1257,22 @@
                 <section id="paperAdvancedFilters" class="question-filter-popover" aria-labelledby="paperFilterHeading" tabindex="-1" ${window.PaperStore.isFilterCollapsed ? 'hidden' : ''}>
                     <header class="question-filter-popover-heading">
                         <h2 id="paperFilterHeading">筛选试题</h2>
-                        <button type="button" id="clearPaperFiltersBtn" class="question-filter-action" onclick="clearPaperFilters()">清除筛选</button>
+                        <button type="button" id="clearPaperFiltersBtn" class="question-filter-action" onclick="clearPaperFilters()">重置</button>
                         <button type="button" class="question-filter-action question-filter-dismiss" aria-label="关闭筛选" onclick="closePaperFilterPopover()"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
                     </header>
                     <div id="paperFilterScroll" class="workspace-filter-grid question-filter-scroll">
-                        <div class="question-scope-filters" role="group" aria-label="题目范围">
+                        <div class="question-scope-filters" role="group" aria-label="试题范围">
                             <label>题型<select id="paperFilterType" class="glass-select" onchange="onPaperFilterChange('question_type', this.value)">${qTypeOptions}</select></label>
                             <label>难度<select id="paperFilterDifficulty" class="glass-select" onchange="onPaperFilterChange('difficulty', this.value)">${diffOptions}</select></label>
                             <div id="paperBioFilters" class="bio-filter-fields"></div>
                         </div>
                         <div class="bank-keyword-filters" role="group" aria-labelledby="paperKeywordHeading">
                             <div class="bank-keyword-heading">
-                                <div><h3 id="paperKeywordHeading">关键词条件</h3><p id="paperKeywordHint">按题干、答案、来源或标签组合查询</p></div>
-                                <button type="button" id="addPaperSearchRuleBtn" class="glass-btn bank-keyword-add" aria-controls="paperSearchRules" aria-describedby="paperKeywordHint"><i class="fa-solid fa-plus" aria-hidden="true"></i> 添加条件</button>
+                                <div><h3 id="paperKeywordHeading">关键词条件</h3></div>
+                                <button type="button" id="addPaperSearchRuleBtn" class="glass-btn bank-keyword-add" aria-controls="paperSearchRules"><i class="fa-solid fa-plus" aria-hidden="true"></i> 添加条件</button>
                             </div>
                             <div id="paperSearchRules" class="bank-keyword-rules"></div>
-                            <p id="paperSearchRuleLimit" class="bank-keyword-limit" role="status" hidden>已添加 8 条条件，移除一条后可继续添加。</p>
+                            <p id="paperSearchRuleLimit" class="bank-keyword-limit" role="status" hidden>筛选条件已达上限（8 条）</p>
                         </div>
                     </div>
                 </section>
@@ -1333,6 +1333,8 @@
     }
 
     function reloadPaperFilterResults(immediate) {
+        window.PaperStore.filters.tab = 'all';
+        scrollPaperQuestionStreamToTop();
         const allPagination = window.PaperStore.streamPagination.all;
         allPagination.page = 1;
         allPagination.total = null;
@@ -1664,7 +1666,7 @@
             return;
         }
         if (!skipConfirmation
-                && !confirm(`确定从卷面移除这 ${removableIds.size} 道已失效题目吗？其他已选题目会保留。`)) return;
+                && !confirm(`确定从卷面移除这 ${removableIds.size} 道已失效试题吗？其他已选试题会保留。`)) return;
 
         const previousLength = window.PaperStore.cart.length;
         window.PaperStore.cart = window.PaperStore.cart.filter(item => {
@@ -1691,7 +1693,7 @@
         renderPart3QuestionStream();
         window.renderPaperCanvas();
         if (removedCount > 0 && window.showToast) {
-            window.showToast(`已移除 ${removedCount} 道失效题目，其他已选题目已保留。`, 'success');
+            window.showToast(`已移除 ${removedCount} 道失效试题，其他已选试题已保留。`, 'success');
         }
     }
 
@@ -1880,7 +1882,7 @@
             .find(card => card.getBoundingClientRect().bottom > streamTop);
         const anchorTop = anchor ? anchor.getBoundingClientRect().top : null;
         const { answerExpanded, answerLoading, hasAnswer, answerBodyHtml } = getPaperQuestionAnswerState(q);
-        const hint = answerExpanded ? '收起本题答案与解析' : (hasAnswer ? '查看本题答案与解析' : '本题暂无答案');
+        const hint = answerExpanded ? '收起答案' : (hasAnswer ? '查看答案' : '本题暂无答案');
         button.setAttribute('aria-expanded', String(answerExpanded));
         button.setAttribute('aria-busy', String(answerLoading));
         button.setAttribute('data-tooltip', hint);
@@ -1974,9 +1976,9 @@
                 <div class="flex flex-wrap items-center justify-end gap-3">
                     ${currentTab === 'all' ? `<button type="button" class="cart-batch-button"
                         onclick="window.addPaperResultsToCart(this)"
-                        title="将${candidateLabel}中的全部 ${total || 0} 道题加入试题篮，自动跳过已选题目"
+                        title="将${candidateLabel}中的全部 ${total || 0} 道题加入试题篮，自动跳过已选试题"
                         ${pagination.all.loading || pagination.all.error || !total ? 'disabled' : ''}>
-                        <i class="fa-solid fa-cart-plus" aria-hidden="true"></i> 全部入篮
+                        <i class="fa-solid fa-cart-plus" aria-hidden="true"></i> 全部加入试题篮
                     </button>` : ''}
                     <button type="button" id="paperCollapseAnswersBtn" onclick="window.collapseAllPaperAnswers()"
                         aria-label="收起全部答案" title="收起全部答案" ${hasVisibleExpandedAnswers ? '' : 'disabled'}
@@ -1993,7 +1995,6 @@
                 <div class="ui-state ui-state-loading min-h-[220px] rounded-2xl border border-slate-200/80 bg-white/60 dark:border-slate-700 dark:bg-slate-800/50" role="status" aria-live="polite">
                     <span class="ui-state-icon" aria-hidden="true"><i class="fa-solid fa-spinner fa-spin"></i></span>
                     <strong class="ui-state-title">正在加载题库第 ${pagination.all.retryPage || 1} 页</strong>
-                    <span class="ui-state-description">正在读取当前筛选条件下的题目资源。</span>
                 </div>
             `;
             container.innerHTML = html;
@@ -2022,7 +2023,7 @@
                     <span class="flex flex-wrap items-center gap-2">
                         <button type="button" onclick="window.retryPaperCartQuestions()" ${cartLoadState.loading ? 'disabled' : ''} aria-busy="${cartLoadState.loading ? 'true' : 'false'}" class="rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-semibold hover:bg-amber-100 disabled:cursor-wait disabled:opacity-60 dark:border-amber-800 dark:bg-slate-800 dark:hover:bg-slate-700">重新加载</button>
                         ${(cartLoadState.confirmedMissingIds || []).length > 0 ? `
-                            <button type="button" onclick="window.removeMissingPaperCartQuestions()" class="rounded-lg border border-rose-300 bg-white px-3 py-1.5 font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:bg-slate-800 dark:text-rose-300 dark:hover:bg-slate-700">只移除确认失效题</button>
+                            <button type="button" onclick="window.removeMissingPaperCartQuestions()" class="rounded-lg border border-rose-300 bg-white px-3 py-1.5 font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:bg-slate-800 dark:text-rose-300 dark:hover:bg-slate-700">移除失效试题</button>
                         ` : ''}
                     </span>
                 </div>
@@ -2030,25 +2031,21 @@
         } else if (currentTab === 'selected' && cartLoadState.loading) {
             html += `
                 <div class="mb-4 flex items-center gap-2 rounded-xl border border-brand-200 bg-brand-50/60 px-4 py-3 text-xs text-brand-700 dark:border-brand-900/60 dark:bg-brand-900/30 dark:text-brand-200" role="status" aria-live="polite">
-                    <i class="fa-solid fa-spinner fa-spin"></i><span>正在加载已选题目...</span>
+                    <i class="fa-solid fa-spinner fa-spin"></i><span>正在加载已选试题...</span>
                 </div>
             `;
         }
 
         if (displayList.length === 0) {
             const emptyTitle = currentTab === 'selected'
-                ? (cart.length > 0 ? '正在载入已选题目' : '从题库加入第一题')
-                : '当前条件匹配 0 道题';
-            const emptyDescription = currentTab === 'selected'
-                ? (cart.length > 0 ? '请重新加载已选题目后再预览或导出试卷。' : `从「${candidateLabel}」中加入的题目会按卷面顺序显示。`)
-                : '试试调整学科、知识点、题型、难度或来源。';
+                ? (cart.length > 0 ? '正在加载已选试题' : '试题篮为空')
+                : '匹配 0 道题';
             html += `
                 <div class="ui-state ui-state-empty py-20 bg-white/50 backdrop-blur-md rounded-2xl border border-dashed border-slate-300 dark:bg-slate-800/40 dark:border-slate-700">
                     <div class="ui-state-icon w-12 h-12 rounded-2xl bg-brand-50 text-brand-500 flex items-center justify-center text-xl dark:bg-slate-800">
                         <i class="fa-solid fa-folder-open"></i>
                     </div>
                     <h4 class="ui-state-title font-semibold text-slate-700 dark:text-slate-200">${emptyTitle}</h4>
-                    <p class="ui-state-description text-xs text-slate-500 max-w-xs text-center">${emptyDescription}</p>
                 </div>
             `;
             html += renderPaperStreamPagination(currentTab, currentPage, total, totalPages);
@@ -2096,13 +2093,13 @@
 
                         <div class="paper-resource-actions">
                             ${inCart ? `<button type="button" class="paper-answer-toggle paper-choice-action" onclick="PaperChoices.replace(${q.id})">换题</button>` : ''}
-                            <button type="button" class="paper-answer-toggle paper-choice-action" onclick="PaperChoices.edit(${q.id})">编辑原题</button>
+                            <button type="button" class="paper-answer-toggle paper-choice-action" onclick="PaperChoices.edit(${q.id})">编辑试题</button>
                             <button type="button" id="paper-answer-toggle-${q.id}"
                                 onclick="window.togglePaperQuestionAnswer(${q.id})"
                                 aria-expanded="${answerExpanded ? 'true' : 'false'}"
                                 aria-controls="paper-q-answer-${q.id}" aria-busy="${answerLoading ? 'true' : 'false'}"
                                 ${!hasAnswer && !answerExpanded ? 'disabled' : ''}
-                                title="${answerExpanded ? '收起本题答案与解析' : (hasAnswer ? '查看本题答案与解析' : '本题暂无答案')}"
+                                title="${answerExpanded ? '收起答案' : (hasAnswer ? '查看答案' : '本题暂无答案')}"
                                 class="paper-answer-toggle ${answerExpanded ? 'is-expanded' : ''}">
                                 <i class="fa-solid ${answerLoading ? 'fa-spinner fa-spin' : (answerExpanded ? 'fa-eye-slash' : 'fa-eye')}" aria-hidden="true"></i>
                                 <span>${answerLoading ? '加载中' : (answerExpanded ? '收起答案' : (hasAnswer ? '查看答案' : '暂无答案'))}</span>
@@ -2113,23 +2110,23 @@
                                 <label class="paper-score-pill">
                                     <input type="number" min="0" max="1000" step="any" value="${currentScore}"
                                         onchange="window.updatePaperQuestionScore(${q.id}, this.value, this)"
-                                        aria-label="题目 #${escapeHtml(q.seq_num !== undefined ? q.seq_num : q.id)} 的分值"
+                                        aria-label="试题 #${escapeHtml(q.seq_num !== undefined ? q.seq_num : q.id)} 的分值"
                                         class="text-center text-xs font-semibold rounded-md">
                                     <span aria-hidden="true">分</span>
                                 </label>
 
                                 <!-- Remove Button -->
                                 <button onclick="window.removeFromCart(${q.id})" 
-                                    class="paper-cart-action is-selected" title="点击移出试卷" aria-label="已入卷，点击移出本题">
-                                    <i class="fa-solid fa-check text-xs"></i>
-                                    <span>已入卷</span>
+                                    class="paper-cart-action is-selected" title="移出试题篮" aria-label="移出试题篮">
+                                    <i class="fa-solid fa-minus text-xs" aria-hidden="true"></i>
+                                    <span>移出试题篮</span>
                                 </button>
                             ` : `
                                 <!-- Add Button -->
                                 <button onclick="window.addToCart(${q.id})" 
                                     class="paper-cart-action">
                                     <i class="fa-solid fa-plus text-xs"></i>
-                                    <span>加入试卷</span>
+                                    <span>加入试题篮</span>
                                 </button>
                             `}
                         </div>
@@ -2142,7 +2139,7 @@
 
                         <section id="paper-q-answer-${q.id}" ${answerExpanded ? '' : 'hidden'}
                             role="region"
-                            aria-label="题目 #${escapeHtml(q.seq_num !== undefined ? q.seq_num : q.id)} 的参考答案与解析"
+                            aria-label="试题 #${escapeHtml(q.seq_num !== undefined ? q.seq_num : q.id)} 的参考答案与解析"
                             class="mt-4 pt-4 border-t border-dashed border-brand-200/80 dark:border-brand-900/70">
                             <div class="mb-2 flex items-center gap-2 text-xs font-bold text-brand-700 dark:text-brand-200">
                                 <i class="fa-solid fa-signature"></i>
@@ -2309,7 +2306,7 @@
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200" role="alert">
                 <span><i class="fa-solid fa-triangle-exclamation mr-1.5"></i>${cartLoadState.loading
                     ? '正在向服务端核验完整卷面，预览、保存与导出已暂停。'
-                    : `${escapeHtml(cartLoadState.error || `有 ${unavailableCartQuestionIds.length} 道已选题目尚未完成核验。`)} 卷面预览、保存与导出已暂停。`}</span>
+                    : `${escapeHtml(cartLoadState.error || `有 ${unavailableCartQuestionIds.length} 道已选试题尚未完成核验。`)} 卷面预览、保存与导出已暂停。`}</span>
                 <button type="button" onclick="window.retryPaperCartQuestions()" ${cartLoadState.loading ? 'disabled' : ''} aria-busy="${cartLoadState.loading ? 'true' : 'false'}" class="rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-semibold hover:bg-amber-100 disabled:cursor-wait disabled:opacity-60 dark:border-amber-800 dark:bg-slate-800 dark:hover:bg-slate-700">重新加载</button>
             </div>
         ` : '';
@@ -2333,20 +2330,20 @@
                             aria-label="预览 PDF" title="在新窗口预览 PDF" ${totalCount && !cartIncomplete ? '' : 'disabled'}>
                             <i class="fa-solid fa-eye" aria-hidden="true"></i><span>预览 PDF</span>
                         </button>
-                        <button type="button" class="paper-clear-action" onclick="clearCart()" title="清空卷面"
-                            aria-label="清空卷面" ${cart.length ? '' : 'disabled'}><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+                        <button type="button" class="paper-clear-action" onclick="clearCart()" title="清空试题篮"
+                            aria-label="清空试题篮" ${cart.length ? '' : 'disabled'}><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
                     </div>
                     <div class="paper-layout-toolbar">
                         <button type="button" onclick="window.BioAnalysis.openPaper('cart')" ${totalCount && !cartIncomplete ? '' : 'disabled'}
                             class="glass-btn"><i class="fa-solid fa-chart-column" aria-hidden="true"></i>考点分析</button>
                         <button type="button" onclick="exportPaperWord()" ${totalCount && !cartIncomplete ? '' : 'disabled'}
-                            class="glass-btn" title="导出可编辑 Word 试卷"><i class="fa-solid fa-file-word" aria-hidden="true"></i>Word</button>
+                            class="glass-btn" title="导出 Word"><i class="fa-solid fa-file-word" aria-hidden="true"></i>导出 Word</button>
                         <button type="button" onclick="exportPaperPdf('paper')" ${totalCount && !cartIncomplete ? '' : 'disabled'}
-                            class="glass-btn" title="下载 PDF 试卷"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i>PDF</button>
+                            class="glass-btn" title="导出 PDF"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i>导出 PDF</button>
                         <button type="button" onclick="exportPaperBundle()" ${totalCount && !cartIncomplete ? '' : 'disabled'}
-                            class="glass-btn" title="打包 LaTeX 源码与插图"><i class="fa-solid fa-box-archive" aria-hidden="true"></i>LaTeX</button>
+                            class="glass-btn" title="导出 LaTeX"><i class="fa-solid fa-box-archive" aria-hidden="true"></i>导出 LaTeX</button>
                         ${hasPaper && window.MtfKey?.eligible(window.PaperStore) ? `
-                            <button type="button" onclick="exportMtfKey(this)" class="glass-btn" title="MTF 机读标准答案 · 按卷面顺序从 1 编号 · Excel">
+                            <button type="button" onclick="exportMtfKey(this)" class="glass-btn" title="导出机读答案">
                                 <i class="fa-solid fa-file-excel" aria-hidden="true"></i>机读答案</button>` : ''}
                         ${meta.paper_type === 'exam_19' ? `
                             <button type="button" onclick="exportPaperPdf('sheet')" ${totalCount && !cartIncomplete ? '' : 'disabled'}
@@ -2362,8 +2359,7 @@
                 ${cartIncomplete ? `
                     <div class="m-auto max-w-sm rounded-2xl border border-dashed border-amber-300 bg-white/80 px-6 py-8 text-center text-amber-800 shadow-sm dark:border-amber-800 dark:bg-slate-900/70 dark:text-amber-200">
                         <i class="fa-solid fa-file-circle-exclamation mb-3 text-2xl"></i>
-                        <p class="text-sm font-semibold">卷面题目尚未完整加载</p>
-                        <p class="mt-1 text-xs opacity-80">重新加载成功后才会显示完整 A4 预览。</p>
+                        <p class="text-sm font-semibold">卷面试题尚未完整加载</p>
                     </div>
                 ` : printing ? '' : renderPaperEditor(cart, meta, totalCount, totalScore)}
             </div>
@@ -2672,7 +2668,6 @@
             return `
                 <div class="a4-paper-sheet w-full max-w-[794px] h-[1123px] bg-white text-slate-900 px-10 py-12 shadow-2xl rounded-sm border border-slate-300 font-serif leading-relaxed relative overflow-hidden select-none">
                     <div class="paper-page-header">${renderA4Header(meta, totalCount, totalScore, '…')}</div>
-                    <div class="paper-empty-preview">从题库选题后，可在这里拖动排序、点击图片调整尺寸。</div>
                 </div>
             `;
         }
@@ -2897,8 +2892,8 @@
                                 <i class="fa-solid fa-chevron-down"></i>
                             </button>`}
                             ${q ? `<button type="button" class="toolbar-btn paper-choice-tool" onclick="event.stopPropagation(); PaperChoices.replace(${q.id})">换题</button>
-                            <button type="button" class="toolbar-btn paper-choice-tool" onclick="event.stopPropagation(); PaperChoices.edit(${q.id})">编辑原题</button>` : ''}
-                            <button onclick="event.stopPropagation(); window.removeFromCart(${q ? q.id : 0})" class="toolbar-btn p-0.5 hover:text-rose-500" title="移出试卷">
+                            <button type="button" class="toolbar-btn paper-choice-tool" onclick="event.stopPropagation(); PaperChoices.edit(${q.id})">编辑试题</button>` : ''}
+                            <button onclick="event.stopPropagation(); window.removeFromCart(${q ? q.id : 0})" class="toolbar-btn p-0.5 hover:text-rose-500" title="移出试题篮">
                                 <i class="fa-solid fa-xmark"></i>
                             </button>
                         </div>
@@ -3253,7 +3248,7 @@
         restoreSolutionSpaceControlViewport(qid, anchorTop, activeDelta);
         const q = window.PaperStore.questionsMap[qid];
         const seqNum = (q && q.seq_num !== undefined) ? q.seq_num : qid;
-        if (window.showToast) window.showToast(`题目 #${seqNum} 留白高度设为 ${newSpace.toFixed(1)} cm`, 'info');
+        if (window.showToast) window.showToast(`试题 #${seqNum} 留白高度设为 ${newSpace.toFixed(1)} cm`, 'info');
     };
 
     window.setQuestionSolutionSpace = function (qid, value) {
@@ -3280,7 +3275,7 @@
         saveCartToStorage();
         window.renderPaperCanvas();
         if (window.showToast) {
-            window.showToast(`解答题全局留白设为 ${spaceVal} cm（点击 PDF 预览可即时生效）`, 'success');
+            window.showToast(`解答题全局留白设为 ${spaceVal} cm`, 'success');
         }
     };
 
@@ -3452,7 +3447,7 @@
             setTimeout(() => URL.revokeObjectURL(url), 30000);
         }
         try {
-            await window.BioAnalysis?.onExport?.(payload);
+            if (payload) await window.BioAnalysis?.onExport?.(payload);
         } catch (error) {
             console.error('Paper use record', error);
             window.showToast?.('已导出文件，点击“保存试卷”可补充用卷记录。', 'warning');
@@ -3476,7 +3471,7 @@
         const tab = preview ? window.open('', '_blank') : null;
         if (preview && !tab) {
             finishPaperAction(actionKey);
-            window.showToast?.('请允许浏览器打开预览窗口，或使用 PDF 下载按钮。', 'warning');
+            window.showToast?.('请允许浏览器打开预览窗口，或使用 “导出 PDF”。', 'warning');
             return;
         }
         setPdfTabLoadingState(tab, `${iconEmoji} ${targetName} PDF 生成中`, iconEmoji, `正在本机生成 ${targetName} 高清 PDF...`);
@@ -3484,7 +3479,7 @@
         try {
             if (!await ensurePaperCartReady(`导出${targetName} PDF`, expectedCartSignature)) {
                 if (tab && !tab.closed) {
-                    setPdfTabErrorState(tab, `${targetName} PDF 暂不可导出`, null, '已选题目尚未完整加载，请返回工作台重新加载。');
+                    setPdfTabErrorState(tab, `${targetName} PDF 暂不可导出`, null, '已选试题尚未完整加载，请返回工作台重新加载。');
                 }
                 return;
             }
@@ -3638,7 +3633,7 @@
             : report.source_candidate_count > 1 ? '题内候选片段（请逐处核对）'
             : report.source_match_line ? '题内候选片段' : '请核对这一处';
         const excerpt = report.error_excerpt
-            ? `<section class="section"><h2>${excerptLabel}</h2><pre class="overflow-auto whitespace-pre-wrap break-all">${escapeHtml(report.error_excerpt)}</pre><p>请在对应题目的编辑框中核对；此片段来自导出副本，题库原文尚未修改。</p></section>` : '';
+            ? `<section class="section"><h2>${excerptLabel}</h2><pre class="overflow-auto whitespace-pre-wrap break-all">${escapeHtml(report.error_excerpt)}</pre><p>请在对应试题的编辑框中核对；此片段来自导出副本，题库原文尚未修改。</p></section>` : '';
         const local = report.ai_used && (report.local_summary || report.local_cause || report.local_fixes)
             ? `<section class="section"><h2>编译日志确认的信息</h2><p>${escapeHtml(report.local_summary || '')}</p><p>${escapeHtml(report.local_cause || '')}</p><ol>${(report.local_fixes || []).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ol></section>` : '';
         const note = report.ai_note ? `<p>${escapeHtml(report.ai_note)}</p>` : '';
@@ -3666,7 +3661,7 @@
         const report = diagnostic || {};
         const fixes = Array.isArray(report.fixes) && report.fixes.length
             ? report.fixes
-            : ['返回题目编辑页，核对报错位置附近的公式或排版命令。'];
+            : ['返回试题编辑页，核对报错位置附近的公式或排版命令。'];
         const fixesHtml = fixes.map(item => `<li>${escapeHtml(item)}</li>`).join('');
         const sourceHtml = report.source_context
             ? `<details><summary>查看出错位置附近的 LaTeX 源码</summary><pre>${escapeHtml(report.source_context)}</pre></details>`
@@ -4104,10 +4099,17 @@
     let savedPaperLoadSequence = 0;
     let filteredPaperKeys=[];
     window.savedExportKeys=()=>filteredPaperKeys.slice();
+    window.resetSavedPaperFilters = function () {
+        for (const [id,value] of [['savedPaperSearch',''],['savedPaperType',''],['savedPaperSort','newest']]) {
+            const input = document.getElementById(id);
+            if (input) input.value = value;
+        }
+        window.filterSavedPapers();
+    };
     window.filterSavedPapers = function () {
         const container = document.getElementById('savedPapersListContainer');
         const countEl = document.getElementById('savedPaperTotalCount');
-        if (!container) return;
+        if (!container || !savedPaperRecords) return;
             const term = (document.getElementById('savedPaperSearch')?.value || '').trim().toLocaleLowerCase();
             const type = document.getElementById('savedPaperType')?.value || '';
             const sort = document.getElementById('savedPaperSort')?.value || 'newest';
@@ -4124,7 +4126,6 @@
                     <div class="records-empty-state ui-state ui-state-empty">
                         <span class="ui-state-icon" aria-hidden="true"><i class="fa-solid fa-box-open"></i></span>
                         <strong class="ui-state-title">${savedPaperRecords.length ? '没有匹配的试卷' : '暂无保存的试卷'}</strong>
-                        <span class="ui-state-description">${savedPaperRecords.length ? '请调整标题、类型或清空搜索条件。' : '在智能组卷中保存试卷后，会显示在这里。'}</span>
                     </div>
                 `;
                 return;
@@ -4149,8 +4150,8 @@
                 const questionCount = escapeHtml(String(paper.question_count ?? 0));
                 const title = escapeHtml(paper.title || '未命名试卷');
                 const subtitle = paper.subtitle
-                    ? `备注：${escapeHtml(paper.subtitle)}`
-                    : '暂无备注';
+                    ? escapeHtml(paper.subtitle)
+                    : '';
 
                 return `
                     <article class="saved-paper-card">
@@ -4167,20 +4168,20 @@
                             <button onclick="Campus.importScores('saved:${paperId}')">导入成绩</button>
                             <button onclick="Campus.results('', 'saved:${paperId}')">成绩分析</button>
                             <button onclick="ExportCenter.open('records',{paperKeys:['saved:${paperId}']})">导出</button>
-                            ${paper.mtf_only ? `<button onclick="MtfKey.download({paperKey:'saved:${paperId}'},this)" title="MTF 机读标准答案 · Excel">机读答案</button>` : ''}
+                            ${paper.mtf_only ? `<button onclick="MtfKey.download({paperKey:'saved:${paperId}'},this)" title="导出机读答案">机读答案</button>` : ''}
                         </div>
-                        <p class="saved-paper-card-note">${subtitle}</p>
+                        ${subtitle ? `<p class="saved-paper-card-note">${subtitle}</p>` : ''}
                         <div class="saved-paper-card-actions">
                             <button type="button" class="saved-paper-analysis-action" onclick="window.BioAnalysis.openPaper('saved:${paperId}')">
                                 <i class="fa-solid fa-chart-column" aria-hidden="true"></i><span>考点分析</span>
                             </button>
-                            <button type="button" class="saved-paper-load-action" onclick="loadSavedPaper(${paperId})" title="载入试卷至智能组卷工作区">
+                            <button type="button" class="saved-paper-load-action" onclick="loadSavedPaper(${paperId})" title="载入试卷">
                                 <i class="fa-solid fa-arrow-right-to-bracket" aria-hidden="true"></i><span>载入试卷</span>
                             </button>
-                            <button type="button" class="saved-paper-pdf-action" onclick="quickExportPaperPdf(${paperId})" title="快速编译 PDF">
+                            <button type="button" class="saved-paper-pdf-action" onclick="quickExportPaperPdf(${paperId})" title="导出 PDF">
                                 <i class="fa-solid fa-file-pdf" aria-hidden="true"></i><span>导出 PDF</span>
                             </button>
-                            <button type="button" class="saved-paper-delete-action" onclick="deleteSavedPaper(${paperId})" aria-label="删除试卷 ${title}" title="删除此保存试卷">
+                            <button type="button" class="saved-paper-delete-action" onclick="deleteSavedPaper(${paperId})" aria-label="删除试卷 ${title}" title="删除试卷">
                                 <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
                             </button>
                         </div>
@@ -4195,19 +4196,23 @@
         const countEl = document.getElementById('savedPaperTotalCount');
         if (!container) return;
 
+        // Keep the previous list out of exports while the server refreshes the records.
+        savedPaperRecords = null;
+        filteredPaperKeys = [];
+        const result = document.getElementById('savedPaperResultCount');
+        if (result) result.textContent = '';
         container.innerHTML = `
             <div class="records-loading-state ui-state ui-state-loading" role="status" aria-live="polite">
                 <span class="ui-state-icon" aria-hidden="true"><i class="fa-solid fa-spinner fa-spin"></i></span>
-                <strong class="ui-state-title">正在获取历史试卷</strong>
-                <span class="ui-state-description">已保存的试卷记录加载完成后会显示在这里。</span>
+                <strong class="ui-state-title">正在加载试卷</strong>
             </div>
         `;
 
         try {
             const res = await fetch('/api/papers');
             const data = await res.json();
-            if (data.status !== 'success' || !Array.isArray(data.data)) {
-                throw new Error(data.message || '无法读取历史试卷');
+            if (!res.ok || data.status !== 'success' || !Array.isArray(data.data)) {
+                throw new Error(data.message || '无法读取试卷');
             }
 
             if (sequence !== savedPaperLoadSequence) return;
@@ -4220,8 +4225,9 @@
             container.innerHTML = `
                 <div class="records-error-state ui-state ui-state-error" role="alert">
                     <span class="ui-state-icon" aria-hidden="true"><i class="fa-solid fa-circle-exclamation"></i></span>
-                    <strong class="ui-state-title">历史试卷加载失败</strong>
+                    <strong class="ui-state-title">试卷加载失败</strong>
                     <span class="ui-state-description">${escapeHtml(error.message || '请稍后重试')}</span>
+                    <button type="button" class="glass-btn" onclick="openSavedPapersModal()">重试</button>
                 </div>
             `;
         }
@@ -4231,7 +4237,7 @@
         const modal = document.getElementById('savedPapersModal');
         if (!modal) {
             if (window.PaperStore.activeWorkspace === 'records' && typeof window.selectWorkspace === 'function') {
-                window.selectWorkspace('paper', '智能组卷');
+                window.selectWorkspace('paper', '选题组卷');
             }
             return;
         }
@@ -4268,11 +4274,10 @@
                             <i class="fa-solid fa-folder-open"></i>
                         </div>
                         <div>
-                            <h3 id="savedPapersModalTitle" class="font-bold text-slate-800 dark:text-slate-100 text-base">历史试卷归档库</h3>
-                            <p class="text-xs text-slate-400">查看、一键载入还原或删除已保存的历史试卷记录</p>
+                            <h3 id="savedPapersModalTitle" class="font-bold text-slate-800 dark:text-slate-100 text-base">我的试卷</h3>
                         </div>
                     </div>
-                    <button type="button" data-modal-close onclick="closeSavedPapersModal()" aria-label="关闭历史试卷归档库" class="w-8 h-8 rounded-full hover:bg-slate-200/60 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 flex items-center justify-center transition-colors">
+                    <button type="button" data-modal-close onclick="closeSavedPapersModal()" aria-label="关闭我的试卷" class="w-8 h-8 rounded-full hover:bg-slate-200/60 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 flex items-center justify-center transition-colors">
                         <i class="fa-solid fa-xmark text-sm"></i>
                     </button>
                 </div>
@@ -4281,13 +4286,13 @@
                 <div class="p-6 overflow-y-auto flex-1 space-y-3" id="savedPapersListContainer">
                     <div class="text-center py-12 text-slate-400 font-sans text-xs">
                         <i class="fa-solid fa-spinner fa-spin text-xl text-brand-500 mb-2 block"></i>
-                        正在获取历史试卷列表...
+                        正在加载试卷列表...
                     </div>
                 </div>
 
                 <!-- Footer -->
                 <div class="px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50 flex items-center justify-between text-xs text-slate-400">
-                    <span>共保存 <strong id="savedPaperTotalCount" class="text-slate-700 dark:text-slate-200">0</strong> 份历史试卷</span>
+                    <span>共保存 <strong id="savedPaperTotalCount" class="text-slate-700 dark:text-slate-200">0</strong> 份试卷</span>
                     <button type="button" onclick="closeSavedPapersModal()" class="px-4 py-1.5 rounded-xl bg-slate-200 text-slate-700 hover:bg-slate-300 font-medium transition-colors dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
                         关闭窗口
                     </button>
@@ -4313,8 +4318,7 @@
                             <div class="w-14 h-14 mx-auto rounded-3xl bg-slate-100 dark:bg-slate-800 text-slate-300 dark:text-slate-600 flex items-center justify-center text-2xl mb-3">
                                 <i class="fa-solid fa-box-open"></i>
                             </div>
-                            <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">暂无保存的历史试卷</p>
-                            <p class="text-xs text-slate-400 mt-1">在组卷工作台中挑选题目后点击“保存试卷”即可归档在此处</p>
+                            <p class="text-sm font-semibold text-slate-500 dark:text-slate-400">暂无保存的试卷</p>
                         </div>
                     `;
                     return;
@@ -4341,23 +4345,23 @@
                                     <h4 class="font-bold text-slate-800 dark:text-slate-100 text-sm truncate group-hover:text-brand-600 transition-colors">${escapeHtml(p.title)}</h4>
                                 </div>
                                 <div class="flex items-center space-x-4 text-xs text-slate-400">
-                                    <span><i class="fa-solid fa-calculator text-[10px] mr-1 text-slate-400"></i>总分: <strong class="text-slate-600 dark:text-slate-300">${p.total_score}分</strong></span>
-                                    <span><i class="fa-solid fa-list-check text-[10px] mr-1 text-slate-400"></i>题目数: <strong class="text-slate-600 dark:text-slate-300">${p.question_count}题</strong></span>
+                                    <span><i class="fa-solid fa-calculator text-[10px] mr-1 text-slate-400"></i>总分 <strong class="text-slate-600 dark:text-slate-300">${p.total_score}分</strong></span>
+                                    <span><i class="fa-solid fa-list-check text-[10px] mr-1 text-slate-400"></i>题数 <strong class="text-slate-600 dark:text-slate-300">${p.question_count}题</strong></span>
                                     <span><i class="fa-regular fa-clock text-[10px] mr-1 text-slate-400"></i>${dateStr}</span>
                                 </div>
-                                ${p.subtitle ? `<p class="text-xs text-slate-400 mt-1 truncate italic">备注: ${escapeHtml(p.subtitle)}</p>` : ''}
+                                ${p.subtitle ? `<p class="text-xs text-slate-400 mt-1 truncate italic">副标题 ${escapeHtml(p.subtitle)}</p>` : ''}
                             </div>
                             <div class="flex items-center space-x-2 shrink-0">
                                 <button class="glass-btn" onclick="window.BioAnalysis.openPaper('saved:${Number(p.id)}')">考点分析</button>
-                                <button onclick="loadSavedPaper(${p.id})" class="saved-paper-load px-3 py-1.5 rounded-xl active:scale-95 text-white text-xs font-semibold shadow-sm transition-all flex items-center space-x-1" title="载入试卷至工作台">
+                                <button onclick="loadSavedPaper(${p.id})" class="saved-paper-load px-3 py-1.5 rounded-xl active:scale-95 text-white text-xs font-semibold shadow-sm transition-all flex items-center space-x-1" title="载入试卷">
                                     <i class="fa-solid fa-arrow-right-to-bracket text-[11px]"></i>
                                     <span>载入试卷</span>
                                 </button>
-                                <button onclick="quickExportPaperPdf(${p.id})" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-semibold shadow-sm transition-all flex items-center space-x-1" title="快速编译 PDF">
+                                <button onclick="quickExportPaperPdf(${p.id})" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-semibold shadow-sm transition-all flex items-center space-x-1" title="导出 PDF">
                                     <i class="fa-solid fa-file-pdf text-[11px]"></i>
-                                    <span>PDF</span>
+                                    <span>导出 PDF</span>
                                 </button>
-                                <button onclick="deleteSavedPaper(${p.id})" class="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors" title="删除此保存试卷">
+                                <button onclick="deleteSavedPaper(${p.id})" class="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors" title="删除试卷">
                                     <i class="fa-solid fa-trash-can text-xs"></i>
                                 </button>
                             </div>
@@ -4369,88 +4373,95 @@
             console.error(e);
             const container = document.getElementById('savedPapersListContainer');
             if (container) {
-                container.innerHTML = `<div class="text-center py-12 text-rose-500 text-xs">加载历史试卷失败: ${escapeHtml(e.message)}</div>`;
+                container.innerHTML = `<div class="text-center py-12 text-rose-500 text-xs">加载试卷失败: ${escapeHtml(e.message)}</div>`;
             }
         }
     };
 
+
+    let paperRequest = 0;
+    async function savedPaperDetail(id) {
+        const response = await fetch('/api/papers/' + Number(id), {cache:'no-store'});
+        const result = await response.json();
+        if (!response.ok || result.status !== 'success' || !result.data) {
+            throw Error(result.message || '试卷记录待刷新');
+        }
+        const paper = result.data;
+        if (!Array.isArray(paper.questions) || !paper.questions.length ||
+            paper.questions.some(item => !Number.isInteger(item?.question?.id) || item.id !== item.question.id)) {
+            throw Error('请核对试卷中的试题记录');
+        }
+        return paper;
+    }
+
     window.loadSavedPaper = async function (paperId) {
+        const store = window.PaperStore;
+        const workspace = store.activeWorkspace;
+        const sequence = ++paperRequest;
+        const signature = getPaperCartSignature();
         try {
-            window.PrintProof?.warm();
-            if (window.showToast) window.showToast('正在载入试卷数据...', 'info');
+            const paper = await savedPaperDetail(paperId);
+            if (sequence !== paperRequest || workspace !== store.activeWorkspace ||
+                !isPaperCartSnapshotCurrent(signature, '载入试卷')) return;
+            if (store.cart.length && !window.confirm(`载入《${paper.title}》将替换试题篮中的 ${store.cart.length} 题和当前排版。确认载入？`)) return;
 
-            const res = await fetch(`/api/papers/${paperId}`);
-            const data = await res.json();
-            if (data.status === 'success' && data.data) {
-                const paper = data.data;
+            // Build both parts first so a malformed record leaves the active paper intact.
+            const meta = {
+                ...paperMetadataPayload(paper),
+                title: paper.title || '未命名试卷',
+                subtitle: paper.subtitle || '',
+                paper_type: paper.paper_type || 'exam',
+                solution_space_default: paper.solution_space_default ?? (paper.paper_type === 'exam_19' ? 0 : 7)
+            };
+            const cart = paper.questions.map(({question,score,image_layouts,solution_space}) => ({
+                id: question.id,
+                score: score ?? 5,
+                saved_figure: {
+                    figure_align: getQuestionFigAlign(question, meta.paper_type),
+                    figure_align_custom: Boolean(question.figure_align_custom || question.custom_figure_align),
+                    figure_size: getQuestionFigSize(question)
+                },
+                image_layouts: image_layouts ?? question.image_layouts ?? {},
+                solution_space: solution_space ?? undefined
+            }));
+            store.meta = meta;
+            store.cart = cart;
+            for (const {question} of paper.questions) store.questionsMap[question.id] = question;
+            store.expandedAnswerIds.clear();
+            store.filters.tab = 'selected';
+            store.streamPagination.selected.page = 1;
+            store.cartQuestionLoad = {
+                loading: false, error: '', missingIds: [], confirmedMissingIds: [], failedIds: []
+            };
+            saveCartToStorage();
+            saveMetaToStorage();
 
-                // Update metadata
-                window.PaperStore.meta.title = paper.title || '未命名试卷';
-                window.PaperStore.meta.subtitle = paper.subtitle || '';
-                window.PaperStore.meta.paper_type = paper.paper_type || 'exam';
-                window.PaperStore.meta.section_order = normalizeSectionOrder(paper.section_order);
-                window.PaperStore.meta.show_notice = paper.show_notice !== false;
-                window.PaperStore.meta.show_secret = paper.show_secret !== false;
-                window.PaperStore.meta.layout = readPaperLayout(paper);
-                window.PaperStore.meta.solution_space_default = paper.solution_space_default ?? (paper.paper_type === 'exam_19' ? 0 : 7);
-
-                // Rebuild cart & questionsMap
-                window.PaperStore.cart = [];
-                if (paper.questions && paper.questions.length > 0) {
-                    paper.questions.forEach(item => {
-                        const qObj = item.question;
-                        window.PaperStore.questionsMap[qObj.id] = qObj;
-                        window.PaperStore.cart.push({
-                            id: qObj.id,
-                            score: item.score ?? 5,
-                            saved_figure: {
-                                figure_align: getQuestionFigAlign(qObj, paper.paper_type),
-                                figure_align_custom: Boolean(qObj.figure_align_custom || qObj.custom_figure_align),
-                                figure_size: getQuestionFigSize(qObj)
-                            },
-                            image_layouts: item.image_layouts ?? qObj.image_layouts ?? {},
-                            solution_space: item.solution_space ?? undefined
-                        });
-                    });
-                }
-                window.PaperStore.streamPagination.selected.page = 1;
-                window.PaperStore.cartQuestionLoad = {
-                    loading: false,
-                    error: '',
-                    missingIds: [],
-                    confirmedMissingIds: [],
-                    failedIds: []
-                };
-                saveCartToStorage();
-                saveMetaToStorage();
-
-                // Close through the shared manager so background inert/aria state is restored.
-                window.closeSavedPapersModal();
-
-                // Re-render UI
-                if (typeof window.renderPaperWorkspace === 'function') {
-                    await window.renderPaperWorkspace();
-                }
-                if (window.showToast) window.showToast(`已成功载入试卷: 《${paper.title}》`, 'success');
+            if (document.getElementById('savedPapersModal')) window.closeSavedPapersModal();
+            if (workspace !== 'paper' && typeof window.selectWorkspace === 'function') {
+                await window.selectWorkspace('paper', '选题组卷');
             } else {
-                if (window.showToast) window.showToast(data.message || '载入试卷失败', 'error');
+                await window.renderPaperWorkspace();
             }
-        } catch (e) {
-            console.error('Load paper failed:', e);
-            if (window.showToast) window.showToast('载入试卷请求失败', 'error');
+            if (sequence === paperRequest && store.activeWorkspace === 'paper') {
+                scrollPaperQuestionStreamToTop();
+                window.showToast?.(`已载入《${meta.title}》`, 'success');
+            }
+        } catch (error) {
+            if (sequence === paperRequest) window.showToast?.(error.message || '载入试卷失败', 'error');
         }
     };
 
     window.deleteSavedPaper = async function (paperId) {
-        if (!confirm('确定要删除这份历史试卷记录吗？（不会影响题库中的题目数据）')) return;
+        if (!confirm('删除这份试卷记录？题库中的试题将保留。')) return;
 
         try {
             const res = await fetch(`/api/papers/${paperId}`, { method: 'DELETE' });
             const data = await res.json();
             if (data.status === 'success') {
-                if (window.showToast) window.showToast('历史试卷已删除', 'success');
+                if (window.showToast) window.showToast('试卷已删除', 'success');
                 window.BioAnalysis?.refreshUsage();
-                window.openSavedPapersModal();
+                if (document.getElementById('recordsWorkspaceSection')) await renderSavedPapersWorkspace();
+                else if (document.getElementById('savedPapersModal')) await window.openSavedPapersModal();
             } else {
                 if (window.showToast) window.showToast(data.message || '删除失败', 'error');
             }
@@ -4461,10 +4472,7 @@
     };
 
     window.savedExportPayload = async function(id) {
-        const response=await fetch('/api/papers/'+Number(id));
-        const result=await response.json();
-        if (!response.ok || !result.data) throw Error('试卷记录待刷新');
-        const paper=result.data;
+        const paper=await savedPaperDetail(id);
         return {...paperMetadataPayload(paper),target:'paper',questions:savedExportItems(paper)};
     };
     function savedExportItems(paper) {
@@ -4481,43 +4489,28 @@
     }
     window.quickExportPaperPdf = async function (paperId) {
         const actionKey = `saved-pdf:${paperId}`;
-        if (!beginPaperAction(actionKey, '导出历史试卷 PDF')) return;
+
+        if (!beginPaperAction(actionKey, '导出 PDF')) return;
         try {
-            const res = await fetch(`/api/papers/${paperId}`);
-            const data = await res.json();
-            if (data.status === 'success' && data.data) {
-                const paper = data.data;
-                const cartQuestions = savedExportItems(paper);
-                const tab = window.open('', '_blank');
-                setPdfTabLoadingState(tab, '📄 试卷 PDF 生成中', '📄', `正在本机生成《${paper.title}》高清 PDF...`);
-
-                const pdfRes = await fetch('/api/paper/export/pdf', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        ...paperMetadataPayload(paper),
-                        target: 'paper',
-                        questions: cartQuestions
-                    })
-                });
-
-                if (pdfRes.ok && pdfRes.headers.get('content-type')?.includes('application/pdf')) {
-                    const blob = await pdfRes.blob();
-                    const url = URL.createObjectURL(blob);
-                    if (tab && !tab.closed) {
-                        tab.location.href = url;
-                    }
-                } else {
-                    let errorData = {};
-                    try { errorData = await pdfRes.json(); } catch (e) {}
-                    if (tab && !tab.closed) {
-                        setPdfTabErrorState(tab, '试卷 PDF 编译失败', errorData.diagnostic, errorData.message || '编译 PDF 失败');
-                    }
-                    if (window.showToast) window.showToast(errorData.message || '编译 PDF 失败', 'error');
-                }
+            const payload = await window.savedExportPayload(paperId);
+            const res = await fetch('/api/paper/export/pdf', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            if (!res.ok || !res.headers.get('content-type')?.includes('application/pdf')) {
+                const detail = await res.json().catch(() => ({}));
+                throw Error(paperExportErrorMessage(res, detail, '导出 PDF 失败'));
             }
-        } catch (e) {
-            console.error('Quick export PDF failed:', e);
+            const blob = await res.blob();
+            if (!blob.size) throw Error('PDF 文件为空，请重试');
+            const title = (payload.title || '').trim().replace(/[/\\?%*:|"<>]/g, '_') || '试卷';
+            // The source is already saved. Preserve that record when downloading it again.
+            if (await downloadPaperArtifact(null, blob, title + '.pdf', true)) {
+                window.showToast?.('试卷 PDF 已导出', 'success');
+            }
+        } catch (error) {
+            window.showToast?.(error.message || '导出 PDF 失败', 'error');
         } finally {
             finishPaperAction(actionKey);
         }
@@ -4555,7 +4548,7 @@
     }
 
     function getQuestionTypeCn(type) {
-        if (!type) return '题目';
+        if (!type) return '试题';
         if (window.systemMetadata && Array.isArray(window.systemMetadata.question_types)) {
             const found = window.systemMetadata.question_types.find(t => t && t.value === type && typeof t.label === 'string' && t.label.trim());
             if (found) return found.label;
@@ -4769,7 +4762,7 @@
         const q = window.PaperStore.questionsMap[qid];
         if (!q) return;
         if (typeof window.isQuestionSaveInFlight === 'function' && window.isQuestionSaveInFlight()) {
-            if (window.showToast) window.showToast('题目正在保存，请稍候再调整插图排版。', 'info');
+            if (window.showToast) window.showToast('试题正在保存，请稍候再调整插图排版。', 'info');
             return;
         }
 
@@ -4857,7 +4850,7 @@
                 ? currentQuestion.seq_num
                 : qid;
             if (window.showToast) {
-                window.showToast(`已调整题目 #${seqNum} 插图：${alignLabels[writeState.confirmed.figure_align]} · ${FIGURE_SIZE_LABELS[writeState.confirmed.figure_size]}`, 'success');
+                window.showToast(`已调整试题 #${seqNum} 插图：${alignLabels[writeState.confirmed.figure_align]} · ${FIGURE_SIZE_LABELS[writeState.confirmed.figure_size]}`, 'success');
             }
         })
         .catch(err => {
@@ -4958,7 +4951,6 @@
             <div class="mt-1 border-t border-slate-100 px-1 pt-2 dark:border-slate-700">
                 <div class="mb-1 flex items-center justify-between px-1 text-[10px] text-slate-400">
                     <span>尺寸</span>
-                    <span>${currentAlign === 'right' ? '中/大图自动改为下方居右' : '下方布局生效'}</span>
                 </div>
                 <div class="flex items-center gap-1">
                     ${FIGURE_SIZE_VALUES.map(size => `
@@ -5154,7 +5146,7 @@
 
     window.applyPaperProofLayout = function (sheet, proof) {
         const badge = document.querySelector('.paper-live-badge');
-        if (badge) badge.textContent = '连续编辑 · ' + proof.page_count + ' 页';
+        if (badge) badge.textContent = '调整排版 · ' + proof.page_count + ' 页';
         sheet.querySelectorAll('[data-paper-total-pages]').forEach(node => {
             node.textContent = String(proof.page_count);
         });
@@ -5225,8 +5217,7 @@
                 ${options.map(([align, label]) => `<button type="button" data-align="${align}"
                     aria-pressed="${initialAlign === align}">${label}</button>`).join('')}
                 <button type="button" data-image-auto>自动宽度</button>
-            </div>
-            <p>按原比例缩放，宽度适应所在栏。随本卷保存。</p>`;
+            </div>`;
         document.body.appendChild(popover);
         const range = popover.querySelector('input[type="range"]');
         const number = popover.querySelector('input[type="number"]');
@@ -5483,7 +5474,7 @@
                     : 'data-safe-image-open="true" role="button" tabindex="0" aria-haspopup="dialog" title="点击放大查看"';
             const imgsHtml = imgSrcList.map((src, idx) => {
                 const controlAttrs = imageControls(idx);
-                return `<img src="${window.MathBankSafe.escapeAttribute(src)}" alt="题目配图 ${idx + 1}" class="${imgClass}" style="${imageStyle}" ${sizingAttrs} ${controlAttrs} loading="lazy" decoding="async">`;
+                return `<img src="${window.MathBankSafe.escapeAttribute(src)}" alt="试题配图 ${idx + 1}" class="${imgClass}" style="${imageStyle}" ${sizingAttrs} ${controlAttrs} loading="lazy" decoding="async">`;
             }).join('');
 
             const btnHtml = showControls ? `
@@ -5524,7 +5515,7 @@
                     const rightImgClass = showControls
                         ? 'paper-figure-image max-w-full object-contain rounded-lg border border-slate-200 shadow-sm cursor-pointer hover:ring-2 hover:ring-brand-500 hover:scale-[1.02] transition-all inline-block'
                         : 'paper-figure-image max-w-full object-contain rounded-lg border border-slate-200 shadow-sm inline-block';
-                    return `<img src="${window.MathBankSafe.escapeAttribute(src)}" alt="题目配图 ${idx + 1}" class="${rightImgClass}" style="${figureImageStyle(rightDimensions)}" data-figure-size="${figSize}" data-figure-align="right" data-figure-image-count="${imgSrcList.length}" ${controlAttrs} loading="lazy" decoding="async">`;
+                    return `<img src="${window.MathBankSafe.escapeAttribute(src)}" alt="试题配图 ${idx + 1}" class="${rightImgClass}" style="${figureImageStyle(rightDimensions)}" data-figure-size="${figSize}" data-figure-align="right" data-figure-image-count="${imgSrcList.length}" ${controlAttrs} loading="lazy" decoding="async">`;
                 }).join('');
 
                 const rightImgControlHtml = `

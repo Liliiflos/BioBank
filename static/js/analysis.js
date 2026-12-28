@@ -78,6 +78,8 @@
     }
     async function show() {
         const revision = ++generation;
+        clearTimeout(searchTimer);
+        bodyRequest?.abort();
         if (chooseOriginals || requestedKey) { resetQuestions(); questionMode = false; }
         el('anStatus').textContent = '正在读取试卷…';
         el('anReport').hidden = true;
@@ -100,12 +102,12 @@
                 el('anKeyword').value = '';
                 el('anDiscipline').value = '';
             } else if (requestedKey) {
-                selected = papers.filter(paper => paper.key === requestedKey);
+                selected = papers.filter(paper => paper.key === requestedKey && paper.count);
                 requestedKey = null;
                 el('anKeyword').value = '';
                 el('anDiscipline').value = '';
             } else if (selected) {
-                selected = papers.filter(paper => selected.some(entry => entry.key === paper.key));
+                selected = papers.filter(paper => paper.count && selected.some(entry => entry.key === paper.key));
             } else {
                 selected = papers.filter(paper => paper.kind === 'source' && paper.count).slice(-5);
                 if (!selected.length) selected = papers.filter(paper => paper.count).slice(-1);
@@ -135,7 +137,7 @@
         el('anChoose').textContent = open ? '收起选卷' : '选择试卷';
     }
     const choiceRows = new WeakMap();
-    const groupHeadings = [['source','原卷'],['saved','已保存试卷'],['cart','正在组卷']]
+    const groupHeadings = [['source','原卷'],['saved','我的试卷'],['cart','当前试题篮']]
         .map(([type,title])=>[type,make('h3',title)]);
     function choiceRow(paper) {
         if (!choiceRows.has(paper)) {
@@ -171,7 +173,7 @@
                 `${label(paper)} ${paper.year || ''}`.toLowerCase().includes(query));
         matching = visible.filter(p=>p.count);
         el('anOriginals').textContent = matching.length>30 ?
-            (picker?.snapshot().sort ? '选中前 30 份' : '选中最近 30 份') : '选中筛选结果（'+matching.length+'）';
+            (picker?.snapshot().sort ? '选中前 30 份' : '选中最近 30 份') : '全选结果（'+matching.length+'）';
         el('anOriginals').disabled = !matching.length;
         for (const [type, heading] of groupHeadings) {
             const inGroup = visible.filter(paper=>paper.kind===type);
@@ -190,6 +192,7 @@
         if (searchTimer) clearTimeout(searchTimer);
         bodyRequest?.abort();
         if (!returnView) questionFilter.page = 0;
+        el('anClear').disabled = !selected.length;
         el('anSelectedCount').textContent = `已选 ${selected.length} 份`;
         el('anSelected').replaceChildren(...selected.map(paper => {
             const chip = action('', () => {
@@ -207,7 +210,7 @@
         if (!selected.length) {
             returnView=null;
             togglePicker(true);
-            el('anStatus').textContent = '选择一份试卷查看分布，选择多份试卷比较变化。';
+            el('anStatus').textContent = '';
             return;
         }
         focus = returnView?.focus||null;
@@ -317,12 +320,6 @@
         const split = dimension !== 'papers';
         const columns = split ? breakdown(dimension, rows.flatMap(r => r.cells.flatMap(c => c.questions))) : [];
         el('anTableTitle').textContent = levelNames[depth] + (split ? '交叉统计' : multi ? '分布与变化' : '分布');
-        el('anHelp').textContent = split
-            ? '占比按本行' + (metric === 'score' ? '已标分值' : '题数') + '计算。' +
-                (dimension === 'cross' ? '各列为同题涉及的其他学科，跨科题可在多列出现。'
-                    : dimension === 'features' ? '图表题、组题和跨学科题可重叠。' : '')
-            : (metric === 'score' ? '占比按各卷已标分值计算。' : '占比按各卷在库题数计算。') +
-                (role !== 'primary' ? '同一题在各考点分别计入。' : '');
         const header = make('tr');
         header.append(make('th', levelNames[depth]));
         if (split) {
@@ -433,6 +430,7 @@
         return field.value;
     }
     function renderQuestions() {
+        clearTimeout(searchTimer);
         const f = questionFilter;
         el('anQRole').value = f.role;
         el('anQSearch').value = f.query;
@@ -458,7 +456,7 @@
             topicSearch.get(code)?.some(term => term.includes(query)))));
         const included = f.codes.length ? new Set(f.codes) : found;
         const restricted = !!(f.subject || f.section || f.codes.length || query);
-        el('anQSearch').placeholder = f.codes.length ? '查找更多知识点' : '名称、编号或别名';
+        el('anQSearch').placeholder = f.codes.length ? '搜索更多知识点' : '名称、编号或别名';
         filterChoices('anQTopic', found.size ? (f.codes.length ? '添加知识点' : '全部匹配')+'（'+found.size+' 项）' : '匹配 0 项', found);
         const tagList = el('anQTags');
         tagList.replaceChildren(...f.codes.map(code => action((names.get(code)||code)+'（'+(all.get(code)||0)+'） ×', () => {
@@ -466,7 +464,6 @@
             f.page = 0;
             renderQuestions();
         },'an-chip')));
-        if (f.codes.length > 1) tagList.prepend(make('small','匹配任一项'));
         questionMatches = [];
         for (const q of occurrences) {
             const hits = topics(q).filter(t => included.has(t.id));
@@ -486,10 +483,10 @@
         const basket = new Set((window.PaperStore?.cart || []).map(q=>Number(q.id)));
         const needed = new Set(questionMatches.filter(q=>!basket.has(q.id)).map(q=>q.id));
         el('anQAdd').disabled = !needed.size;
-        el('anQAdd').textContent = needed.size ? '全部入篮（'+needed.size+'）' : questionMatches.length ? '已全部入篮' : '全部入篮';
+        el('anQAdd').textContent = needed.size ? '全部加入试题篮（'+needed.size+'）' : questionMatches.length ? '已加入试题篮' : '全部加入试题篮';
         for (const button of el('anQList').querySelectorAll('[data-add-id]')) {
             button.disabled = basket.has(Number(button.dataset.addId));
-            button.textContent = button.disabled ? '已在试题篮' : '加入试题篮';
+            button.textContent = button.disabled ? '已加入试题篮' : '加入试题篮';
         }
     }
     function addMatches(questions) {
@@ -501,7 +498,7 @@
         const card = make('article', null, 'studio-panel');
         const head = make('div', null, 'an-q-head');
         head.append(make('strong', label(row.paper)+' · 第 '+row.number+' 题'));
-        head.append(action('题库原题', () => window.Campus.question(row.id)));
+        head.append(action('查看试题', () => window.Campus.question(row.id)));
         const add = action('加入试题篮', () => addMatches([row]), 'an-chip');
         add.dataset.addId = row.id;
         head.append(add);
@@ -510,14 +507,14 @@
             if (text) tags.append(make('span',text));
         }
         for (const topic of row.topics) {
-            const tag = make('span', (topic.role==='primary'?'主':'次')+' · '+(names.get(topic.id)||topic.id),
+            const tag = make('span', (topic.role==='primary'?'主考点':'次考点')+' · '+(names.get(topic.id)||topic.id),
                 row.hits.includes(topic)?'an-hit':'');
             tag.title = topic.id+' · '+(descriptions.get(topic.id)||'');
             tags.append(tag);
         }
         card.append(head,tags);
         if (!body) {
-            card.append(make('p','请刷新试卷，查看最新题目。'));
+            card.append(make('p','请刷新试卷，查看最新试题。'));
             return card;
         }
         const options = {includeImages:true, imageLayouts:body.image_layouts};
@@ -527,8 +524,10 @@
         if (body.answer_markdown) {
             const answer = make('details',null,'bio-original-answer');
             const analysis = make('div',null,'preview-box');
-            answer.append(make('summary','答案与解析'),analysis);
+            const caption = make('summary','查看答案');
+            answer.append(caption,analysis);
             answer.ontoggle = () => {
+                caption.textContent = answer.open ? '收起答案' : '查看答案';
                 if (answer.open && !analysis.childNodes.length)
                     window.renderQuestionPreviewContent(analysis,body.answer_markdown,options);
             };
@@ -560,7 +559,7 @@
             next.disabled = f.page+1 >= pages;
             pager.append(prev,make('span',(f.page+1)+' / '+pages),next);
         }
-        list.replaceChildren(make('p',page.length?'正在读取试题…':'当前条件匹配 0 题，可切换考点范围或清空条件。','studio-panel'));
+        list.replaceChildren(make('p',page.length?'正在读取试题…':'匹配 0 题','studio-panel'));
         updateCartButtons();
         if (!page.length) return;
         try {
@@ -594,6 +593,10 @@
         clearTimeout(searchTimer);
         bodyRequest?.abort();
         el('anQAdd').disabled = el('anExport').disabled = true;
+        el('anQTopic').disabled = true;
+        // Keep the panel and pagination tied to this filter while the latest
+        // search is still pending. Old rows can otherwise add unrelated items.
+        for (const id of ['anQList','anQPage','anQBottom','anQCount']) el(id).replaceChildren();
         searchTimer = setTimeout(renderQuestions,150);
     };
     el('anQTopic').onchange = () => {
@@ -725,7 +728,7 @@
                 button.onclick = () => { graph = button.dataset.graph; draw(); };
             }
             main.replaceChildren();
-            if (!items.length) main.append(make('div', '选择有题目的考点查看分布', 'an-empty'));
+            if (!items.length) main.append(make('div', '匹配 0 题', 'an-empty'));
             else if (view === 'trend') drawTrend(main, sets, title, items, metric, unit);
             else drawRing(main, title, items, metric, unit, view);
         }
@@ -734,7 +737,7 @@
     function drawRing(main, title, items, metric, unit, view) {
         const total = amountOf(items, metric);
         if (!total) {
-            main.append(make('div', '本组题目待定分，可切换至题数查看分布', 'an-empty'));
+            main.append(make('div', '分值待定', 'an-empty'));
             return;
         }
         const columns = breakdown(view, items);
@@ -892,18 +895,18 @@
                     const record = make('article');
                     const date = paper.created_at ? new Date(paper.created_at).toLocaleDateString('zh-CN') : '';
                     record.append(make('strong', paper.title), make('span', `${date} · 第 ${paper.position} 题 · ${paper.score} 分`),
-                        action('查看分析', () => { dialog.close(); openPaper(`saved:${paper.id}`); }),
+                        action('考点分析', () => { dialog.close(); openPaper(`saved:${paper.id}`); }),
                         action('载入试卷', () => { dialog.close(); window.resumeSavedPaper(paper.id); }));
                     dialog.append(record);
                 }
             } catch (error) { showToast(error.message, 'error'); }
         }, 'bio-usage');
         button.dataset.usageId = id;
-        const scoreButton = action('小题成绩', async event => {
+        const scoreButton = action('小题分', async event => {
             event.stopPropagation();
             try {
                 const {records} = await read('/api/results/question/' + id);
-                const dialog = panel('小题成绩', '题库 #' + id + ' · ' + records.length + ' 份关联成绩');
+                const dialog = panel('小题分', '题库 #' + id + ' · ' + records.length + ' 份关联成绩');
                 for (const r of records) {
                     const record = make('article');
                     const text = r.count ? r.count+' 人 · 均分 '+Campus.fmt(r.mean)+' / '+Campus.fmt(r.score)+(r.rate==null?'':' · 得分率 '+Campus.fmt(r.rate)+'%') : '仅总分';
@@ -982,7 +985,7 @@
         const result = await response.json();
         if (!response.ok || result.status !== 'success') throw Error(result.message || '请补存本卷。');
         await refreshUsage();
-        if (!result.reused) window.showToast?.('已将本卷加入试卷记录。', 'success');
+        if (!result.reused) window.showToast?.('已保存至“我的试卷”。', 'success');
     }
     function compareOriginals(ids) {
         comparePapers((ids||[]).map(id=>'source:'+id));

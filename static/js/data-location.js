@@ -16,9 +16,15 @@
         b.onclick = run;
         return b;
     }
+    function unlockForm() {
+        view.querySelectorAll('input,button').forEach(n=>{n.disabled=false;});
+        const apply=byId('storageApply');
+        if (apply) apply.disabled=!byId('storagePath').value.trim();
+    }
     function busy(yes, message='') {
         view.setAttribute('aria-busy', String(yes));
-        view.querySelectorAll('input,button').forEach(n => { n.disabled = yes; });
+        if (yes) view.querySelectorAll('input,button').forEach(n => { n.disabled=true; });
+        else unlockForm();
         notice.classList.remove('is-success');
         notice.textContent = message;
         notice.classList.toggle('is-info',yes);
@@ -88,7 +94,7 @@
         dlg.append(el('strong','接入同步题库'),el('p',result.path,'storage-dir'));
         if (result.counts) dlg.append(counts(result));
         dlg.append(el('p','文件校验通过。目录保留了上次运行标记' + (when ? '（'+when+'）' : '') + '。'),
-            el('p','接入后使用此目录的题目、成绩和设置，原目录保留原有资料。'), label, actions);
+            el('p','接入后使用此目录的试题、成绩和设置，原目录保留原有资料。'), label, actions);
         return new Promise(resolve => {
             actions.append(button('取消',()=>dlg.close('cancel')),
                            confirm);
@@ -107,7 +113,7 @@
     async function waitForSwitch(path, modal) {
         remember(path);
         let stopped=false;
-        modal.update('正在切换数据文件夹',path,'正在保存资料。题库将自动重启、核验文件并刷新本页。');
+        modal.update('正在切换数据文件夹',path,'正在保存数据并重启题库…');
         for (let n=0;n<1800;n++) {
             await delay(n<12 ? 800 : 2000);
             try {
@@ -123,7 +129,7 @@
                 if (!stopped && n>40) break;
             } catch {
                 if (!stopped) modal.update('正在准备目标目录',path,
-                    '正在复制或核验题库、图片和设置。大型题库可能需要几分钟，完成后将自动显示实际使用的目录。');
+                    '正在复制并核验数据…');
                 stopped=true;
             }
         }
@@ -132,12 +138,13 @@
 
     let switching=false;
     async function change(payload, resume=false) {
-        if (switching) return;
+        if (switching || exporting) return;
         switching=true;
+        byId('storageExport').disabled=true;
         busy(true);
         let modal, monitor, polling=false;
         const update = path => {
-            modal?.update('正在核验所选目录',path,'正在核对题库分块、图片、成绩和设置。首次接入时会在本机重建查询缓存，大型题库可能需要几分钟。');
+            modal?.update('正在核验所选目录',path,'正在核验数据并准备索引…');
             const input=byId('storagePath');
             if (input) input.value=path;
         };
@@ -145,7 +152,7 @@
             await BioPreferences.flush();
             modal=progress();
             if (payload.browse) {
-                modal.update('请选择数据文件夹','','在 Windows 窗口中选择文件夹，点击「选择文件夹」后自动保存并切换。');
+                modal.update('请选择数据文件夹','','');
                 monitor=setInterval(async()=>{
                     if (polling) return;
                     polling=true;
@@ -195,15 +202,14 @@
             monitor=null;
             modal?.close();
             switching=false;
+            byId('storageExport').disabled=false;
             view.setAttribute('aria-busy','false');
-            view.querySelectorAll('button,input').forEach(n=>{n.disabled=false;});
+            unlockForm();
         }
     }
     function render(state) {
         byId('activePath').textContent = state.path;
         byId('storageState').textContent = state.pending ? '下次启动切换' : state.external ? '自选位置' : '默认位置';
-        byId('storageImageDir').textContent = state.imagePath || 'images';
-        byId('storageMetadata').textContent = (state.imagePath === 'static/uploads' ? 'data_backup/' : '') + 'custom_metadata.json';
         const folder = byId('storageOpen'), copy = byId('storageCopy');
         folder.disabled = copy.disabled = false;
         folder.onclick = async () => {
@@ -234,7 +240,6 @@
             box.append(el('strong','已保存 · ' + (copyData?'将复制当前资料到':'将使用此目录的已有资料')),
                 el('p',state.pending.path,'storage-dir'));
             if (state.plan) box.append(counts(state.plan));
-            box.append(el('p','重启后生效。也可以稍后双击启动脚本切换。当前文件夹将保留原有资料。'));
             const actions = el('div','','storage-actions');
             actions.append(button('立即切换并重启', () => change({path:state.pending.path},true), true),
                 button('取消切换', async () => {
@@ -251,30 +256,39 @@
             input.type = 'text';
             input.spellcheck = false;
             input.autocomplete = 'off';
-            input.placeholder = '例如 D:\\同步盘\\生物题库';
+            input.placeholder = '输入文件夹路径';
             input.value=state.attempted || '';
-            input.oninput=()=>{notice.textContent='';};
-            const select = (browse=false) => change(browse ? {browse:true} : {path:input.value.trim()});
+            const select = (browse=false) => {
+                if (browse) return change({browse:true});
+                const path = input.value.trim().replace(/^"(.+)"$/, '$1').trim();
+                if (!path) return input.focus();
+                input.value = path;
+                return change({path});
+            };
             input.onkeydown=e=>{
                 if(e.key==='Enter'&&!e.isComposing){e.preventDefault();select();}
             };
             const row=el('div','','storage-path');
-            row.append(input,button('浏览并切换…',()=>select(true),true),button('切换到此路径',()=>select()));
+            const apply=button('切换到此路径',()=>select());
+            apply.id='storageApply';
+            input.oninput=()=>{
+                notice.textContent='';
+                apply.disabled=!input.value.trim();
+            };
+            apply.disabled=!input.value.trim();
+            row.append(input,button('浏览并切换…',()=>select(true),true),apply);
             if(state.external) row.append(button('使用默认数据文件夹',()=>{
                 input.value=state.defaultPath;
                 select();
             }));
-            view.append(label,row,el('p','选定后自动保存并重启。选择空目录会复制当前资料，选择含 biobank.json 的目录会打开其中的题库。原文件夹保留原有资料。','storage-help'));
+            view.append(label,row);
         }
-        const guide = el('div','','storage-guide');
-        guide.append(el('i','','fa-solid fa-arrows-rotate'),el('p',
-            '换电脑时，请先点左下角「关闭题库」并确认，等同步工具完成整个目录的同步，再在另一台电脑上打开。每次使用一台电脑编辑。'));
-        view.append(guide);
     }
 
     async function open() {
         if (switching) return;
         window.dispatchEvent(new Event('biobank:settings-open'));
+        if (exporting && view.childElementCount) return;
         const state = await step('正在读取数据位置…',() => request());
         if (!state || switching) return;
         if (state.instance && state.instance!==window.__serverInstanceId) {
@@ -283,6 +297,7 @@
             return;
         }
         render(state);
+        if (exporting) view.querySelectorAll('input,button').forEach(n=>{n.disabled=true;});
         let requested;
         try { requested=sessionStorage.getItem(resultKey); } catch { return; }
         if (requested) {
@@ -297,8 +312,10 @@
     }
     let exporting = false;
     async function exportAll(source) {
+        if (switching) return;
         if (exporting) return window.showToast?.('正在打包全部数据…','info');
         exporting = true;
+        view.querySelectorAll('input,button').forEach(n=>{n.disabled=true;});
         const status = byId('storageExportStatus');
         if (source) source.disabled = true;
         try {
@@ -320,6 +337,7 @@
         } finally {
             if (source) source.disabled = false;
             exporting = false;
+            unlockForm();
         }
     }
     window.DataLocation = {open, exportAll};

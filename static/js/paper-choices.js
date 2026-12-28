@@ -52,13 +52,13 @@
                 <button type="button" id="pcClose" aria-label="关闭换题窗口"><i class="fa-solid fa-xmark"></i></button>
             </header>
             <section class="pc-tools">
-                <input id="pcFilter" type="search" placeholder="查找题干、考点、年份或 #题号" aria-label="搜索候选题目" autofocus>
+                <input id="pcFilter" type="search" placeholder="题干、知识点、年份或 #题号" aria-label="搜索候选试题" autofocus>
                 <select id="pcScope" aria-label="匹配范围">
                     <option value="4">全部候选</option><option value="0">同主考点</option>
                     <option value="1">有共同考点</option><option value="2">共同考点或同专题</option>
                 </select>
-                <label><input id="pcKind" type="checkbox">只看同题型</label>
-                <label><input id="pcDifficulty" type="checkbox">只看同难度</label>
+                <label><input id="pcKind" type="checkbox">同题型</label>
+                <label><input id="pcDifficulty" type="checkbox">同难度</label>
                 <div id="pcSources"></div>
             </section>
             <section class="pc-body">
@@ -93,10 +93,10 @@
             resetPreview();
             selectedRow = button;
             button.setAttribute('aria-pressed', 'true');
-            const {q, shared, sameType} = match;
+            const {q, shared} = match;
             const request = new AbortController();
             detailRequest = request;
-            preview.textContent = '正在读取题目…';
+            preview.textContent = '正在读取试题…';
             preview.scrollTop = 0;
             try {
                 const question = await get(`/api/questions/${q.id}`, request.signal);
@@ -109,9 +109,6 @@
                     tags.append(node('span', `${label} · ${title(code)}`, shared.includes(code) ? 'pc-shared' : ''));
                 }
                 preview.append(tags);
-                if (!sameType || q.group || origin.group) {
-                    preview.append(node('p', '保留题篮位置和分值，卷面按题型和共用材料重新编排。', 'pc-note'));
-                }
                 const render = text => {
                     const content = node('div', '', 'preview-box');
                     preview.append(content);
@@ -140,9 +137,9 @@
             resetPreview();
             list.replaceChildren();
             list.scrollTop = 0;
-            status.textContent = `${filtered.length} 道候选 · 同一匹配层级内优先同题型`;
+            status.textContent = `${filtered.length} 道候选试题`;
             if (!filtered.length) {
-                preview.textContent = matches.length ? '当前条件匹配 0 题，请调整范围或搜索词。' : '题篮已包含全部可选题目。';
+                preview.textContent = matches.length ? '匹配 0 题' : '全部试题已加入试题篮';
                 return;
             }
             const fragment = document.createDocumentFragment();
@@ -169,7 +166,7 @@
         apply.onclick = () => {
             if (!detail) return;
             if (!window.replacePaperCartItem(id, detail)) {
-                status.textContent = '题篮已更新，请重新打开换题窗口。';
+                status.textContent = '试题篮已更新，请重新换题。';
                 apply.disabled = true;
                 return;
             }
@@ -183,7 +180,7 @@
             .then(([data, tree]) => {
                 if (!dialog.open) return;
                 origin = data.items.find(item => item.id === id);
-                if (!origin) throw Error('原题已变更，请刷新题篮。');
+                if (!origin) throw Error('试题已更新，请刷新试题篮。');
                 sourcePicker = window.BioSources.mount(byId('Sources'), {
                     sources:data.source_catalog ?? [...new Set(data.items.map(q=>q.source).filter(Boolean))],onChange:refresh
                 });
@@ -205,7 +202,7 @@
             window.selectWorkspace('bank', '题库管理');
             const modal = document.getElementById('editorSection');
             modal.dataset.fromPaper = String(id);
-            document.getElementById('editorTitle').textContent = `编辑原题 #${selected.seq_num ?? id} · 同步到题库`;
+            document.getElementById('editorTitle').textContent = `编辑试题 #${selected.seq_num ?? id}`;
             updateQuestionSaveButtonState();
             openQuestionEditorModal();
         });
@@ -220,7 +217,7 @@
 
     function returnAfterEdit(modal) {
         delete modal.dataset.fromPaper;
-        document.getElementById('editorTitle').textContent = '编辑生物试题';
+        document.getElementById('editorTitle').textContent = '编辑试题';
         updateQuestionSaveButtonState();
         window.selectWorkspace('paper', '选题组卷');
     }

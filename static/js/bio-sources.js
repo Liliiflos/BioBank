@@ -138,13 +138,13 @@
         root.setAttribute('role','group');
         root.setAttribute('aria-label','来源标签');
         root.innerHTML = `<div class="origin-heading">
-            <strong>来源</strong><span class="origin-help">单击选中，双击排除，再次单击复原</span>
+            <strong>来源</strong>
             <span class="origin-summary" role="status"></span>
-            <button type="button" class="origin-reset">清空来源</button>
+            <button type="button" class="origin-reset">清空</button>
         </div>
-        <input type="search" class="origin-search" placeholder="查找来源标签" aria-label="查找来源标签" autocomplete="off" hidden>
+        <input type="search" class="origin-search" placeholder="搜索来源" aria-label="搜索来源" autocomplete="off" hidden>
         <div class="origin-options"></div>
-        <span class="origin-empty" hidden>试试其他来源关键词</span>`;
+        <span class="origin-empty" hidden>匹配 0 个来源</span>`;
         host.replaceChildren(root);
         const summary = root.querySelector('.origin-summary');
         const reset = root.querySelector('.origin-reset');
@@ -243,11 +243,10 @@
             </button>
             <div class="ph-source-panel" id="phSourcePanel${suffix}" popover="auto">
                 <div class="ph-source-head">
-                    <input type="search" class="ph-source-search" aria-label="查找原卷来源" placeholder="查找来源" autocomplete="off">
+                    <input type="search" class="ph-source-search" aria-label="搜索来源" placeholder="搜索来源" autocomplete="off">
                     <button type="button">清空</button>
                 </div>
-                <div class="ph-source-help" id="phSourceHelp${suffix}">单击选中，双击排除，再次单击复原</div>
-                <div class="ph-source-list" id="phSourceList${suffix}" role="listbox" aria-multiselectable="true" aria-label="原卷来源" aria-describedby="phSourceHelp${suffix}"></div>
+                <div class="ph-source-list" id="phSourceList${suffix}" role="listbox" aria-multiselectable="true" aria-label="原卷来源"></div>
                 <p hidden>匹配 0 个来源</p>
             </div>`;
         const trigger = host.querySelector('.ph-source-trigger');
@@ -447,13 +446,16 @@
         root.className = 'bb-paper-filters';
         root.setAttribute('aria-label','试卷筛选');
         root.innerHTML = '<div class="bb-fields"></div><details><summary>更多筛选</summary><div class="bb-fields"></div></details>' +
-            '<div class="bb-status"><span role="status"></span><button type="button">清空筛选</button></div>';
+            '<div class="bb-status"><span role="status"></span><button type="button">重置</button></div>';
         host.replaceChildren(root);
         const [basic, more] = root.querySelectorAll('.bb-fields');
         const details = root.querySelector('details'), status = root.querySelector('[role=status]');
         details.open = !!state.open;
         const fields = {}, advanced = [], metricsFields = [];
         let metrics = new Map(), loading = false, failed = false;
+        // Subject options arrive asynchronously. Preserve the restored value
+        // only until the first reset, even if the response is still pending.
+        let pendingSubject = state.subject || '';
         const value = key => fields[key]?.value || '';
         function field(area, key, title, first, items, needsMetrics=false) {
             const wrap = document.createElement('label');
@@ -492,7 +494,7 @@
             wrap.append(row);
             more.append(wrap);
         }
-        const types = {source:'原卷', saved:'已保存试卷', cart:'当前试题篮'};
+        const types = {source:'原卷', saved:'我的试卷', cart:'当前试题篮'};
         const present = new Set(papers.map(paperType));
         if (present.size>1) field(basic,'kind','试卷范围','全部试卷',Object.fromEntries([...present].map(k=>[k,types[k]])));
         let source;
@@ -531,13 +533,13 @@
             field(basic,'paper_kind','整卷分类','全部分类',paperKinds,true);
             field(basic,'difficulty_level','整卷难度','全部难度',levels,true);
             Object.assign(sorting,{difficulty_asc:'难度从低到高',difficulty_desc:'难度从高到低'});
-            field(more,'subject','原卷学科','全部学科',{},true);
-            field(more,'itemLevel','含指定难度的题目','全部难度',{easy:'简单',medium:'中等',hard:'困难',expert:'极难'},true);
+            field(more,'subject','主考学科','全部学科',{},true);
+            field(more,'itemLevel','试题难度','全部难度',{easy:'简单',medium:'中等',hard:'困难',expert:'极难'},true);
             range('coefficient','整卷难度系数','0.000','1.000',1,0.001);
             range('visual','图表题占比（%）','0','100',100,0.1);
         }
         if (!exam) field(basic,'sort','排序','默认顺序',sorting);
-        field(more,'usage','使用情况','全部试卷',{...(source ? {star:'我的收藏'} : {}),used:'已有成绩',fresh:'零成绩记录'});
+        field(more,'usage','使用情况','全部试卷',{...(source ? {star:'收藏'} : {}),used:'已有成绩',fresh:'零记录'});
         range('count','题量','最少','最多',99999);
         function snapshot() {
             return {open:details.open,sources:source?.value(),...Object.fromEntries(Object.keys(fields).map(key=>[key,value(key)]))};
@@ -617,6 +619,7 @@
         }
         root.querySelector('.bb-status button').onclick = () => {
             for (const input of Object.values(fields)) input.value = '';
+            pendingSubject = '';
             search.value = '';
             source?.clear({silent:true});
             onChange();
@@ -628,7 +631,7 @@
                 metrics = data;
                 const subjects = unique([...metrics.values()].flatMap(p=>Object.keys(p.subject_counts || {})));
                 for (const topic of subjects.sort((a,b)=>a.localeCompare(b,'zh-CN'))) fields.subject.append(new Option(topic,topic));
-                fields.subject.value = state.subject || '';
+                if (subjects.includes(pendingSubject)) fields.subject.value = pendingSubject;
                 for (const item of metricsFields) item.disabled = false;
             }).catch(()=>{ failed = true; }).finally(()=>{
                 loading = false;
@@ -641,8 +644,9 @@
     function examFilter(host, exams, onChange, state={}) {
         const linked = new Set(exams.filter(e=>e.paperState==='current' && e.paperKey).map(e=>e.paperKey));
         if (!host || !linked.size) { if (host) host.hidden=true; return; }
+        host.hidden=false;
         host.classList.add('bb-exam-filters');
-        host.innerHTML='<details><summary>按关联试卷筛选</summary><input type="search" placeholder="卷名、卷号或来源" aria-label="查找关联试卷"><div></div></details>';
+        host.innerHTML='<details><summary>按关联试卷筛选</summary><input type="search" placeholder="卷名、卷号、来源或年份" aria-label="搜索试卷"><div></div></details>';
         const fold = host.querySelector('details'), title = host.querySelector('summary'), search = host.querySelector('input');
         const box = host.querySelector('div');
         search.value = state.query || '';

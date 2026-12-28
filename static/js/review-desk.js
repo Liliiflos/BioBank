@@ -18,11 +18,11 @@ function parseSheet(sheet){
         columns.set(n,i);
     });
     if(Math.max(...columns.keys())!==columns.size)throw Error('涂卡题序应从 t1 开始连续排列');
-    const fields=Object.entries(labels).map(([key,keys])=>[key,names.findIndex(name=>keys.includes(name))]);
+    const fields=Object.entries(labels).map(([key,keys])=>[key,keys.map(k=>names.indexOf(k)).find(i=>i>=0)]);
     return rows.slice(header+1).map((row,index)=>{
         const data={sheetRow:rowNumbers?.[header+1+index]??header+index+2};
-        for(const [k,col] of fields)if(col>=0)data[k]=row[col]||'';
-        data.answers=Array.from({length:columns.size},(_,n)=>row[columns.get(n+1)]||'');
+        for(const [k,col] of fields)if(col>=0)data[k]=row[col]??'';
+        data.answers=Array.from({length:columns.size},(_,n)=>row[columns.get(n+1)]??'');
         return data;
     });
 }
@@ -38,12 +38,11 @@ async function mount(host,ctx){
     const priorities=[['loss','个人失分最多'],['class','全班得分率最低'],['errors','个人错项最多']];
     let batch, pending, busy=false;
     root.innerHTML='<div class="ret-head"><h2>个人错题卷</h2>'+pill(students.length+' 人')+
-        '<span class="gb-meta">'+H(names.slice(0,6).join('、'))+(names.length>6?' 等':'')+'</span>'+tag('tab','回到学生成绩选人','rank','link')+'</div>'+
+        '<span class="gb-meta">'+H(names.slice(0,6).join('、'))+(names.length>6?' 等':'')+'</span>'+tag('tab','选择学生','rank','link')+'</div>'+
         '<div class="ret-form">'+field('批次名称',input('retTitle','','maxlength="120" placeholder="错题复测"'))+
-        field('每人最多题数',input('retLimit',Math.min(10,data.items.length),'type="number" min="1" max="2000"'))+
+        field('每人最多题数',input('retLimit',Math.min(10,data.items.length),'type="number" min="1" max="2000" required'))+
         field('优先选题',select('retOrder',priorities,'loss'))+
         field('卷面题号',select('retNumber',[['new','重新编号'],['original','保留原题号']],'new'))+act('create','生成错题卷','prime')+'</div>'+
-        '<p class="gb-meta">按优先级选取失分题，再按原卷顺序排版。错题少于上限时全部选入。班级得分率按同竞赛班计算，班级为空时按本次考试计算。</p>'+
         '<div class="ret-head ret-history"><h2>复测批次</h2><div id="retList"></div></div><div id="retNote" role="status"></div><div id="retBatch"></div>';
     const announce=(t,bad=false)=>{const box=$('retNote');box.textContent=t;box.className=bad?'gb-warning':'gb-meta';};
     const participant=id=>batch.papers.find(p=>p.studentId===id);
@@ -56,10 +55,9 @@ async function mount(host,ctx){
         const summary=priorities.find(i=>i[0]===batch.priority)?.[1]||'';
         $('retBatch').innerHTML='<div class="ret-overview">'+
             '<div><b>'+batch.papers.length+' 份</b> · '+H(summary)+' · '+(batch.numbering==='new'?'重新编号':'保留原题号')+' · 已阅 '+Object.keys(results).length+' 份</div>'+
-            '<div class="gb-actions">'+act('word','批量 Word')+act('pdf','批量 PDF')+act('file','导入复测涂卡','prime')+
+            '<div class="gb-actions">'+act('word','批量导出 Word')+act('pdf','批量导出 PDF')+act('file','导入复测涂卡','prime')+
             (Object.keys(results).length?act('export','导出成绩'):'')+'</div></div>'+
-            '<p class="gb-meta">下载包包含每人的试卷、答案及全班涂卡模板。按个人卷号、考号或姓名匹配，t1 始终代表当前个人卷的第一题。复测成绩跟随本批次保存。</p>'+
-            (fallback.length?'<p class="gb-warning">'+fallback.length+' 人逐项作答记录待补，本批为这些学生按失分选题。</p>':'')+
+            (fallback.length?'<p class="gb-warning">'+fallback.length+' 人按个人失分选题 · 逐项作答待补</p>':'')+
             (skipped.length?'<details><summary>跳过 '+skipped.length+' 人</summary>'+H(skipped.join('，'))+'</details>':'')+
             '<input id="retFile" type="file" hidden accept=".xlsx,.xls,.csv,.tsv,.xlsm"><div id="retCheck"></div>'+
             table(['姓名','个人卷号','选题 / 错题','原卷题序','复测分 / 满分','操作'],batch.papers.map(p=>{
@@ -67,7 +65,7 @@ async function mount(host,ctx){
                 return line(H(p.name),H(p.paperCode),p.count+' / '+p.available,
                     '<span class="ret-nums">'+p.items.map(q=>q.position).join('、')+'</span>',
                     (r?'<b>'+points(r.rawScore)+'</b>':'待阅')+' / '+points(p.totalScore),
-                    act('detail','题目与作答','link',id)+act('word','Word','link',id)+act('pdf','PDF','link',id));
+                    act('detail','试题与作答','link',id)+act('word','导出 Word','link',id)+act('pdf','导出 PDF','link',id));
             }).join(''));
         $('retFile').onchange=()=>run('read');
     }
@@ -75,12 +73,14 @@ async function mount(host,ctx){
         const list=await api(base);
         if(!root.isConnected)return;
         if(!list.length){
-            $('retBatch').innerHTML='<p class="gb-blank">生成后可在这里下载个人试卷、导入涂卡及查看复测成绩。</p>';return;
+            $('retBatch').innerHTML='<p class="gb-blank">暂无复测批次</p>';return;
         }
         const id=current?.id||list.find(r=>r.id===state.retest)?.id||list[0].id;
+        const result=current||await api(path(id));
+        if(!root.isConnected)return;
         $('retList').innerHTML=select('retWhich',list.map(r=>[r.id,r.created.replace('T',' ')+' · '+r.title]),id,'aria-label="复测批次"');
         $('retWhich').onchange=()=>run('switch');
-        render(current||await api(path(id)));
+        render(result);
     }
     function detail(id){
         const p=participant(id),r=batch.results[id];
@@ -108,7 +108,7 @@ async function mount(host,ctx){
             (Object.keys(result.results).length?table(['姓名','个人卷号','复测得分','满分','错项数','操作'],Object.entries(result.results).map(([id,r])=>
                 line(H(participant(id).name),H(r.paperCode),points(r.rawScore),points(participant(id).totalScore),
                 r.errorsPerItem.reduce((a,b)=>a+b,0),batch.results[id]?'更新':'新增')).join('')):'')+
-            (result.token?act('save','确认保存 '+Object.keys(result.results).length+' 人成绩','prime'):'');
+            (result.token?act('save','确认导入 · '+Object.keys(result.results).length+' 人','prime'):'');
     }
     async function execute(action,id){
         if(action==='init')return history();
@@ -117,13 +117,16 @@ async function mount(host,ctx){
             try{render(await api(path(selected.value)));}catch(e){selected.value=batch.id;throw e;}
         }
         if(action==='create'){
-            const value=await api(base,{version:data.exam.version,studentIds:students,limit:Number($('retLimit').value),
+            if(!students.length)throw Error('请选择学生');
+            const limit=$('retLimit');
+            if(!limit.reportValidity())return;
+            const value=await api(base,{version:data.exam.version,studentIds:students,limit:Number(limit.value),
                 title:$('retTitle').value.trim(),priority:$('retOrder').value,numbering:$('retNumber').value});
             await history(value);
-            announce('已生成 '+value.papers.length+' 份个人卷。');
+            announce('已生成 '+value.papers.length+' 份错题卷');
         }
         if(action==='word'||action==='pdf'){
-            announce('正在排版并打包，请稍候…');
+            announce('正在导出…');
             const res=await fetch('/api/results'+path(batch.id)+'/download',{method:'POST',
                 headers:{'Content-Type':'application/json'},body:JSON.stringify({format:action,studentIds:id?[id]:null})});
             if(!res.ok)throw Error((await res.json().catch(()=>({}))).detail||'请核对试题与导出环境');
@@ -139,7 +142,7 @@ async function mount(host,ctx){
             pending=null;$('retCheck').replaceChildren();
             const form=new FormData();form.append('file',file);
             pending={rows:parseSheet(await api('/decode-sheet',form))};
-            $('retCheck').innerHTML='<div class="ret-head"><b>'+H(file.name)+'</b><label><input type="checkbox" id="retReplace"> 更新已有成绩</label>'+act('dismiss','取消导入','link')+'</div><div id="retPreview"></div>';
+            $('retCheck').innerHTML='<div class="ret-head"><b>'+H(file.name)+'</b><label><input type="checkbox" id="retReplace"> 更新已有成绩</label>'+act('dismiss','取消','link')+'</div><div id="retPreview"></div>';
             $('retReplace').onchange=()=>run('preview');
             return check();
         }
@@ -147,20 +150,21 @@ async function mount(host,ctx){
         if(action==='preview'){pending.submission=null;$('retPreview').replaceChildren();return check();}
         if(action==='save'&&pending?.submission){
             render(await api(path(batch.id)+'/save',pending.submission));
-            announce('复测成绩已保存。');
+            announce('复测成绩已导入');
         }
     }
     async function run(action,id){
         if(busy)return;
         busy=true;announce('');
         root.setAttribute('aria-busy','true');
-        const controls=[...root.querySelectorAll('button,select,#retReplace')];
+        const controls=[...root.querySelectorAll('button:enabled,select:enabled,#retReplace:enabled')];
         controls.forEach(el=>el.disabled=true);
         try{await execute(action,id);}
         catch(e){announce(e.message,true);}
         finally{busy=false;controls.forEach(el=>el.disabled=false);root.removeAttribute('aria-busy');}
     }
     root.onclick=e=>{const btn=e.target.closest('[data-ret]');if(btn)run(btn.dataset.ret,btn.dataset.id);};
+    root.querySelector('[data-ret=create]').disabled=!students.length;
     await run('init');
 }
 window.ReviewDesk={mount};

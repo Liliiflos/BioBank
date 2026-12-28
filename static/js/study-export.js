@@ -133,7 +133,7 @@ async function saveFiles(files,name,pack=false){
     download(name+'.zip',new Blob([content],{type:'application/zip'}));
 }
 
-const paperNames={sourcePdf:'题面 PDF',sourceAnswerPdf:'解析 PDF',word:'题面 Word',answers:'解析 Word',json:'试卷 JSON',markdown:'题面 Markdown 与配图',solution:'解析 Markdown 与配图',docx:'Word 全套',pdf:'试卷 PDF',tex:'LaTeX 源码',mtf:'MTF 机读答案'};
+const paperNames={sourcePdf:'题面 PDF',sourceAnswerPdf:'解析 PDF',word:'题面 Word',answers:'解析 Word',json:'试卷 JSON',markdown:'题面 Markdown 与配图',solution:'解析 Markdown 与配图',docx:'Word 全套',pdf:'试卷 PDF',tex:'LaTeX 源码',mtf:'机读答案'};
 const paperPaths={sourcePdf:'pdf?answers=false',sourceAnswerPdf:'pdf?answers=true',word:'word?answers=false',answers:'word?answers=true',json:'package',markdown:'archive?answers=false',solution:'archive?answers=true'};
 async function paperFiles(keys,types){
     const files=[];
@@ -238,7 +238,7 @@ async function context(area,scope,params){
     if(!ctx.info)ctx.info=modules[area]||'BioBank';
     return ctx;
 }
-const sections=[['grades','多次成绩','chart-column'],['people','学生与获奖','user-group'],['papers','试卷资料','file-lines'],['bank','题库导出','database'],['backup','全部数据','file-zipper']];
+const sections=[['grades','多次成绩','chart-column'],['people','学生与获奖','user-group'],['papers','试卷资料','file-lines'],['bank','题库导出','database'],['backup','教学档案','file-zipper']];
 function open(source=document.body.dataset.workspace,params={}){
     if(busy||source==='export')return;
     if(source==='bank'&&params.pane==='import')return Campus.importPage('share');
@@ -253,13 +253,13 @@ async function render(entry){
     }
     if(busy)return;
     const {source='grades',params={}}=entry;
-    model={source,params,entry};
+    model={source,params,entry,picks:{}};
     const links=sections.slice();
     if(!links.some(s=>s[0]===source))links.unshift([source,modules[source],'layer-group']);
     $('otNav').innerHTML=links.map(([a,t,i])=>btn('nav',icon(i)+h(t),'',a)).join('');
     await switchArea(entry.area||source);
 }
-async function switchArea(area,scope='current',params=area===model.source?model.params:{}){
+async function switchArea(area,scope='current',params=model.picks[area]??(area===model.source?model.params:{})){
     const token=++ticket;
     model.area=area;model.scope=scope;model.entry.area=area;
     view.parentElement.scrollTop=0;
@@ -288,8 +288,8 @@ async function switchArea(area,scope='current',params=area===model.source?model.
     }catch(e){if(token===ticket){$('otMain').textContent=e.message;warn('数据读取失败');}}
 }
 function shortcuts(){
-    const targets=[['pdf','试卷 PDF','file-pdf'],['word','Word 试卷与解析','file-word'],['bundle','LaTeX 与 PDF 打包','box-archive'],['coverage','考点分析与导出','chart-column']];
-    if(PaperStore.cart?.length)targets.push(['mtf','MTF 机读答案','file-excel']);
+    const targets=[['pdf','导出 PDF','file-pdf'],['word','导出 Word','file-word'],['bundle','导出 LaTeX 与 PDF','box-archive'],['coverage','考点分析','chart-column']];
+    if(PaperStore.cart?.length)targets.push(['mtf','机读答案','file-excel']);
     $('otMain').innerHTML='<h3>'+h(PaperStore.meta?.title||'当前试题篮')+'</h3><div class="ot-tiles">'+targets.map(([key,label,i])=>btn('quick',icon(i)+label,'',key)).join('')+'</div>';
 }
 function check(type,id,title,text,selected=true){
@@ -312,25 +312,30 @@ function draw(){
     const attr=(kind,i)=>!model.skip.has(kind+':'+i);
     let blocks=[];
     if(format==='individual')blocks.push('<div class="ot-block"><div><b>个人总结 · '+ctx.studentIds.length+' 份</b>'+summary('HTML · ZIP')+'</div><div class="ot-cards">'+['成绩与年度摘要','年级轨迹','获奖记录','成长曲线与信号'].map(t=>'<span class="ot-check">'+icon('circle-check')+t+'</span>').join('')+'</div>');
-    if(activeTables&&ctx.tables.length)blocks.push(`<div class="ot-block"><div><b>数据表</b>${btn('toggle','全选 / 清空','plain','table')}</div>
+    if(activeTables&&ctx.tables.length)blocks.push(`<div class="ot-block"><div><b>数据表</b>${btn('toggle','全选','plain','table')}</div>
         <div class="ot-cards">${ctx.tables.map((t,i)=>check('table',i,t.name,Math.max(0,t.rows.length-1)+' 行',attr('table',i))).join('')}
         ${ctx.paperKeys.length?check('addon','topics','卷面与考点',ctx.paperKeys.length+' 卷',model.types.includes('topics')):''}
         ${ctx.studentIds?.length&&['people','roster'].includes(area)?check('addon','private','联系资料与证件号','敏感信息',model.types.includes('private')):''}
         ${paperMode&&ctx.paperKeys.some(k=>Campus.usage(k).count)?check('addon','linked','关联成绩与矩阵','含姓名',model.types.includes('linked')):''}</div></div>`);
-    if(activeCharts&&ctx.charts.length)blocks.push('<div class="ot-block"><div><b>图表</b>'+btn('toggle','全选 / 清空','plain','chart')+'</div><div class="ot-cards">'+ctx.charts.map((t,i)=>check('chart',i,t.name,'',attr('chart',i))).join('')+'</div></div>');
-    if(activeFiles)blocks.push('<div class="ot-block"><div><b>试卷文件</b>'+summary(ctx.paperKeys.length+' 份卷')+'</div><div class="ot-cards">'+documentKinds.map(k=>check('file',k,paperNames[k],k==='mtf'?'全卷 MTF · Excel · 从 1 编号':original&&saved?(Object.hasOwn(paperPaths,k)?'原卷':'组卷'):'',model.types.includes(k)||(format==='file'&&!model.fileSelection&&['word','docx'].includes(k)))).join('')+'</div></div>');
+    if(activeCharts&&ctx.charts.length)blocks.push('<div class="ot-block"><div><b>图表</b>'+btn('toggle','全选','plain','chart')+'</div><div class="ot-cards">'+ctx.charts.map((t,i)=>check('chart',i,t.name,'',attr('chart',i))).join('')+'</div></div>');
+    if(activeFiles)blocks.push('<div class="ot-block"><div><b>试卷文件</b>'+summary(ctx.paperKeys.length+' 份')+'</div><div class="ot-cards">'+documentKinds.map(k=>check('file',k,paperNames[k],k==='mtf'?'MTF · Excel':original&&saved?(Object.hasOwn(paperPaths,k)?'原卷':'我的试卷'):'',model.types.includes(k)||(format==='file'&&!model.fileSelection&&['word','docx'].includes(k)))).join('')+'</div></div>');
     $('otMain').innerHTML=`<div class="ot-lead"><div><h3>${h(ctx.title)}</h3>${summary(ctx.info)}</div>${links}</div>
        <div class="ot-options">${types.map(([k,[t,i]])=>btn('format',icon(i)+t,k===format?'active':'',k)).join('')}</div>
        ${blocks.join('')}<div class="ot-file"><span>文件名</span><input id="otName" maxlength="95" value="${h(model.fileName||nice(ctx.title)+'_'+dateText())}"></div>`;
     if($('otScope'))$('otScope').onchange=()=>switchArea(area,$('otScope').value);
     $('otName').oninput=()=>model.fileName=$('otName').value;
-    $('otActions').innerHTML=btn('cancel','返回')+btn('save',icon('download')+' 导出','primary');
+    const exportLabel={xlsx:'导出 Excel',csv:'导出 CSV',html:'导出离线报告',png:'导出图片',zip:'导出组合包',individual:'导出个人总结',file:'导出试卷'};
+    $('otActions').innerHTML=btn('cancel','返回')+btn('save',icon('download')+' '+exportLabel[format],'primary');
     totals();
 }
 function selected(kind){
     return [...view.querySelectorAll('input[data-box="'+kind+'"]:checked')].map(c=>c.value);
 }
 function totals(){
+    for(const button of view.querySelectorAll('[data-ot=toggle]')){
+        const unchecked=view.querySelector('[data-box="'+button.dataset.key+'"]:not(:checked)');
+        button.textContent=unchecked?'全选':'取消全选';
+    }
     if(model.format==='individual'){warn(model.ctx.studentIds.length+' 份独立报告');return;}
     const t=selected('table').length+selected('addon').length,c=selected('chart').length,f=selected('file').length;
     warn([t?t+' 项数据':'',c?c+' 张图':'',f?f+' 种卷面文件':''].filter(Boolean).join(' · ')||'请选择导出内容');
@@ -398,8 +403,8 @@ function picker(){
     const values=new Set(isExam?ctx.examIds:ctx.paperKeys);
     let filters;
     const entry=p=>isExam?[p.id,p.date+'　'+p.name,[Campus.examCode(p),code(p.paperKey)||p.paperType,p.count+' 人'].filter(Boolean).join('　')]:[p.paperKey,window.BioSources?.corrected?.(p.title)||p.title,code(p.paperKey)+'　'+(filters?.summary(p)||p.count+' 题')];
-    $('otMain').innerHTML='<h3>选择'+(isExam?'成绩记录':'试卷')+'</h3><div class="ot-filter"><input type="search" id="otFind" placeholder="名称、日期或编号">'+btn('pick-add','全选筛选项')+btn('pick-none','清空')+'</div><div id="otPaperFilters"></div><div id="otPicker"></div>';
-    $('otActions').innerHTML=btn('back','返回')+btn('use','应用','primary');
+    $('otMain').innerHTML='<h3>选择'+(isExam?'成绩':'试卷')+'</h3><div class="ot-filter"><input type="search" id="otFind" placeholder="'+(isExam?'成绩名称、日期或编号':'试卷名称、年份或编号')+'">'+btn('pick-add','全选')+btn('pick-remove','取消全选')+btn('pick-none','清空')+'</div><div id="otPaperFilters"></div><div id="otPicker"></div>';
+    $('otActions').innerHTML=btn('back','取消')+btn('use','应用','primary');
     const paint=()=>{
         const q=$('otFind').value.trim().toLowerCase();
         const filtered=filters?filters.filter().map(entry):list.map(entry).filter(x=>x.join(' ').toLowerCase().includes(q));
@@ -407,21 +412,26 @@ function picker(){
         warn('已选 '+values.size+' 份');
         view.querySelector('[data-ot="use"]').disabled=values.size===0;
         view.querySelector('[data-ot="pick-add"]').onclick=()=>{filtered.forEach(([k])=>values.add(k));paint();};
+        view.querySelector('[data-ot="pick-remove"]').onclick=()=>{filtered.forEach(([k])=>values.delete(k));paint();};
         view.querySelector('[data-ot="pick-none"]').onclick=()=>{values.clear();paint();};
     };
     $('otPicker').onchange=e=>{const el=e.target;if(el.checked)values.add(el.value);else values.delete(el.value);warn('已选 '+values.size+' 份');view.querySelector('[data-ot="use"]').disabled=!values.size;};
     if(!isExam)filters=window.BioSources?.paperFilter?.($('otPaperFilters'),{papers:list,search:$('otFind'),onChange:paint});
     $('otFind').oninput=paint;paint();
-    view.querySelector('[data-ot="use"]').onclick=()=>{model.fileName='';switchArea(model.area,'current',isExam?{examIds:[...values]}:{paperKeys:[...values]});};
+    view.querySelector('[data-ot="use"]').onclick=()=>{
+        model.fileName='';
+        model.picks[model.area]=isExam?{examIds:[...values]}:{paperKeys:[...values]};
+        switchArea(model.area);
+    };
 }
 function counts([p,e,s]){return p+' 人 · '+e+' 份成绩 · '+s.toLocaleString()+' 条得分';}
 async function overview(token){
     const data=await api('/api/study/overview');
     if(token!==ticket)return;
     model.audit=data;
-    $('otMain').innerHTML=`<div class="ot-lead"><div><h3>BioBank 全部数据</h3>${summary('题库、配图、组卷、教学档案、成绩与设置 · 解压后在设置中选择数据文件夹')}</div>${btn('package',icon('download')+' 导出全部数据','primary')}</div>
-      <div class="ot-lead"><div><h3>教学档案</h3>${summary(counts(data.counts))}</div>${btn('json',icon('download')+' 完整档案 JSON','primary')}</div>
-      <div class="ot-tools">${btn('merge','合并 3.0 资料')}${btn('replace','替换教学档案')}<input type="file" id="otSource" hidden accept="application/json,.json"></div>
+    $('otMain').innerHTML=`<div class="ot-lead"><div><h3>BioBank 全部数据</h3></div>${btn('package',icon('download')+' 导出全部数据','primary')}</div>
+      <div class="ot-lead"><div><h3>教学档案</h3>${summary(counts(data.counts))}</div>${btn('json',icon('download')+' 导出教学档案','primary')}</div>
+      <div class="ot-tools">${btn('merge','导入旧版档案')}${btn('replace','替换教学档案')}<input type="file" id="otSource" hidden accept="application/json,.json"></div>
       <div class="ot-block"><div><b>数据体检</b>${btn('audit-file','导出检查表','plain')}</div>
       <div class="ot-audit">${Object.entries(data.checks).map(([label,items])=>'<details><summary>'+h(label)+'<b class="'+(items.length?'needs':'')+'">'+items.length+'</b></summary><div>'+items.map(x=>x.examId?btn('exam',h(x.name),'plain',x.examId):x.studentId?btn('person',h(x.name),'plain',x.studentId):'<span>'+h(x.name)+'</span>').join('')+'</div></details>').join('')}</div></div>`;
     $('otSource').onchange=async e=>{
@@ -434,10 +444,10 @@ async function overview(token){
             confirmRestore('替换教学档案',file.name,trial.after,'do-replace');
         }catch(err){warn(err.message);}
     };
-    warn('JSON 含个人资料、联系方式与成绩');
+    warn('');
 }
 function confirmRestore(title,label,after,act,key=''){
-    $('otMain').innerHTML='<h3>'+title+'</h3><p>'+h(label)+'</p><div class="ot-alert">当前资料　'+counts(model.audit.counts)+'<br>更新之后　'+counts(after)+'<br>确认后使用新档案。可先通过「导出全部数据」保存当前资料。</div>';
+    $('otMain').innerHTML='<h3>'+title+'</h3><p>'+h(label)+'</p><div class="ot-alert">当前资料　'+counts(model.audit.counts)+'<br>更新之后　'+counts(after)+'<br>确认后将覆盖当前教学档案。</div>';
     $('otActions').innerHTML=btn('audit-back','取消')+btn(act,'确认'+title,'danger',key);
     warn('');
 }
@@ -445,10 +455,10 @@ async function run(action,key){
     switch(action){
         case 'save':return save();
         case 'json':{
-            warn('正在生成教学档案…');
+            warn('正在导出教学档案…');
             const data=await api('/api/roster/export');
             download('bio_olympiad_data_'+dateText()+'.json',new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
-            warn('完整档案已生成 · '+data.students.length+' 名学生');break;
+            warn('教学档案已导出 · '+data.students.length+' 名学生');break;
         }
         case 'audit-file':{
             const entries=Object.entries(model.audit.checks);
@@ -478,7 +488,12 @@ view.addEventListener('click',async e=>{
     if(ot==='format'){model.format=key;return draw();}
     if(ot==='toggle'){
         const boxes=[...view.querySelectorAll('[data-box="'+key+'"]')],val=boxes.some(x=>!x.checked);
-        for(const box of boxes)if(box.checked!==val){box.checked=val;box.dispatchEvent(new Event('change',{bubbles:true}));}
+        for(const box of boxes){
+            box.checked=val;
+            const id=key+':'+box.value;
+            if(val)model.skip.delete(id);else model.skip.add(id);
+        }
+        totals();
         return;
     }
     if(ot==='pick')return picker();

@@ -306,7 +306,7 @@
 .proof-state > i { font-size:20px; color:var(--study-accent) }
 @container paper-preview (max-width:455px) {
     .print-switch button {padding:3px 6px}
-    .print-switch button[data-view] i, .print-mode-tip {display:none}
+    .print-switch button[data-view] i {display:none}
 }
 @media print {
     #a4PaperPreviewSheet .print-switch {display:none}
@@ -480,11 +480,18 @@
     text-align: center;
 }
 .paper-image-align button { flex: 1 auto; border: 1px solid var(--paper-edge); }
-.paper-image-menu p { margin: 0; font-size: 12px; color: var(--text-secondary); }
 
+@container paper-preview (max-width: 680px) {
+    #paperCanvasSection .paper-layout-toolbar button { padding-inline: 5px; font-size: 12px; }
+    #paperCanvasSection .paper-layout-toolbar button i { display: none; }
+}
+@container paper-preview (max-width: 550px) {
+    #paperCanvasSection .paper-layout-toolbar button { flex-basis: calc((100% - 12px) / 3); }
+    #paperCanvasSection .paper-layout-toolbar:has(> :nth-child(7)) button:nth-child(n+4) {
+        flex-basis: calc((100% - 6px) / 2);
+    }
+}
 @container paper-preview (max-width: 490px) {
-    #paperCanvasSection .paper-layout-toolbar button { padding-inline: 6px; font-size: 12px; }
-    #paperCanvasSection .paper-layout-toolbar button i,
     #paperCanvasSection .paper-quick-preview span,
     #paperCanvasSection .paper-preview-tools .paper-preview-summary .paper-difficulty-meter { display: none; }
 }

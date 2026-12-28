@@ -61,7 +61,7 @@
 #insightsView .iv-matrix tbody td {padding:0;border-radius:5px}
 #insightsView .iv-matrix tbody td button {width:100%;display:block;border:0;padding:10px 6px;font-weight:550;min-height:43px;background:transparent;color:inherit;border-radius:5px}
 #insightsView .iv-matrix tbody td button:hover {box-shadow:inset 0 0 0 2px currentColor}
-#insightsView .iv-map-tools,#insightsView .iv-caption {color:var(--iv-muted);font-size:13px}
+#insightsView .iv-map-tools {justify-content:flex-end}
 #insightsView .iv-signal-tools {min-width:0;max-width:100%}
 #insightsView .iv-dates {display:flex;align-items:center;gap:7px;max-width:100%;min-width:0}
 #insightsView .iv-dates input[type=date] {min-width:0;flex:1 1 137px;padding-inline:7px}

@@ -126,6 +126,7 @@ mount();
     c.checkError = 'JSON 格式错误';
     b.commitError = '版本冲突';
     choose(a, b);
+    assert.equal(byId('bioPreviewBtn').textContent,'预检');
     drag({...a, name:'copy.json'}, c, {name:'wrong.pdf',size:90}, {name:'empty.json',size:0});
     assert.deepEqual(states(),['queued','queued','queued','queued','invalid','invalid']);
     assert(confirm.disabled);
@@ -134,6 +135,7 @@ mount();
     await settle();
     assert.equal(calls.length,4);
     assert.equal(peak,2);
+    assert.equal(confirm.textContent,'确认导入（2 份）');
     assert.deepEqual(states(),['ready','ready','duplicate','error','invalid','invalid']);
     assert.equal(preview.children[0].textContent, 'a');
     rows[1].children[1].click();
@@ -160,6 +162,7 @@ mount();
     assert.deepEqual([...saved],['a','b','c']);
     byId('bioImportClear').click();
     assert(preview.hidden && confirm.disabled);
+    assert(byId('bioImportClear').disabled);
 
     // Distinct publications with the same ID stay blocked until one is removed.
     choose(file('x'),file('x','b'));

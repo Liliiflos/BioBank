@@ -441,8 +441,7 @@ function scatter(ctx,mode){
     return svg(p?'PCA 双标图':'近似 UMAP',w,h+Math.ceil(groups.length/per)*23+9,body);
 }
 function mapView(ctx){
-    const count=ctx.exams.length*ctx.students.length-ctx.n;
-    return `<div class="iv-map-tools"><span>标准化 T 值 · 学生均值填补 ${count} 格</span><div class="iv-tools">${select('group',{competitionClass:'竞赛班着色',grade:'当前届别着色',administrativeClass:'行政班着色'},ctx.options.group,'散点分组')}${button('labels',ctx.options.labels?'隐藏姓名':'显示姓名')}</div></div>
+    return `<div class="iv-map-tools"><div class="iv-tools">${select('group',{competitionClass:'竞赛班着色',grade:'当前届别着色',administrativeClass:'行政班着色'},ctx.options.group,'散点分组')}${button('labels',ctx.options.labels?'隐藏姓名':'显示姓名')}</div></div>
       <div class="iv-pair">${card('PCA 双标图',scatter(ctx,'pca'),ctx.exams.length>18?'<span>载荷前 18 场</span>':'')}${card('近似 UMAP',scatter(ctx,'umap'))}</div>`+
       (ctx.fit?.pca?card('考试载荷',scroll(table(['序号','考试','日期','试卷编号','PC1','PC2'],ctx.exams.map((e,i)=>[i+1,examLink(e),e.date,paperLink(e),...ctx.fit.pca.loads[i].map(x=>fmt(x,3))])))):'');
 }
@@ -461,8 +460,7 @@ function signalView(ctx){
         ${button('active',o.signalActive?'在读学生':'全部状态')}${select('signalType',{all:'全部信号',...signedLabels},o.signalType,'信号类型')}${select('signalOrder',{priority:'优先级',up:'升幅',down:'降幅',vol:'波动'},o.signalOrder,'信号排序')}</div>`;
     return card('近期信号 · '+rows.length+' 人',rows.length?scroll(table(['学生','班组','信号','近 6 场 T 值','比较场数','T 值变化','百分等级变化','T 值标准差','最近考试'],
         rows.map(r=>[studentLink(r.s),H(r.s.competitionClass||r.s.grade),r.tags.map(t=>`<span class="iv-badge iv-${t}">${signedLabels[t]}</span>`).join(' '),
-            spark(r.recent),r.k+' 对 '+r.k,signed(r.dt),signed(r.dp),fmt(r.sd),examLink(r.latest.exam)]))):empty('该时段记录信号 0 条'),tools)+
-        `<div class="iv-caption">近期 T 均值差 ±6　·　百分等级均值差 ±12　·　近 6 场 T 标准差 ≥ 9　·　截至 ${H(end)} 的个人历次成绩</div>`;
+            spark(r.recent),r.k+' 对 '+r.k,signed(r.dt),signed(r.dp),fmt(r.sd),examLink(r.latest.exam)]))):empty('近期信号 0 条'),tools);
 }
 function capture(){
     if(!state)return null;
@@ -509,33 +507,41 @@ function recalculate(positions=[]){
 function choose(){
     const dialog=document.createElement('dialog');
     dialog.id='iv-dialog';
-    const exams=new Set(state.examIds);
-    const students=new Set(state.studentIds||data.students.map(s=>s.id));
+    const requestedExams=new Set(state.examIds),requestedStudents=state.studentIds&&new Set(state.studentIds);
+    const exams=new Set(data.exams.filter(e=>requestedExams.has(e.id)).map(e=>e.id));
+    const students=new Set(data.students.filter(s=>!requestedStudents||requestedStudents.has(s.id)).map(s=>s.id));
     selection={dialog,exams,students};
     const option=(list,title,key)=>select(key,Object.fromEntries([['',title],...uniq(list).map(v=>[v,v])]),'',title);
-    const tools=kind=>`<div class="iv-tools">${button('only','仅选结果',kind)}${button('include','追加结果',kind)}${button('exclude','取消结果',kind)}${button('clear','清空',kind)}</div>`;
+    const tools=kind=>`<div class="iv-tools">${button('only','仅选筛选结果',kind)}${button('include','全选',kind)}${button('exclude','取消全选',kind)}${button('clear','清空',kind)}</div>`;
     const quick=[['5','近 5 场'],['10','近 10 场'],['20','近 20 场'],['month','近 31 天'],['quarter','近一季']];
     const years=uniq(data.exams.map(e=>e.date.slice(0,4)));
     const controls=`<section><div class="iv-head"><h3>考试</h3>${tools('exams')}</div>
-        <input type="search" data-key="searchExam" placeholder="考试名、试卷编号、班组" aria-label="查找考试">
+        <input type="search" data-key="searchExam" placeholder="考试名称、编号或竞赛班" aria-label="搜索考试">
         <div class="iv-tools">${option(years,'全部年份','year')}${option(data.exams.map(nameOf),'全部试卷','paper')}</div>
         <div class="iv-tools"><input type="date" data-key="start" aria-label="考试起始日期">至<input type="date" data-key="end" aria-label="考试结束日期"></div>
         <div class="iv-tools">${quick.map(([id,t])=>button('quick',t,id)).join('')}</div>
         <div id="ivLinkedPapers"></div>
         <div class="iv-checks" data-list="exams"></div></section>
         <section><div class="iv-head"><h3>学生</h3>${tools('students')}</div>
-        <input type="search" data-key="searchStudent" placeholder="姓名、学号、当前届别、竞赛班" aria-label="查找学生">
-        <div class="iv-tools">${option(data.students.map(s=>s.grade),'全部当前届别','grade')}${option(data.students.map(s=>s.competitionClass),'全部竞赛班','group')}</div>
+        <input type="search" data-key="searchStudent" placeholder="姓名、学号、届别或班级" aria-label="搜索学生">
+        <div class="iv-tools">${option(data.students.map(s=>s.grade),'全部届别','grade')}${option(data.students.map(s=>s.competitionClass),'全部竞赛班','group')}</div>
         <div class="iv-tools">${option(data.students.map(s=>s.administrativeClass),'全部行政班','class')}${select('status',{'':'全部状态',active:'在读',inactive:'退赛'},'','学生状态')}</div>
         <label class="iv-check"><input type="checkbox" data-key="only">只看已选学生</label>
         <div class="iv-checks" data-list="students"></div></section>`;
-    dialog.innerHTML=`<div class="iv-head"><h2>选择分析范围</h2>${button('close',icon('xmark'),'','','aria-label="关闭"')}</div><div class="iv-picker">${controls}</div><div class="iv-head"><strong id="ivPicked"></strong><div class="iv-tools">${button('close','取消')}${button('apply','应用选择','','iv-main')}</div></div>`;
+    dialog.innerHTML=`<div class="iv-head"><h2>选择成绩与学生</h2>${button('close',icon('xmark'),'','','aria-label="关闭"')}</div><div class="iv-picker">${controls}</div><div class="iv-head"><strong id="ivPicked"></strong><div class="iv-tools">${button('close','取消')}${button('apply','应用','','iv-main')}</div></div>`;
     root().append(dialog);
     const f=k=>dialog.querySelector('[data-key="'+k+'"],[data-iv-select="'+k+'"]');
     const value=k=>f(k).value;
     const list=(key,rows,describe)=>{
         const pane=dialog.querySelector('[data-list="'+key+'"]');
         selection[key+'Rows']=rows;
+        const selected=selection[key];
+        const count=rows.reduce((n,row)=>n+selected.has(row.id),0);
+        const action=name=>dialog.querySelector('[data-iv="'+name+'"][data-id="'+key+'"]');
+        action('only').disabled=!rows.length;
+        action('include').disabled=count===rows.length;
+        action('exclude').disabled=!count;
+        action('clear').disabled=!selected.size;
         const pos=pane.scrollTop;
         pane.innerHTML=rows.map(r=>`<label><input type="checkbox" data-check="${key}" value="${H(r.id)}" ${selection[key].has(r.id)?'checked':''}><span>${describe(r)}</span></label>`).join('')||empty('匹配 0 条');
         pane.scrollTop=pos;
@@ -545,12 +551,13 @@ function choose(){
         const eWords=tokens(value('searchExam')),sWords=tokens(value('searchStudent'));
         const examRows=data.exams.filter(e=>(!linked || (e.paperState==='current' && linked.has(e.paperKey))) &&
             (!value('year')||e.date.startsWith(value('year')))&&(!value('paper')||nameOf(e)===value('paper'))&&
-            (!value('start')||e.date>=value('start'))&&(!value('end')||e.date<=value('end'))&&match([e.name,e.date,nameOf(e),e.paperType,...e.groups,...e.grades],eWords)).reverse();
+            (!value('start')||e.date>=value('start'))&&(!value('end')||e.date<=value('end'))&&match([e.name,e.date,nameOf(e),e.paperType,Campus.examCode(e),...e.groups,...e.grades],eWords)).reverse();
         const eligible=new Map();
         for(const e of data.exams)if(exams.has(e.id))for(const id of e.byStudent.keys())eligible.set(id,(eligible.get(id)||0)+1);
+        if(!students.size)f('only').checked=false;
         const studentRows=data.students.filter(s=>eligible.has(s.id)&&(!f('only').checked||students.has(s.id))&&
             (!value('grade')||s.grade===value('grade'))&&(!value('group')||s.competitionClass===value('group'))&&(!value('class')||s.administrativeClass===value('class'))&&
-            (!value('status')||(value('status')==='active')===!!s.isActive)&&match([s.name,s.studentNo,s.grade,s.competitionClass],sWords));
+            (!value('status')||(value('status')==='active')===!!s.isActive)&&match([s.name,s.studentNo,s.grade,s.competitionClass,s.administrativeClass],sWords));
         list('exams',examRows,e=>`<b>${H(e.name)}</b><span>${H(e.date)} · ${H(nameOf(e))} · ${e.byStudent.size} 人</span>`);
         list('students',studentRows,s=>`<b>${H(s.name)}</b><span>${H([s.grade,s.competitionClass,s.studentNo].filter(Boolean).join(' · '))} · ${eligible.get(s.id)} 场</span>`);
         const n=[...eligible.keys()].filter(id=>students.has(id)).length;
@@ -585,7 +592,7 @@ function choose(){
             const candidates=selection.examsRows;
             const last=today();
             const chosen=+id?candidates.slice(0,+id):candidates.filter(e=>e.date<=last&&e.date>=shift(last,id==='month'?30:92));
-            exams.clear();chosen.forEach(e=>exams.add(e.id));
+            if(chosen.length){exams.clear();chosen.forEach(e=>exams.add(e.id));}
         }else if(action==='only'){
             selection[id].clear();selection[id+'Rows'].forEach(row=>selection[id].add(row.id));
         }else if(action==='clear')selection[id].clear();

@@ -89,6 +89,7 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../static/js/analysis.js'),'
     el('anQAdd').onclick();
     assert.deepEqual(window.PaperStore.cart.map(q=>q.id),[1]);
     assert.equal(el('anQAdd').disabled,true);
+    assert.equal(el('anQAdd').textContent,'已加入试题篮');
     select('anQRole','primary');
     assert.match(el('anQCount').textContent,/2 \/ 4 题/);
     el('anQClear').onclick();
@@ -98,7 +99,12 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../static/js/analysis.js'),'
     select('anQTopic','B.1.1');
     assert.match(el('anQCount').textContent,/4 \/ 4 题/);
     el('anQClear').onclick();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert(el('anQList').children.length);
     el('anQSearch').value='a别名'; el('anQSearch').oninput();
+    // A search in progress must not offer rows or actions for the last filter.
+    assert.equal(el('anQList').children.length,0);
+    assert(el('anQAdd').disabled && el('anExport').disabled && el('anQTopic').disabled);
     await new Promise(resolve=>setTimeout(resolve,190));
     assert.match(el('anQCount').textContent,/2 \/ 4 题/);
     const previous=window.BioAnalysis.capture();

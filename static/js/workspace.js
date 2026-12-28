@@ -1,7 +1,25 @@
 (function () {
     'use strict';
 
-    const workspaceIds = ['dashboard', 'bank', 'import', 'originals', 'analysis', 'paper', 'records', 'results', 'insights', 'roster', 'export', 'stats', 'settings'];
+    // Both navigation layouts share labels, order and entry actions.
+    const links = new Map(Array.from(document.querySelectorAll('#appNavigation [data-app-nav-target]'),
+        button => [button.dataset.appNavTarget, button]));
+    const workspaceIds = Array.from(links.keys());
+    const dropdown = document.getElementById('workspaceDropdownMenu');
+    for (const [id, link] of links) {
+        const item = document.createElement('button');
+        item.id = 'ws-btn-' + id;
+        item.type = 'button';
+        item.setAttribute('role', 'menuitem');
+        item.className = 'glass-dropdown-item w-full px-3.5 py-2.5 text-xs text-left flex items-center justify-between rounded-xl';
+        const check = document.createElement('i');
+        check.className = 'fa-solid fa-check hidden';
+        check.id = 'ws-check-' + id;
+        check.setAttribute('aria-hidden', 'true');
+        item.append(link.querySelector('span').cloneNode(true), check);
+        item.onclick = () => { closeWorkspaceDropdown(); link.click(); };
+        dropdown.append(item);
+    }
 
     function closeWorkspaceDropdown() {
         const menu = document.getElementById('workspaceDropdownMenu');
@@ -34,9 +52,16 @@
     };
 
     document.getElementById('workspaceDropdownContainer')?.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !document.getElementById('workspaceDropdownMenu').inert) {
+        if (dropdown.inert) return;
+        const buttons = Array.from(dropdown.children);
+        const pos = buttons.indexOf(document.activeElement);
+        const keys = {ArrowDown: (pos + 1) % buttons.length, ArrowUp: pos <= 0 ? buttons.length - 1 : pos - 1, Home: 0, End: buttons.length - 1};
+        if (event.key === 'Escape') {
             event.preventDefault();
             closeWorkspaceDropdown();
+        } else if (Object.hasOwn(keys, event.key)) {
+            event.preventDefault();
+            buttons[keys[event.key]].focus();
         }
     });
 
@@ -49,19 +74,23 @@
             }
         });
         const title = document.getElementById('currentWorkspaceName');
-        if (title) title.textContent = workspaceName;
+        if (title) title.textContent = links.get(workspaceId).querySelector('span').textContent;
         const label = document.querySelector('#appNavigation [aria-current="page"] > span');
         document.getElementById('studioPageTitle').textContent = label?.textContent || workspaceName;
 
         for (const id of workspaceIds) {
             document.getElementById(`ws-check-${id}`)?.classList.toggle('hidden', id !== workspaceId);
-            document.getElementById(`ws-btn-${id}`)?.classList.toggle('font-medium', id === workspaceId);
+            const option = document.getElementById('ws-btn-' + id);
+            option.classList.toggle('font-medium', id === workspaceId);
+            if (id === workspaceId) option.setAttribute('aria-current', 'page');
+            else option.removeAttribute('aria-current');
         }
         closeWorkspaceDropdown();
     }
 
     window.selectWorkspace = function (workspaceId, workspaceName) {
 
+        if (!links.has(workspaceId)) workspaceId = 'bank';
         document.documentElement.classList.remove('init-ws-dashboard', 'init-ws-paper');
         const previousWorkspace = document.body.dataset.workspace || 'dashboard';
         if (workspaceId !== previousWorkspace) {
@@ -76,7 +105,7 @@
         window.Campus.enter(workspaceId);
         updateNavigation(workspaceId, workspaceName);
         document.body.dataset.workspace = workspaceId;
-        const target = workspaceIds.includes(workspaceId) ? workspaceId : 'bank';
+        const target = workspaceId;
         if (target === 'bank') {
             window.closeBankDetail?.();
             window.ensureQuestionList?.();

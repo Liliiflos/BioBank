@@ -261,7 +261,6 @@
 .bb-source .ph-source-head {display:flex; align-items:center; gap:6px}
 .bb-source .ph-source-head input {flex:1;min-width:0}
 .bb-source .ph-source-head button {flex:0 0 auto}
-.bb-source .ph-source-help {padding:0 8px;color:var(--ph-muted);font-size:13px}
 .bb-source .ph-source-head button:disabled {color:var(--ph-muted);opacity:.7}
 .bb-source .ph-source-panel p {padding:10px;color:var(--ph-muted);font-size:14px}
 .ph-source-list {overflow:auto; display:grid; min-height:0; gap:3px; scrollbar-width:thin; grid-auto-rows:max-content}
@@ -281,7 +280,6 @@
 #bioPaperDetail .ph-structure[open] summary i {transform:rotate(180deg)}
 #bioPaperDetail .ph-structure-body {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:12px 24px;padding:12px;background:var(--ph-panel);border-top:1px solid var(--ph-line);border-radius:0 0 9px 9px}
 #bioPaperDetail .ph-structure-body h3 {font-size:14px;font-weight:600;margin-bottom:5px}
-#bioPaperDetail .ph-structure-body p {margin:8px 0 0;font-size:13px;line-height:1.65;color:var(--ph-muted)}
 #bioPaperDetail .ph-structure-body section>div {display:grid;grid-template-columns:5.3em minmax(0,1fr) 3.4em 3.5em;align-items:center;gap:7px;font-size:13px;line-height:1.95}
 #bioPaperDetail .ph-structure-body b {font-weight:500;text-align:right;white-space:nowrap}
 #bioPaperDetail .ph-structure-body b:last-child {color:var(--ph-muted)}
@@ -300,7 +298,6 @@
     #appContentShell #originalsWorkspaceSection #bioPapersForm {grid-template-columns:minmax(0,1fr)}
     #bioPapersForm .ph-head .archive-filter-actions {display:flex}
 }
-.bio-origin-filter .origin-help {font-size:12px;color:var(--study-muted)}
 .bio-origin-filter button[data-mode=exclude]::before {content:'−'}
 .bb-source .ph-source-list .ph-institution {padding-left:22px}
 .bb-source .ph-source-list :not(.ph-institution) + .ph-institution {border-top:1px solid var(--ph-line)}

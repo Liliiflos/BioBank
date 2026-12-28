@@ -390,10 +390,9 @@
                     <div class="grid grid-cols-2 gap-1">${alignButtons}</div>
                 </div>
                 <div>
-                    <div class="mb-1 flex justify-between text-[10px] text-slate-400"><span>尺寸</span><span>${imageKey ? '保持正文顺序' : (layout.align === 'right' ? '中/大图自动改为下方居右' : '下方布局生效')}</span></div>
+                    <div class="mb-1 flex justify-between text-[10px] text-slate-400"><span>尺寸</span></div>
                     <div class="flex gap-1">${sizeButtons}</div>
                 </div>
-                <div class="mt-2 text-[9px] text-slate-400">随题目保存后写入题库</div>
             `;
             if (anchor) popover.querySelector('[data-image-view]').onclick = () => {
                 popover.remove();
