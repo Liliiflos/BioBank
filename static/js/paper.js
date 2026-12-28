@@ -1782,7 +1782,7 @@
                         references: Array.isArray(q.question_references) ? q.question_references : [],
                         isCurrent: () => window.PaperStore.answerCache[q.id] === answerText
                             && window.PaperStore.expandedAnswerIds.has(q.id)
-                    })
+                    }, q)
                     : window.MathBankSafe.sanitizeRichHtml(answerText);
             } else {
                 answerBodyHtml = '<p class="py-3 text-xs text-slate-400 italic">本题暂无答案与解析。</p>';

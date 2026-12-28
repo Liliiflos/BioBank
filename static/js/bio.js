@@ -2191,7 +2191,8 @@
             answer.addEventListener('toggle', () => {
                 caption.textContent = answer.open ? '收起答案' : '查看答案';
                 if (!answer.open || answerBody.childNodes.length) return;
-                window.renderQuestionPreviewContent(answerBody, q.answer_markdown, {includeImages: true, imageLayouts: q.image_layouts});
+                window.renderQuestionPreviewContent(answerBody, q.answer_markdown,
+                    {includeImages: true, imageLayouts: q.image_layouts, answerQuestion: q});
             });
         }
         if (q.id) {

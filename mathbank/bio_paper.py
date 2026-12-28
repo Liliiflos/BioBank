@@ -276,6 +276,6 @@ def question_parts(question, *, material="", standalone=False):
     if isinstance(answer, list):
         answer = "、".join(answer)
     elif isinstance(answer, dict):
-        answer = "，".join(f"{item['id']} {'T' if answer[item['id']] else 'F'}" for item in options)
+        answer = "".join("T" if answer[item["id"]] else "F" for item in options)
     analysis = question.get("analysis", "")
     return stem, "\n\n".join(part for part in (answer or "", analysis) if part)

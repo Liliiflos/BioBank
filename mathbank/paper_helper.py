@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 from mathbank.database import Question, Paper, PaperQuestion, QuestionCurriculum
 from mathbank.paths import TEMPLATES_DIR
 from mathbank.question_types import (
-    PAPER_TYPE_ORDER, custom_type_labels, is_written_question_type, paper_type_order, split_mtf_statements,
+    PAPER_TYPE_ORDER, custom_type_labels, display_answer, is_written_question_type, paper_type_order, split_mtf_statements,
 )
 from mathbank.bio_group_layout import (
     MATERIAL_GROUP_LABEL, MATERIAL_GROUP_SECTION, format_material_title, paper_question_sections,
@@ -1405,7 +1405,7 @@ def build_latex_document(
             lines.append(f"\\end{{{env_name}}}")
 
             if include_answers:
-                ans_text = q.get("answer_markdown", "").strip()
+                ans_text = display_answer(q).strip()
                 if ans_text:
                     lines.append("% MathBank-Field: answer_markdown")
                     if question_id is not None:

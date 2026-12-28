@@ -3152,7 +3152,8 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     return;
                 }
                 
-                let html = parseMarkdownWithMath(text, {}, window.QuestionReferenceState.context('answer_markdown', text));
+                const html = parseMarkdownWithMath(text, {}, window.QuestionReferenceState.context('answer_markdown', text),
+                    {question_type: editQType.value, content: editContent.value});
                 previewContainer.innerHTML = html;
                 paperContainer.innerHTML = html;
                 
@@ -3233,6 +3234,10 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             const editTags = document.getElementById('editTags');
 
             editQType.addEventListener('change', renderEditorPaperMeta);
+            editQType.addEventListener('change', updateAnswerPreview);
+            editContent.addEventListener('input', debounce(() => {
+                if (editQType.value === 'mtf') updateAnswerPreview();
+            }, 250));
             editDifficulty.addEventListener('change', renderEditorPaperMeta);
             editSource.addEventListener('input', renderEditorPaperMeta);
             if (editTags) editTags.addEventListener('input', renderEditorPaperMeta);
@@ -4749,13 +4754,36 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
         })();
         window.QuestionReferenceTools = QuestionReferenceTools;
 
-        function parseMarkdownWithMath(text, imageLayouts = {}, referenceContext = null) {
+        // Match the complete first-line keys accepted by the scanner.
+        function formatMtfAnswer(text, content) {
+            return text.replace(/\S[^\r\n]*/, first => {
+                const line = first.normalize('NFKC').toUpperCase().replaceAll('**', '')
+                    .replace(/^[ 。]+|[ 。]+$/g, '').replace(/^(?:参考|标准)?答案\s*:?\s*/, '');
+                const delimiters = /[\s,;、/]+/g;
+                let key = line.replace(delimiters, '');
+                if (!/^[TF]{2,26}$/.test(key)) {
+                    const pair = /([A-Z])\s*[.:、)]?\s*([TF])/g;
+                    const pairs = [...line.matchAll(pair)];
+                    if (pairs.length < 2 || pairs.some((m, i) => m[1] !== String.fromCharCode(65+i))
+                            || line.replace(pair, '').replace(delimiters, '')) return first;
+                    key = pairs.map(m => m[2]).join('');
+                }
+                const stem = replacePreviewLiteralSpans(content || '', span => ' '.repeat(span.length));
+                const labels = [...stem.matchAll(MARKDOWN_OPTION_LABEL)].map(m => m[1][0]).join('');
+                const ordered = labels.slice(labels.lastIndexOf('A'));
+                if (ordered.length >= 2 && 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.startsWith(ordered)
+                        && ordered.length !== key.length) return first;
+                return key;
+            });
+        }
+
+        function parseMarkdownWithMath(text, imageLayouts = {}, referenceContext = null, answerQuestion = null) {
             if (!text) return "";
-            if (!referenceContext) {
-                return window.MathBankSafe.sanitizeRichHtml(preprocessFormulaForKaTeX(text, imageLayouts));
-            }
+            // Resolve references on the original source before shortening its answer line.
             const prepared = QuestionReferenceTools.prepare(text, referenceContext);
-            const html = window.MathBankSafe.sanitizeRichHtml(preprocessFormulaForKaTeX(prepared.source, imageLayouts));
+            const source = answerQuestion?.question_type === 'mtf'
+                ? formatMtfAnswer(prepared.source, answerQuestion.content) : prepared.source;
+            const html = window.MathBankSafe.sanitizeRichHtml(preprocessFormulaForKaTeX(source, imageLayouts));
             return QuestionReferenceTools.appendControls(html, prepared.entries);
         }
         window.parseMarkdownWithMath = parseMarkdownWithMath;
@@ -4777,11 +4805,8 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                         .replace(/!\[[^\]\n]*\]\(\s*(?:<[^>\n]*>|[^\s)]+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/gi, '')
                         .replace(/<img\b[^>]*>/gi, '');
                 }
-                if (settings.referenceContext) {
-                    preparedHtml = parseMarkdownWithMath(source, settings.imageLayouts || {}, settings.referenceContext);
-                } else {
-                    preparedHtml = parseMarkdownWithMath(source, settings.imageLayouts || {});
-                }
+                preparedHtml = parseMarkdownWithMath(source, settings.imageLayouts || {},
+                    settings.referenceContext, settings.answerQuestion);
             }
             container.innerHTML = preparedHtml;
             try {

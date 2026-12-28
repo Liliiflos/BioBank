@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session
 
 from mathbank import database as db
 from mathbank.mtf_key import export_key
+from mathbank.bio_paper import question_parts
+from mathbank.question_types import display_answer
 
 
 def verify():
@@ -18,12 +20,28 @@ def verify():
     engine = create_engine("sqlite://")
     db.Base.metadata.create_all(engine)
     stem = "判断\n\n" + "\n\n".join(f"**{c}．** 陈述" for c in "ABCD")
+    def render(answer, kind="mtf", content=stem):
+        return display_answer(dict(question_type=kind,content=content,answer_markdown=answer))
+
+    explanation = "\n\nA 项正确，见第 8 题。ATP 与 T、F 的说明。\n![图](/static/uploads/figure.png)"
+    labelled = "A T，B T，C F，D F"
+    for first in (labelled, "TTFF", "答案：**Ａ Ｔ，Ｂ Ｔ，Ｃ Ｆ，Ｄ Ｆ**。", "t / t / f / f"):
+        check.assertEqual(render(first + explanation), "TTFF" + explanation)
+    check.assertEqual(render(labelled, "single_choice"), labelled)
+    for raw in ("A T，B T，B F，D F", "A T，B F", "A T，C F", "A T，B F。见原题", ""):
+        check.assertEqual(render(raw), raw)
+    check.assertEqual(render("A F，B T，C F，D F，E F，F T",content="判断"), "FTFFFT")
     source = [
         dict(number="7", question_type="mtf", options=[dict(id=c) for c in "ABCD"],
              answer=dict(D=False, B=True, A=False, C=False)),
         dict(number="23", question_type="mtf", options=[dict(id=c) for c in "ABCDE"],
              answer=dict(A=False, B=True, C=False, D=True, E=False)),
     ]
+    for item, expected in zip(source, ("FTFF", "FTFTF")):
+        row = dict(item, stem="题面", options=[dict(opt,text="陈述") for opt in item["options"]],
+                   analysis="逐项说明")
+        for standalone in (True, False):
+            check.assertEqual(question_parts(row, standalone=standalone)[1], expected + "\n\n逐项说明")
     with Session(engine) as session:
         session.add_all([
             db.BioSourcePaper(id="orig", title="原卷", source="测试", expected_count=2, digest="test",

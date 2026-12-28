@@ -538,7 +538,8 @@
             answer.ontoggle = () => {
                 caption.textContent = answer.open ? '收起答案' : '查看答案';
                 if (answer.open && !analysis.childNodes.length)
-                    window.renderQuestionPreviewContent(analysis,body.answer_markdown,options);
+                    window.renderQuestionPreviewContent(analysis,body.answer_markdown,
+                        {...options,answerQuestion:{question_type:row.question_type,content:body.content}});
             };
             card.append(answer);
         }

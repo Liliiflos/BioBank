@@ -38,7 +38,7 @@ from docx.text.paragraph import Paragraph
 
 from mathbank.runtime_components import find_usable_pandoc
 from mathbank.question_types import (
-    PAPER_TYPE_ORDER, custom_type_labels, is_written_question_type, paper_type_order, split_mtf_statements,
+    PAPER_TYPE_ORDER, custom_type_labels, display_answer, is_written_question_type, paper_type_order, split_mtf_statements,
 )
 from mathbank.bio_group_layout import (
     MATERIAL_GROUP_LABEL, MATERIAL_GROUP_SECTION, format_material_title, paper_question_sections,
@@ -2539,7 +2539,7 @@ def _prepare_question(item: dict, uploads_dir: str | Path | None) -> PreparedQue
                 stem_lines.append(line)
         stem = "\n".join(stem_lines).strip()
     stem = re.sub(r"\\begin\{tikzpicture\}[\s\S]*?\\end\{tikzpicture\}", "", stem).strip()
-    answer = question.get("answer_markdown", "") or ""
+    answer = display_answer(question)
     answer_clean = re.sub(r"\\begin\{tikzpicture\}[\s\S]*?\\end\{tikzpicture\}", "", answer).strip()
     content_images = [match.group("path") for match in IMAGE_PATTERN.finditer(question["content"])]
     answer_images = [match.group("path") for match in IMAGE_PATTERN.finditer(answer_clean)]

@@ -2,7 +2,6 @@
 import json
 import re
 from io import BytesIO
-from unicodedata import normalize
 from urllib.parse import quote
 import zlib
 
@@ -11,14 +10,12 @@ from sqlalchemy.orm import Session
 
 from .database import BioSourcePaper, Paper, PaperQuestion, Question, get_db
 from .paper_layout import MAX_PAPER_QUESTIONS
-from .question_types import split_mtf_statements
+from .question_types import mtf_answer_key as _current_answer
 from .study_exports import XLSX
 
 
 router = APIRouter()
 _LABELS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-_PAIR = re.compile(r"([A-Z])\s*[.:、)]?\s*([TF])")
-_DIVIDER = re.compile(r"[\s,;、/]+")
 
 
 def _original_answer(item):
@@ -29,26 +26,6 @@ def _original_answer(item):
             or any(type(value) is not bool for value in values.values())):
         raise ValueError
     return "".join("T" if values[label] else "F" for label in labels)
-
-
-def _current_answer(content, markdown):
-    """Only a complete answer line is a key. Explanations may also contain T/F."""
-    first = (markdown or "").strip().partition("\n")[0]
-    line = normalize("NFKC", first).strip().upper().replace("**", "").strip("。 ")
-    line = re.sub(r"^(?:参考|标准)?答案\s*[:：]?\s*", "", line)
-    compact = _DIVIDER.sub("", line)
-    if re.fullmatch(r"[TF]{2,26}", compact):
-        result = compact
-    else:
-        pairs = _PAIR.findall(line)
-        if (len(pairs) < 2 or _DIVIDER.sub("", _PAIR.sub("", line))
-                or "".join(label for label, _ in pairs) != _LABELS[:len(pairs)]):
-            raise ValueError
-        result = "".join(value for _, value in pairs)
-    _, statements = split_mtf_statements(content or "")
-    if statements and len(statements) != len(result):
-        raise ValueError
-    return result
 
 
 def _answers(rows, *, original=False):

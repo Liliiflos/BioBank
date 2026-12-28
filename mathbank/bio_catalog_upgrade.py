@@ -7,6 +7,7 @@ import zlib
 
 from .bio_difficulty import estimate_difficulty
 from .bio_sources import source_and_year
+from .question_types import display_answer
 from .bio_taxonomy import normalize_bio_topics
 from .database import BioQuestionOrigin, BioQuestionTopic, BioSourcePaper, Question
 
@@ -71,8 +72,11 @@ def upgrade_archives(db):
             if item["number"] != origin.number:
                 raise ValueError(f"请核对原卷 {paper.id} 题序 {pos + 1}。")
             stem, answer = question_parts(item, material=materials.get(item.get("material_id"), ""))
+            # Older imports store a labelled key on the first line.
+            saved_answer = display_answer(dict(question_type=question.question_type, content=question.content,
+                                               answer_markdown=question.answer_markdown))
             if (question.question_type != item["question_type"] or text_key(question.content) != text_key(stem)
-                    or text_key(question.answer_markdown) != text_key(answer)):
+                    or text_key(saved_answer) != text_key(answer)):
                 continue
             changed = False
             prior = {(tag["id"], tag["role"]) for tag in previous[pos]}

@@ -1,6 +1,7 @@
 """Pure helpers for question form detection and paper type grouping."""
 
 import re
+from unicodedata import normalize
 
 from .question_assets import markdown_literal_ranges
 
@@ -26,6 +27,43 @@ def split_mtf_statements(content: str) -> tuple[str, list[tuple[str, str]]]:
     if not all(body for _, body in statements):
         return content, []
     return content[:markers[0].start()].rstrip(), statements
+
+
+_MTF_PAIR = re.compile(r"([A-Z])\s*[.:、)]?\s*([TF])")
+_MTF_DIVIDER = re.compile(r"[\s,;、/]+")
+
+
+def mtf_answer_key(content, markdown):
+    """Only a complete answer line is a key. Explanations may also contain T/F."""
+    first = (markdown or "").strip().partition("\n")[0]
+    line = normalize("NFKC", first).strip().upper().replace("**", "").strip("。 ")
+    line = re.sub(r"^(?:参考|标准)?答案\s*[:：]?\s*", "", line)
+    compact = _MTF_DIVIDER.sub("", line)
+    if re.fullmatch(r"[TF]{2,26}", compact):
+        result = compact
+    else:
+        pairs = _MTF_PAIR.findall(line)
+        if (len(pairs) < 2 or _MTF_DIVIDER.sub("", _MTF_PAIR.sub("", line))
+                or "".join(label for label, _ in pairs) != "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[:len(pairs)]):
+            raise ValueError
+        result = "".join(value for _, value in pairs)
+    _, statements = split_mtf_statements(content or "")
+    if statements and len(statements) != len(result):
+        raise ValueError
+    return result
+
+
+def display_answer(question):
+    """Compact only an unambiguous MTF answer line. Keep the explanation verbatim."""
+    answer = question.get("answer_markdown") or ""
+    if question.get("question_type") != "mtf" or not answer:
+        return answer
+    try:
+        key = mtf_answer_key(question.get("content"), answer)
+    except ValueError:
+        return answer
+    first, newline, rest = answer.lstrip().partition("\n")
+    return key + ("\r" if first.endswith("\r") else "") + newline + rest
 
 
 def normalize_section_order(value) -> list[str]:
