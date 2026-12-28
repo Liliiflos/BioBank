@@ -4,10 +4,10 @@ import re
 _JOIN = r"\s*(?:[—―−－‐‑–~～\-至到、,，和及]|\.{2,})\s*(?:第\s*)?"
 _RANGE = rf"(?:第\s*)?\d{{1,4}}(?:{_JOIN}\d{{1,4}})+"
 _BLOCK = r"(?:组题题干|试?题组|题干|(?:共用|共享|公用|阅读)?材料|共用题干|共用题图|小题|题目)"
-_LABEL = rf"(?:{_RANGE}\s*(?:小?题)?|第\s*\d+\s*题)"
+_LABEL = rf"(?:原卷?\s*)?(?:{_RANGE}\s*(?:小?题)?|第\s*\d+\s*题)"
 _GENERIC = re.compile(rf"^(?:{_BLOCK}\s*)?{_LABEL}(?:\s*{_BLOCK})?$|^(?:材料题组|题组|共用材料|材料|共用题干|题干)\s*[\d一二三四五六七八九十]*$")
 _SECTION_NUMBER = re.compile(r"^第\s*[〇零一二三四五六七八九十百\d]+\s*(?:部分|单元|章|节)\s*[：:、·.．—-]*\s*")
-_NUMBERED_TITLE = rf"(?:{_RANGE}|第\s*\d{{1,4}})\s*小?题(?:\s*{_BLOCK})?"
+_NUMBERED_TITLE = rf"(?:原卷?\s*)?(?:{_RANGE}|第\s*\d{{1,4}})\s*小?题(?:\s*{_BLOCK})?"
 _SOURCE_SUFFIX = re.compile(
     rf"\s*(?:[·•|｜:：]\s*{_NUMBERED_TITLE}|[（(【\[]\s*{_NUMBERED_TITLE}\s*[）)】\]])\s*$"
 )
@@ -40,7 +40,7 @@ def clean_title(title, section=""):
     if _GENERIC.fullmatch(value.strip("【】[]（）() ：:")):
         return ""
     # Keep descriptive headings beginning with a quantitative range.
-    value = re.sub(rf"^[【\[（(]?\s*(?:{_BLOCK}\s*)?{_RANGE}\s*小?题(?:\s*{_BLOCK})?\s*[】\]）)]?\s*[：:、·\-—]?\s*", "", value)
+    value = re.sub(rf"^[【\[（(]?\s*(?:{_BLOCK}\s*)?(?:原卷?\s*)?{_RANGE}\s*小?题(?:\s*{_BLOCK})?\s*[】\]）)]?\s*[：:、·\-—]?\s*", "", value)
     return value.strip()
 
 

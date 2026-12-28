@@ -455,6 +455,7 @@
     margin-top: .45rem;
 }
 @media (max-width: 720px) {
+    #searchInput::placeholder { font-size: 13px; }
     .bio-originals-grid { grid-template-columns: minmax(0, 1fr); }
     .bio-stat-panels { grid-template-columns: minmax(0, 1fr); }
     .bio-original-question .choices-grid {

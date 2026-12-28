@@ -1234,6 +1234,8 @@ def _restore_profile():
             return
         with data_location._machine_lock(DATA_ROOT):
             state = data_location.local_state(PROJECT_ROOT)
+            if data_location.is_live(DATA_ROOT):
+                raise data_location.LocationError("整库替换请先导出全部数据，在独立副本中操作")
             previous = data_location._check_clean(DATA_ROOT, state.get("identity", ""))
             if data_location.backup_path(PROJECT_ROOT, DATA_ROOT) != DATA_BACKUP_DIR:
                 raise data_location.LocationError("资料身份已变化，请重新运行恢复命令")

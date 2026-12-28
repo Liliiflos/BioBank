@@ -228,7 +228,32 @@
 #paperExportPreflightStatus button { overflow-wrap: anywhere; }
 #paperQuestionStream .paper-resource-heading { min-width: 0; flex-wrap: wrap; }
 #paperQuestionStream .paper-resource-card .bio-actions { margin-bottom: 6px; }
-.saved-paper-card-actions { flex-wrap: wrap; }
+.saved-paper-card { container-type: inline-size; }
+.saved-paper-card .camp-record {
+    gap: .2rem;
+    justify-content: space-between;
+}
+.saved-paper-card .camp-record button { padding-inline: .28rem; }
+@container (max-width: 295px) {
+    .saved-paper-card .camp-record span { flex-basis: 100%; }
+}
+.saved-paper-card .saved-paper-card-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 44px;
+    gap: .3rem;
+    container-type: inline-size;
+}
+.saved-paper-card .saved-paper-card-actions button {
+    padding-inline: .18rem;
+    gap: .22rem;
+}
+@container (max-width: 315px) {
+    .saved-paper-card-actions button:not(.saved-paper-delete-action) i { display: none; }
+}
+@container (max-width: 255px) {
+    .saved-paper-card-actions button { grid-column: span 2; }
+    .saved-paper-card-actions .saved-paper-delete-action { width: auto; }
+}
 .saved-paper-card-actions .saved-paper-analysis-action {
     border: 1px solid var(--workspace-border);
     color: var(--text-primary);

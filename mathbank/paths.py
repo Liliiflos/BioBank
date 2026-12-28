@@ -7,13 +7,13 @@ resolve from the same selected root for servers and command-line tools.
 import hashlib
 import os
 from pathlib import Path
-from mathbank.data_location import active_path, backup_home, backup_path, split, compact, IMAGES, MARKER, BANK, TEACHING, database
+from mathbank.data_location import active_path, backup_home, backup_path, split, compact, IMAGES, MARKER, BANK, TEACHING, database, preference_path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_ROOT = active_path(PROJECT_ROOT)
 SEPARATE_DATA = DATA_ROOT != PROJECT_ROOT and (not (DATA_ROOT / MARKER).exists() or compact(DATA_ROOT))
-USER_SETTINGS_FILE = DATA_ROOT / "preferences.json"
+USER_SETTINGS_FILE = preference_path(DATA_ROOT)
 TEACHING_FILE = database(DATA_ROOT,TEACHING)
 
 

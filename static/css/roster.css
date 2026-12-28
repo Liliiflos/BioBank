@@ -33,8 +33,8 @@
 #rosterView .rp-btn:active:enabled {transform:scale(.97);}
 #rosterView .rp-btn:disabled {opacity:.42;cursor:default;}
 #rosterView :is(input,select,textarea,button):focus-visible {outline:2px solid var(--camp-accent);outline-offset:2px;}
-#rosterView .rp-btn.rp-main {background:var(--camp-accent);border-color:var(--camp-accent);color:var(--camp-surface);}
-#rosterView .rp-btn.rp-main:hover {background:var(--camp-accent);color:var(--camp-surface);filter:brightness(1.08);}
+#rosterView .rp-btn.rp-main {background:var(--camp-cta);border-color:transparent;color:white;}
+#rosterView .rp-btn.rp-main:hover {background:var(--camp-cta);color:white;filter:brightness(1.08);}
 #rosterView :is(.rp-btn.rp-danger, .rp-btn.rp-plain, .rp-btn.rp-link, .rp-btn.rp-sort) {border-color:transparent;min-height:28px;background:transparent;padding:3px 6px;}
 #rosterView .rp-btn.rp-link {font-weight:600;color:var(--camp-accent);white-space:normal;word-break:break-word;text-align:left;}
 #rosterView .rp-btn.rp-sort {color:var(--camp-muted);flex-direction:row-reverse;}
@@ -71,7 +71,7 @@
 #rosterView .rp-table th {position:sticky;top:0;z-index:2;background:var(--camp-bg);color:var(--camp-muted);font-weight:600;font-size:13px;}
 #rosterView .rp-table tbody tr {transition:background .16s;}
 #rosterView .rp-table tbody tr:hover,#rosterView .rp-table tbody tr.rp-selected {background:var(--camp-soft);}
-#rosterView .rp-table td .rp-link {max-width:320px;}
+#rosterView .rp-table .rp-link {width:max-content;max-width:320px;}
 #rosterView .rp-table table tr>:first-child {padding-left:15px;}
 #rosterView .rp-table table tr>:last-child {padding-right:15px;}
 #rosterView .rp-table .rp-sort {font-size:13px;padding:0;gap:5px;}

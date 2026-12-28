@@ -164,6 +164,14 @@
 
     }
 
+    window.addEventListener?.('biobank-preference', ({detail}) => {
+        if(detail===STORAGE_KEY_CART || detail===STORAGE_KEY_META){
+            if(detail===STORAGE_KEY_CART && !BioPreferences.getItem(STORAGE_KEY_CART))window.PaperStore.cart=[];
+            loadStateFromStorage();
+            updateCartBadges();
+        }
+    });
+
     function saveCartToStorage() {
         try {
             if (window.PaperStore.cart.length === 0) {
@@ -2642,7 +2650,7 @@
     // Preserve descriptive captions and the original title on the source record.
     function paperGroupTitle(title, start, count = 1) {
         const original = String(title || '').trim();
-        const numbered = /^(?:第\s*\d+(?:\s*[-–—~～至]\s*\d+)?\s*题(?:\s*(?:共用)?材料)?|(?:题干\s*)?\d+\s*[-–—~～至]\s*\d+|(?:共用)?材料)$/;
+        const numbered = /^(?:(?:原卷?\s*)?第\s*\d+(?:\s*[-–—~～至]\s*\d+)?\s*题(?:\s*(?:共用)?材料)?|(?:题干\s*)?\d+\s*[-–—~～至]\s*\d+|(?:共用)?材料)$/;
         if (original && !numbered.test(original)) return original;
         return count > 1 ? `第 ${start}–${start + count - 1} 题共用材料` : `第 ${start} 题材料`;
     }
@@ -3978,8 +3986,9 @@
         if (!beginPaperAction(action, '导出机读答案')) return;
         try {
             if (!await ensurePaperCartReady('导出机读答案', getPaperCartSignature())) return;
-            const {cart, meta} = window.PaperStore;
-            await window.MtfKey.download({questionIds:cart.map(item => Number(item.id))}, button, meta.title);
+            // Shared material can reorder the last questions of a section.
+            const questionIds = window.paperItemsInPrintOrder().map(item => Number(item.id));
+            await window.MtfKey.download({questionIds}, button, window.PaperStore.meta.title);
         } finally {
             finishPaperAction(action);
         }
@@ -4245,6 +4254,7 @@
         modal.remove();
     };
 
+    window.reloadSavedPaperList = renderSavedPapersWorkspace;
     window.openSavedPapersModal = async function () {
         const recordsWorkspace = document.getElementById('recordsWorkspaceSection');
         if (recordsWorkspace && typeof window.selectWorkspace === 'function') {

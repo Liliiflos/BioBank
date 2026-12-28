@@ -170,8 +170,22 @@ def database(root,key):
     return root/key
 
 
+def is_live(root):
+    return split(root) and _marker(root).get("status")=="live"
+
+
+def preference_path(root):
+    if is_live(root):
+        from .live_sync import local_settings
+        return local_settings(root,_marker(root))
+    return root/SETTINGS
+
+
 def hydrate(root):
-    if split(root):
+    if is_live(root):
+        from .live_sync import prepare
+        prepare(root,_marker(root))
+    elif split(root):
         blocks.materialize(root,_marker(root)["identity"])
 
 
@@ -230,6 +244,8 @@ def _validate_attachment(root: Path):
         return
     stores = blocks.STORES if split(root) else (BANK,TEACHING)
     allowed = {MARKER, *stores, *PORTABLE_FILES, IMAGES, *DOCUMENTS}
+    if is_live(root):
+        allowed.add("changes")
     for file in _entries(root):
         if file.name.lower() not in allowed:
             raise LocationError(f"所选目录内还有 {file.name}，请选择专用的题库数据文件夹")
@@ -270,7 +286,7 @@ def _walk(directory, *, uploads=False, with_size=False):
 
 
 def draft_images(root):
-    path = root / SETTINGS
+    path = preference_path(root)
     if not path.is_file():
         return set()
     try:
@@ -290,6 +306,9 @@ def _portable_items(root):
     _validate_tree(root)
     current = compact(root)
     for dest in PORTABLE_FILES:
+        if dest==SETTINGS and is_live(root) and preference_path(root).is_file():
+            yield preference_path(root), Path(dest)
+            continue
         rel = dest if current else {METADATA: "data_backup/" + METADATA,
                                     SOURCES: ".system_generated/" + SOURCES}.get(dest, dest)
         _check_path(root, root / rel)
@@ -355,6 +374,9 @@ def _check_clean(root: Path, identity="", owner=""):
     mark = _marker(root)
     if identity and mark.get("identity") != identity:
         raise LocationError("预览后的资料身份已变化，请重新选择目录")
+    if mark.get("status")=="live" and mark["format"]==blocks.FORMAT:
+        hydrate(root)
+        return mark
     if mark.get("status") == "open" and owner and owner == mark.get("owner"):
         return mark  # local crash recovery under the OS lock
     if mark.get("status") != "ready":
@@ -623,7 +645,10 @@ def _copy(source: Path, dest: Path):
     with tempfile.TemporaryDirectory(prefix=".biobank-prepare-", dir=dest) as private:
         draft = Path(private)
         (draft / IMAGES).mkdir()
-        if segmented:
+        if is_live(source):
+            from .live_sync import snapshot
+            snapshot(source,draft)
+        elif segmented:
             for store in blocks.STORES:
                 folder=draft/store
                 folder.mkdir()
@@ -728,6 +753,7 @@ def convert(root, mark):
 
 class DataSession:
     def __init__(self, project, *, incremental=True):
+        self.live=self.live_mark=None
         self.incremental=incremental
         self._stop=threading.Event()
         self._worker=None
@@ -787,7 +813,7 @@ class DataSession:
         else:
             mark = _check_clean(dest, identity)
             _counts(dest, verify=True)
-            if mark["format"] == blocks.FORMAT:
+            if mark["format"] == blocks.FORMAT and mark["status"]!="live":
                 recovered = mark
         if recovered is not None:
             # Recheck synchronized blocks after the SQL scan, without a
@@ -855,6 +881,11 @@ class DataSession:
                 mark = recovered or _load_selected(self.active, self.state["identity"], owner)
                 if self.incremental and mark["format"]==FORMAT:
                     mark=convert(self.active,mark)
+                if mark.get("status")=="live":
+                    self.live_mark=mark
+                    _replace(self.project / POINTER,self.state)
+                    self._opened=True
+                    return self
                 if mark["format"]==blocks.FORMAT:
                     recovering=mark["status"]=="open"
                     if recovering:
@@ -875,6 +906,27 @@ class DataSession:
             self.close()
             raise
 
+    def enable_live(self):
+        from . import live_sync, preferences
+        with blocks.lock, preferences.LOCK:
+            if self.live:
+                return
+            if not self._opened or not self.writable() or not split(self.active):
+                raise LocationError("请先选择独立的分块数据目录")
+            self.flush(force=True)
+            prior = _marker(self.active)
+            mark = dict(format=blocks.FORMAT,identity=prior["identity"],
+                        status="live",replica=uuid.uuid4().hex,
+                        dataVersion=prior.get("dataVersion",""),files=_stamp(self.active))
+            sync = live_sync.LiveSync(self.active,mark)
+            if not self.writable() or _marker(self.active)!=prior:
+                raise LocationError("数据目录已更新，请重新核对")
+            _replace(self.active/MARKER,mark)
+            self.live_mark=mark
+            self.live=sync
+            live_sync.activate(sync)
+            self.flush()
+
     def _settings_signature(self):
         def stat_of(file):
             try:
@@ -889,6 +941,11 @@ class DataSession:
             with blocks.lock:
                 if not self.writable():
                     raise LocationError("题库正在另一台电脑使用，请先核对同步状态")
+                if self.live_mark:
+                    if self.live:
+                        self.live.tick()
+                        self.error=""
+                    return {}
                 changes=blocks.flush(self.active,self.state["identity"],self._seen,force=force)
                 # Publish the matching inventory after the blocks. A new PC
                 # can check completeness even when the tab closed first.
@@ -906,7 +963,7 @@ class DataSession:
         return {}
 
     def _sync(self):
-        while not self._stop.wait(4):
+        while not self._stop.wait(1 if self.live else 4):
             try:
                 self.flush()
             except Exception as exc:
@@ -914,6 +971,14 @@ class DataSession:
                 print(self.error,flush=True)
 
     def ready(self):
+        if self.live_mark:
+            from . import live_sync
+            self.live=live_sync.LiveSync(self.active,self.live_mark)
+            live_sync.activate(self.live)
+            try:
+                self.flush()
+            except Exception as exc:
+                self.error="正在重试同步。"+str(exc)
         self._ready = True
         if self._opened and split(self.active):
             self._worker=threading.Thread(target=self._sync,name="BioBank-data",daemon=True)
@@ -927,6 +992,9 @@ class DataSession:
             return True
         try:
             mark = _marker(self.active)
+            if self.live_mark:
+                return (mark.get("status")=="live" and mark.get("identity")==self.state.get("identity")
+                        and mark.get("replica")==self.live_mark["replica"])
             return (mark.get("writer") == self.writer and mark.get("status") == "open" and
                     mark.get("identity") == self.state.get("identity"))
         except (OSError, ValueError):
@@ -939,6 +1007,8 @@ class DataSession:
         try:
             if self._opened and self.writable():
                 self.flush(force=True)
+                if self.live_mark:
+                    return
                 prior = _marker(self.active)
                 if not self.writable():
                     raise LocationError("同步期间目录状态已变化，请核对写入状态")
@@ -1069,6 +1139,41 @@ def register(app, session):
                 result["selecting"]=selecting
             return result
         return call(current)
+
+    @app.get("/api/storage/live")
+    def live_status():
+        sync=getattr(session,"live",None)
+        return JSONResponse(dict(enabled=bool(sync),instance=os.environ.get("MATHBANK_LAUNCH_ID",""),
+                    error=getattr(session,"error",""),last=sync.last if sync else 0,
+                    revision=sync.remote if sync else 0,pending=sync.pending if sync else 0,
+                    count=sync.count if sync else 0,conflicts=sync.conflicts if sync else []),
+                    headers={"Cache-Control":"no-store"})
+
+    @app.get("/api/storage/live/preferences")
+    def live_preferences():
+        from . import preferences
+        sync=getattr(session,"live",None)
+        values=preferences.read(sync.settings) if sync else {}
+        return JSONResponse(values,headers={"Cache-Control":"no-store"})
+
+    @app.post("/api/storage/live/{action}")
+    def live_action(action:str,payload:dict):
+        launch=os.environ.get("MATHBANK_LAUNCH_ID","")
+        if not launch or launch!=payload.get("instance") or not session or not session.writable():
+            raise HTTPException(409,"请刷新页面后操作")
+        with changing:
+            try:
+                if action=="enable":
+                    session.enable_live()
+                elif session.live and action=="sync":
+                    session.flush()
+                elif session.live and action=="resolve":
+                    session.live.resolve(payload.get("id"),payload.get("choice"))
+                else:
+                    raise LocationError("请先开启实时同步")
+                return live_status()
+            except (ValueError,OSError,sqlite3.Error,RuntimeError) as exc:
+                raise HTTPException(409,str(exc)) from exc
 
     @app.post("/api/storage/browse")
     def browse_location():

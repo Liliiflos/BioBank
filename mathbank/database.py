@@ -1147,3 +1147,12 @@ def init_db():
     if (migration_result.get("from_version") != migration_result.get("to_version")
             or migration_result.get("added_question_sort_indexes")):
         print(f"[Database] Schema migration complete: {migration_result}")
+
+@event.listens_for(Base, "before_insert", propagate=True)
+def _live_identity(mapper, connection, target):
+    from . import live_sync
+    if live_sync.enabled() and target.__table__.name in live_sync.BANK:
+        keys = list(mapper.primary_key)
+        if (len(keys)==1 and keys[0].name=="id" and isinstance(keys[0].type,Integer)
+                and target.id is None):
+            target.id=live_sync.new_id()

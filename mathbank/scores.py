@@ -683,17 +683,32 @@ def _preview(db, payload):
                                (record["date"], record["name"], record["paperKey"])).fetchone()
         if duplicate:
             raise ValueError("同日同卷已有同名成绩，请选择已有批次追加或更改批次名称")
-    if record["items"]:
-        maxes = [_units(i["score"]) for i in record["items"]]
-        if any(x is None for x in maxes):
-            warnings.append("部分小题满分待补，得分率按满分已知的题位统计")
-        elif sum(maxes) != record["total"]:
-            warnings.append(f"卷面分值合计 {_point_label(sum(maxes))}，本次满分 {_point_label(record['total'])}")
     scan_plan = None
     if payload.get("scanPositions") is not None:
         from . import rescoring
         scan_plan = rescoring.plan(record, data, payload["scanPositions"], payload.get("autoStart"))
         warnings.append(scan_plan["message"])
+    if record["items"]:
+        maxes = [_units(i["score"]) for i in record["items"]]
+        inferred_total = False
+        if scan_plan and payload.get("autoScanTotal") is True:
+            # A scanner file may represent just one section. Extend an inferred
+            # denominator on later scans; preserve explicit totals and scores.
+            old = {i for m in before.values() for i,v in enumerate(m["marks"]) if v is not None}
+            covered = old.union(scan_plan["index"])
+            inferred = (all(m["scan"] and m["raw"] == sum(v or 0 for v in m["marks"])
+                            for m in before.values()) and
+                        record["total"] == sum(maxes[i] or 0 for i in old))
+            if (not before or inferred) and all(maxes[i] is not None for i in covered):
+                points = sum(maxes[i] for i in covered)
+                if 0 < points <= _MAX_SCORE * SCALE:
+                    inferred_total = True
+                    record["total"] = points
+                    warnings.append(f"已计 {len(covered)} 题 · 本次满分 {_point_label(points)} 分")
+        if any(x is None for x in maxes):
+            warnings.append("部分小题满分待补，得分率按满分已知的题位统计")
+        elif sum(maxes) != record["total"] and not inferred_total:
+            warnings.append(f"卷面分值合计 {_point_label(sum(maxes))}，本次满分 {_point_label(record['total'])}")
     partial = 0
     for number, raw in enumerate(data, 1):
         try:
@@ -750,6 +765,7 @@ def _preview(db, payload):
     result = dict(ok=not errors, errors=errors, warnings=warnings, added=added, updated=updated,
                   count=len(reports), examId=key, rows=reports, token=token if not errors else "")
     if scan_plan:
+        result["scanTotalScore"] = _points(record["total"])
         result["scanPositions"] = [i + 1 for i in scan_plan["index"]]
     return result, record, changes, prior, changed
 

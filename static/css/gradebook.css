@@ -3,7 +3,7 @@
     appearance:auto; display:inline-block; width:16px; height:16px; min-width:16px;
     vertical-align:middle; cursor:pointer; accent-color:var(--camp-cta); padding:0;
 }
-#resultsView .gb-list-filters > input[type=search] {flex:1 1 220px}
+#resultsView .gb-list-filters > input[type=search] {flex:1 1 170px}
 #resultsView .gb-list-filters select {flex:1 0 auto;max-width:180px}
 #resultsView .gb-period,#resultsView #gbBatch,.gb-rank-actions,#gbChosen,.gb-editor-filters,.gb-confirm {
     display:flex;gap:10px;align-items:center;flex-wrap:wrap;
@@ -70,7 +70,7 @@
 #gbRanks td,.gb-meta-edit td,#gbList td {padding:9px 11px}
 #gbList td:nth-child(3) button {max-width:32ch;white-space:normal;text-align:left}
 #gbList td:nth-child(3) {white-space:normal;min-width:164px}
-#gbList td:nth-child(3) button.gb-btn.link {display:inline}
+#gbList td:nth-child(3) button.gb-btn.link {display:inline;white-space:normal;overflow-wrap:anywhere;max-width:100%}
 #gbList .gb-paper-ref {min-width:10em;max-width:21em;white-space:normal;overflow-wrap:anywhere}
 #gbList .gb-paper-ref .gb-btn.link {white-space:normal;padding:0}
 #gbList .gb-paper-ref small {display:block;color:var(--camp-muted);font-size:12px;letter-spacing:.04em;margin-top:2px}

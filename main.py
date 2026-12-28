@@ -613,8 +613,11 @@ def recalibrate_usage_counts():
         print(f"[Usage Calibration Error] {e}")
 
 def start_startup_cleanup(stop: threading.Event):
-    """Defer optional work for the first page. Finish each started step atomically."""
+    """Defer maintenance until after the first page is ready."""
     if stop.wait(2.5):
+        return
+    # A synced image may arrive before its referencing question or draft.
+    if _DATA_SESSION and _DATA_SESSION.live_mark:
         return
     for task in (heal_database_curriculum_names, lambda: clean_orphaned_images(stop), recalibrate_usage_counts):
         if stop.is_set():
@@ -3924,6 +3927,9 @@ def save_paper(payload: dict, background_tasks: BackgroundTasks, db: Session = D
         db.execute(sql_cmd("INSERT OR IGNORE INTO campus_counter VALUES ('paper',0)"))
         db.execute(sql_cmd("UPDATE campus_counter SET value=MAX(value,COALESCE((SELECT MAX(id) FROM papers),0))+1 WHERE name='paper'"))
         new_paper_id = db.execute(sql_cmd("SELECT value FROM campus_counter WHERE name='paper'")).scalar_one()
+        from mathbank import live_sync
+        if live_sync.enabled():
+            new_paper_id = live_sync.new_id()
         paper = Paper(
             id=new_paper_id, title=title,
             subtitle=subtitle,

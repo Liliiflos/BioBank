@@ -148,6 +148,7 @@
             <button class="camp-return" type="button" aria-label="返回上一页" id="campBack" onclick="Campus.back()" hidden><i class="fa-solid fa-arrow-left"></i></button>
             <button class="camp-return" type="button" aria-label="前进到下一页" id="campForward" onclick="Campus.forward()" hidden><i class="fa-solid fa-arrow-right"></i></button>
             <strong id="studioPageTitle">工作台</strong>
+            <button type="button" id="liveIndicator" hidden></button>
             <div id="appLogoMark" class="shrink-0 items-center justify-center">
                 <img class="biobank-emblem" src="/static/favicon.png" width="30" height="30" alt="BioBank">
             </div>
@@ -328,7 +329,7 @@
                         <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                             <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs"></i>
                         </span>
-                        <input type="text" id="searchInput" aria-label="搜索题库" placeholder="搜索题干、解析、来源或标签（#题号）…"
+                        <input type="text" id="searchInput" aria-label="搜索题库" placeholder="题干、解析、来源、标签或 #题号"
                                class="glass-input w-full pl-8 pr-4 py-1.5 text-xs rounded-xl">
                     </div>
                     <div class="bank-management-actions"><button type="button" onclick="openNewQuestionEditor()" class="glass-btn-primary bank-create-btn flex items-center justify-center space-x-1.5 rounded-xl font-medium text-xs">
@@ -857,9 +858,8 @@
                     </div>
 
                     <!-- Footer of Paper -->
-                    <div class="p-4 border-t bg-slate-50 flex items-center justify-between text-[10px] text-slate-400">
-                        <span id="paperFooterSource">来源: 未分类</span>
-
+                    <div hidden>
+                        <span id="paperFooterSource"></span>
                     </div>
                 </div>
             </div>
@@ -1146,6 +1146,15 @@
                     </div>
                     <div id="dataLocationForm"></div>
                     <div id="locationStatus" role="status" aria-live="polite"></div>
+                    <div class="storage-actions" id="livePanel">
+                        <strong><i class="fa-solid fa-rotate"></i> 实时同步</strong>
+                        <span id="liveLabel"></span>
+                        <span id="liveConfirm" hidden>各设备请使用 3.5.0 及以上版本。整库替换需使用独立副本。
+                            <button type="button" id="liveCancel">取消</button>
+                        </span>
+                        <button type="button" id="liveAction" disabled>开启实时同步</button>
+                    </div>
+                    <div id="liveIssues"></div>
                 </section>
                 <section class="storage-card">
                     <div class="storage-heading">
@@ -1595,6 +1604,7 @@
     <script src="/static/js/visual-theme.js"></script>
     <script src="/static/js/study-export.js"></script>
     <script src="/static/js/workspace.js"></script>
+    <script src="/static/js/live-sync.js"></script>
 
     <!-- Local TikZ workbench -->
     <div id="answerTikzWorkbenchModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="answerTikzWorkbenchTitle" class="fixed inset-0 z-[80] hidden items-center justify-center bg-slate-950/65 p-2 opacity-0 backdrop-blur-sm transition-opacity duration-200 sm:p-4">

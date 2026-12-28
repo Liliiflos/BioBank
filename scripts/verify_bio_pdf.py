@@ -78,10 +78,24 @@ def check_continuous_pages(pdf, check):
         bottom = page.rect.height - margin
         words = [w for w in page.get_text("words") if w[1] < bottom]
         figures = [i["bbox"] for i in page.get_image_info()]
+        # A short four-option block breaks only between B and C on this fixture.
+        leading_text = words and words[0][1] <= margin + 8
+        if leading_text:
+            check.assertNotRegex(words[0][4], r"^[BD][.．]", f"第 {page.number + 1} 页以孤立判断项开头")
         if gaps and gaps[-1] > 30:
-            # Large gaps are justified only by a leading image on this fixture.
-            check.assertTrue(any(box[1] <= margin + 24 and box[3] - box[1] + 24 >= gaps[-1]
-                                 for box in figures), f"第 {page.number} 页尾留白 {gaps[-1]:.1f} pt")
+            leading_image = any(box[1] <= margin + 24 and box[3] - box[1] + 24 >= gaps[-1]
+                                for box in figures)
+            # Compare the actual leading A/B line advances with the preceding
+            # gap. Using the next label as the baseline includes line spacing.
+            pair_height = 0
+            if leading_text and words[0][4] in ("A.", "A．"):
+                labels = [w for w in words if abs(w[0] - words[0][0]) < 1 and
+                          re.fullmatch(r"[A-D][.．]", w[4])][:3]
+                if [w[4][0] for w in labels] == list("ABC") and all(
+                        0 < b[1] - a[1] <= 24 for a, b in zip(labels, labels[1:])):
+                    pair_height = labels[2][1] - labels[0][1]
+            check.assertTrue(leading_image or gaps[-1] <= pair_height,
+                             f"第 {page.number} 页尾留白 {gaps[-1]:.1f} pt，后页首对高度 {pair_height:.1f} pt")
         if page.number + 1 < len(pdf):
             gaps.append(bottom - max(box[3] for box in words + figures))
     print(f"正文非末页平均留白 {sum(gaps)/len(gaps):.1f} pt，最大留白 {max(gaps):.1f} pt")

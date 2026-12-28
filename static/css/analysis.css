@@ -38,8 +38,11 @@
     #campAnalysisActions:empty { display:none }
     #anExport { white-space:nowrap }
 }
-#anSelected { max-height:112px; overflow:auto; scrollbar-width:thin }
-#anSelected .an-chip { display:inline-flex; align-items:center; gap:6px; max-width:min(100%,360px) }
+#anSelected { --chip-height:32px; max-height:calc(3 * var(--chip-height) + 16px); overflow:auto; scrollbar-width:thin; scroll-snap-type:y proximity }
+#anSelected .an-chip { display:inline-flex; align-items:center; gap:6px; max-width:min(100%,360px); height:var(--chip-height); scroll-snap-align:start }
+@media (max-width:768px) {
+    #anSelected { --chip-height:44px; max-height:calc(2 * var(--chip-height) + 8px) }
+}
 #anSelected .an-chip span:first-child { white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
 #anDimensions { margin-bottom:12px }
 #anKpis,#anGraphs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; margin-bottom:14px }

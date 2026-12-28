@@ -2355,7 +2355,7 @@
         remove.classList.add('bank-remove');
         remove.prepend(icon('trash-can'));
         links.append(remove);
-        links.onclick = () => menu.open = false;
+        links.onclick = () => { menu.open = false; };
         actions.append(menu);
         const overview = node('details','','ph-structure');
         header.append(label, caption, counts, overview, actions);

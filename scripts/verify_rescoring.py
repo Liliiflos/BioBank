@@ -87,6 +87,26 @@ class Retest(TestCase):
         self.assertEqual(rescoring.review(bid)['version'],2)
         self.assertEqual(len(rescoring.list_reviews(eid)),1)
 
+    def test_partial_scan_total(self):
+        first = self.commit(dict(self.payload,autoScanTotal=True))
+        self.assertEqual(first['scanTotalScore'],4)
+        eid = first['examId']
+        self.assertEqual(result(scores.exam_details(eid))['exam']['totalScore'],4)
+        more = dict(id=eid,version=1,autoScanTotal=True,scanPositions=[1],rows=[
+            dict(examNo="001",answers=["TFFF"]),dict(examNo="002",answers=["TTFF"])])
+        self.assertEqual(self.commit(more)['scanTotalScore'],6)
+        self.assertEqual(self.commit(dict(more,version=2))['scanTotalScore'],6)
+
+    def test_partial_manual_total(self):
+        first = self.commit(dict(self.payload,totalScore=5,autoScanTotal=False))
+        self.assertEqual(first['scanTotalScore'],5)
+        more = dict(id=first['examId'],version=1,autoScanTotal=True,scanPositions=[1],
+                    rows=[dict(examNo="001",answers=["TFFF"])])
+        self.assertEqual(self.commit(more)['scanTotalScore'],5)
+        ordinary = self.commit(dict(self.payload,name="分数表",scanPositions=None,
+                                    rows=[dict(examNo="001",rawScore=2,marks=[None,2,0])]))
+        self.assertEqual(result(scores.exam_details(ordinary['examId']))['exam']['totalScore'],6)
+
     def test_wrong_range_and_blanks(self):
         for bad in (dict(scanPositions=[1,1]),dict(scanPositions=[1,4]),dict(rows=[
                     dict(examNo="001",answers=["",""])]),dict(rows=[

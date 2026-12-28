@@ -170,6 +170,8 @@ def _assess(archive: Path, tmp: Path, *, installing=False):
     with ZipFile(archive) as zip_file:
         backup._safe_extract(zip_file, tmp / "snapshot", manifest["files"], {member})
     blockers, warnings = [], []
+    if loc.is_live(paths.DATA_ROOT):
+        blockers.append("整库更新请先导出全部数据，在独立副本中操作")
     with closing(loc._read(paths.DATABASE_FILE)) as old, \
             closing(loc._read(tmp / "snapshot" / member)) as new, \
             closing(loc._read(paths.TEACHING_FILE)) as teach:

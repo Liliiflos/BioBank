@@ -311,7 +311,25 @@
         return '<span class="camp-rank" style="'+bg+'">第 <strong>'+rank+'</strong> 名</span>'+
             (count?'<span class="camp-rank-count"> / '+fmt(count)+' 人</span>':'');
     }
-    window.Campus={api,esc,fmt,rankBadge,cart,cache,refresh,paperCode,examCode,enter,show,back,forward,exportPage:args=>go('export',args),results,importScores,importPage,student,paper,question,analysisLinks,
+    async function refreshSynced(manual=false){
+        const page=current?.id;
+        if(!page || modalOpen())return false;
+        if(!manual && document.activeElement?.matches('input,textarea,select,[contenteditable=true]'))return false;
+        if(page==='import' || page==='export')return true;
+        if(page==='bank' && el('editorSection')?.getClientRects().length)return false;
+        if(page==='results' && (window.Gradebook.capture().state.mode==='import'
+           || document.querySelector('#retTitle,#retFile,#gbRanks [data-pick=student]:checked')))return false;
+        if(page==='paper' && !manual)return false;
+        capture();
+        await refresh(true);
+        if(current?.id!==page)return true;
+        if(page==='bank')window.loadQuestions?.();
+        if(page==='records')await window.reloadSavedPaperList?.();
+        if(page==='paper')await window.renderPaperWorkspace?.();
+        if(!['settings','export','import','paper'].includes(page))await show(page);
+        return true;
+    }
+    window.Campus={refreshSynced,api,esc,fmt,rankBadge,cart,cache,refresh,paperCode,examCode,enter,show,back,forward,exportPage:args=>go('export',args),results,importScores,importPage,student,paper,question,analysisLinks,
         mark:(examId,studentId)=>go('results',{examId,studentId,tab:'rank'}),
         resultItem:(examId,position)=>go('results',{examId,tab:position?'items':'rank',position}),
         insights:(args={})=>go('insights',args),

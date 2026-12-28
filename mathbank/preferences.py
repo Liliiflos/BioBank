@@ -70,18 +70,20 @@ def update(path, changes, *, initial=False):
         raw = json.dumps(values, ensure_ascii=False, indent=2)
         if len(raw.encode("utf-8")) > LIMIT:
             raise ValueError("设置文件已超过 32 MiB，请整理草稿箱")
-        write_private_text_atomic(path, raw)
+        from . import live_sync
+        if not live_sync.save_settings(path,changes):
+            write_private_text_atomic(path, raw)
 
 
 def register(app, instance):
-    from mathbank.paths import USER_SETTINGS_FILE
+    from mathbank import paths
 
     @app.patch("/api/storage/preferences")
     def save_preferences(payload: dict):
         if payload.get("instance") != instance:
             raise HTTPException(409, "题库服务已重启，请刷新页面后保存设置")
         try:
-            update(USER_SETTINGS_FILE, payload.get("changes"), initial=payload.get("initial") is True)
+            update(paths.USER_SETTINGS_FILE, payload.get("changes"), initial=payload.get("initial") is True)
         except (ValueError, OSError, RecursionError) as exc:
             raise HTTPException(409, "写入设置时遇到错误，请核对文件和磁盘空间。 " + str(exc)) from exc
         return {"saved": True}

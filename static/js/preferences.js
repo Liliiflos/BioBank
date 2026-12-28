@@ -102,6 +102,20 @@
         getItem: key => values.get(key) ?? null,
         setItem: (key, value) => put(key, String(value)),
         removeItem: key => put(key, null),
+        receive(data) {
+            for (const key of new Set([...values.keys(),...Object.keys(data)])) {
+                if(pending.has(key) || inFlight || values.get(key)===data[key])continue;
+                if(data[key]==null)values.delete(key);else values.set(key,data[key]);
+                if(key==='theme-color')window.changeTheme?.(data[key],false);
+                if(key==='dark-mode'){
+                    const dark=data[key]==='true';
+                    document.documentElement.classList.toggle('dark',dark);
+                    document.body.classList.toggle('dark',dark);
+                    window.updateDarkModeIcon?.(dark);
+                }
+                window.dispatchEvent(new CustomEvent('biobank-preference',{detail:key}));
+            }
+        },
         flush
     };
     if (channel) channel.onmessage = ({data}) => {

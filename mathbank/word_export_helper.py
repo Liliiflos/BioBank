@@ -894,6 +894,10 @@ def _repeat_table_header(row) -> None:
         header = OxmlElement("w:tblHeader")
         tr_pr.append(header)
     header.set(qn("w:val"), "true")
+    # Carry the heading to the next page with the first body row.
+    if row._tr.getnext() is not None:
+        for cell in row.cells:
+            cell.paragraphs[0].paragraph_format.keep_with_next = True
 
 
 def _set_rfonts(r_pr, cjk_font: str, latin_font: str) -> None:
@@ -1712,8 +1716,8 @@ class WordExamBuilder:
         else:
             if statements and self.current_question_id is not None:
                 self.diagnostics.choice_columns[str(self.current_question_id)] = 1
-            for label, statement in item.mtf_statements:
-                self._add_option(label[0], statement, usable_images, image_layouts)
+            for index, (label, statement) in enumerate(item.mtf_statements):
+                self._add_option(label[0], statement, usable_images, image_layouts, statements, index)
         self._attach_bare_label(p, f"{number}.")
 
         if is_written_question_type(item.question.get("question_type", "single_choice")) and item.solution_space > 0:
@@ -1931,12 +1935,20 @@ class WordExamBuilder:
             self.diagnostics.missing_images += 1
             self.diagnostics.warnings.append(f"插图无法写入：{path.name}")
 
-    def _add_option(self, letter, text, images, image_layouts):
+    def _add_option(self, letter, text, images, image_layouts, options, index):
         paragraph = self.doc.add_paragraph()
         self._style_run(paragraph.add_run(f"{letter}.\t"), BODY_FONT_SIZE)
         self._add_content_blocks(paragraph, text, images=images, image_layouts=image_layouts)
         _format_option(paragraph)
         self._attach_bare_label(paragraph, f"{letter}.")
+        # Keep short prose choices in pairs, so a page break can fall between B and C.
+        # Long answers, tables and illustrated choices retain their normal flow.
+        def short_choice(value):
+            return len(value) <= 150 and all(token not in value for token in ("![", "\n", "|", r"\begin{"))
+        if short_choice(text):
+            paragraph.paragraph_format.keep_together = True
+            if len(options) == 4 and index in (0, 2) and short_choice(options[index + 1]):
+                paragraph.paragraph_format.keep_with_next = True
         # An option may contain several paragraphs, a figure, or a native
         # table. Only indent prose directly following its label.
         for node in paragraph._p.itersiblings():
@@ -1970,7 +1982,7 @@ class WordExamBuilder:
             self.diagnostics.choice_columns[str(self.current_question_id)] = columns
         if columns == 1 and not any(IMAGE_PATTERN.fullmatch(text.strip()) for text in choices):
             for index, text in enumerate(choices):
-                self._add_option(chr(ord("A") + index), text, images, image_layouts)
+                self._add_option(chr(ord("A") + index), text, images, image_layouts, choices, index)
             return
         rows = (len(choices) + columns - 1) // columns
         table = self.doc.add_table(rows=rows, cols=columns)

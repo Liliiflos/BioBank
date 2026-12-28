@@ -194,13 +194,14 @@
         if (!returnView) questionFilter.page = 0;
         el('anClear').disabled = !selected.length;
         el('anSelectedCount').textContent = `已选 ${selected.length} 份`;
-        el('anSelected').replaceChildren(...selected.map(paper => {
+        el('anSelected').replaceChildren(...selected.map((paper,index) => {
             const chip = action('', () => {
                 selected = selected.filter(p => p !== paper);
                 renderChoices();
                 loadCoverage();
             }, 'an-chip');
-            chip.append(make('span',label(paper)),make('span','×'));
+            const prefix = selected.length > 1 ? `卷${index+1} · ` : '';
+            chip.append(make('span',prefix+label(paper)),make('span','×'));
             chip.title = `移除 ${label(paper)}`;
             chip.setAttribute('aria-label',chip.title);
             return chip;
@@ -800,6 +801,8 @@
         const plot = make('div', null, 'an-plot');
 
         const dense = cells.length > 6;
+        const useYears = cells.every(({paper}) => paper.kind === 'source' && paper.year) &&
+            new Set(cells.map(({paper}) => String(paper.year))).size === cells.length;
         const ticks = new Set(Array.from({length:6}, (_, i) => Math.round(i * (cells.length - 1) / 5)));
         if (dense) plot.classList.add('an-compact-plot');
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -819,7 +822,7 @@
                 path += (start ? 'M' : 'L') + x + ' ' + y;
                 start = false;
             } else start = true;
-            const text = paper.kind === 'source' && paper.year ? String(paper.year) : shortLabel(paper);
+            const text = useYears ? String(paper.year) : `卷${i+1}`;
             if (!dense || ticks.has(i)) column.append(make('strong', percentage(share)), make('span',text));
             if (!items.length) column.setAttribute('aria-disabled','true');
             if (share === null) column.classList.add('an-gap');

@@ -641,12 +641,13 @@ function importPage(){
     <div id="gbReview"></div><div class="gb-bottom"><span role="status" id="gbStatus"></span>${primary('check','预检')}${primary('commit','确认导入','','')}</div>`;
     $('gbPaste').value=d.text||'';
     $('gbPaste').oninput=()=>{d.text=$('gbPaste').value;resetSheet(d);};
-    for(const [id,key] of Object.entries({gbTitle:'name',gbDate:'date',gbTotal:'total',gbAlias:'alias'}))$(id).oninput=()=>{d[key]=$(id).value;invalidate();};
+    for(const [id,key] of Object.entries({gbTitle:'name',gbDate:'date',gbTotal:'total',gbAlias:'alias'}))$(id).oninput=()=>{d[key]=$(id).value;if(key==='total'){d.manualTotal=true;delete d.beforeScan;}invalidate();};
     if(!e)choosePaper(d.paperKey,async key=>{
         if(key===d.paperKey)return;
         const prev=paper(d.paperKey);d.paperKey=key;invalidate();
         const p=paper(key);
         if(!d.name||d.name===prev?.title)$('gbTitle').value=d.name=p?.title||'';
+        d.manualTotal=false;delete d.beforeScan;
         $('gbTotal').value=d.total=p?.totalScore||'';
         try{await loadItems(key);}catch(err){notice(err.message);}
     });
@@ -664,6 +665,10 @@ function importPage(){
     invalidate();
 }
 function invalidate(){
+    if(draft && 'beforeScan' in draft && $('gbTotal')){
+        $('gbTotal').value=draft.total=draft.beforeScan;
+        delete draft.beforeScan;
+    }
     version++;
     if(!$('gbReview'))return;
     draft.submission=null;
@@ -880,6 +885,7 @@ async function preview(){
         if(!positions.length)throw Error('请先选择试卷并对应涂卡列');
         if(d.start&&(!Number.isInteger(+d.start)||+d.start<1))throw Error('起始题序请填写正整数');
         params.scanPositions=positions;
+        params.autoScanTotal=!d.manualTotal;
         params.autoStart=!d.start&&!d.manualMap&&positions.every((p,i)=>p===i+1);
         for(const r of rows){r.answers=positions.map(n=>r.marks[n-1]);delete r.marks;}
     }
@@ -894,6 +900,10 @@ async function preview(){
         d.start=String(result.scanPositions[0]);
         d.mapped=d.mapped.map(k=>map.get(k)||k);
         mapPage(false);
+    }
+    if(params.autoScanTotal&&result.ok&&result.scanTotalScore!=null){
+        d.beforeScan=d.total;
+        $('gbTotal').value=d.total=result.scanTotalScore;
     }
     const tickets=mapped.includes('examNo'), scan=!!params.scanPositions;
     $('gbReview').innerHTML='<section class="gb-panel gb-import"><h2>预检结果</h2>'+
@@ -1121,6 +1131,7 @@ async function action(name,v){
             const target=await api(url(v));
             data=target;const e=target.exam;
             Object.assign(state,{examId:v,paperKey:e.paperKey});
+            draft.manualTotal=false;delete draft.beforeScan;
             Object.assign(draft,{name:e.name,date:e.date,total:e.totalScore,alias:e.paperType,paperKey:e.paperKey,items:target.items,max:[]});
             importPage();mapPage(true);return;
         }

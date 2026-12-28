@@ -198,3 +198,13 @@ dialog.storage-handoff button:disabled{opacity:.48;cursor:default}
 @media(max-width:720px) {
     .camp-import-tabs [aria-controls] + button:not([aria-controls]) {margin-inline-start:0}
 }
+
+#liveIndicator[hidden]{display:none!important}
+#liveIndicator{background:var(--camp-soft);color:var(--camp-accent);font-size:14px;border-radius:9px;padding:7px 12px;font-weight:600;white-space:nowrap}
+#livePanel{border-top:1px solid var(--camp-edge);padding-top:16px}
+#livePanel strong{display:inline-flex;gap:10px;align-items:center}
+#livePanel #liveAction{margin-left:auto;color:var(--camp-accent);font-weight:600}
+#liveLabel{overflow-wrap:anywhere}
+#liveLabel.live-warning{color:var(--camp-ink);font-weight:600}
+#liveIssues article{background:var(--camp-soft);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:14px 16px;border-radius:10px;margin-top:12px;overflow-wrap:anywhere}
+#liveIssues strong{grid-column:1/-1}
