@@ -948,6 +948,31 @@
                 </section>
                 <div id="anStatus" role="status"></div>
                 <section id="anReport" hidden>
+                    <div class="an-tabs" id="anModes" role="group" aria-label="考点分析视图">
+                        <button type="button" id="anStatsTab" aria-pressed="true" aria-controls="anStatistics">考点统计</button>
+                        <button type="button" id="anQuestionsTab" aria-pressed="false" aria-controls="anQuestionPanel"><i class="fa-solid fa-filter"></i> 按知识点筛题</button>
+                    </div>
+                    <section id="anQuestionPanel" hidden aria-label="按知识点筛题">
+                        <div class="studio-panel an-q-controls">
+                            <div class="an-toolbar">
+                                <label>考点范围<select id="anQRole"><option value="all">主次考点合计</option><option value="primary">只看主考点</option><option value="secondary">只看次考点</option></select></label>
+                                <label>学科<select id="anQSubject"></select></label>
+                                <label>专题<select id="anQSection"></select></label>
+                                <label>查找知识点<input type="search" id="anQSearch" placeholder="名称、编号或别名" maxlength="100"></label>
+                                <label>知识点 · 可多选<select id="anQTopic"></select></label>
+                                <button type="button" class="studio-link" id="anQClear">清空条件</button>
+                            </div>
+                            <div id="anQTags" aria-label="已选知识点"></div>
+                        </div>
+                        <div class="an-q-summary">
+                            <strong id="anQCount" role="status"></strong>
+                            <div id="anQPage"></div>
+                            <button type="button" class="studio-button" id="anQAdd">全部匹配入篮</button>
+                        </div>
+                        <div id="anQList"></div>
+                        <div id="anQBottom"></div>
+                    </section>
+                    <div id="anStatistics">
                     <div class="an-toolbar">
                         <label>统计层级<select id="anLevel"><option value="1">学科</option><option value="2">专题</option><option value="3">知识点</option></select></label>
                         <label>考点范围<select id="anRole"><option value="primary">只计主考点</option><option value="all">主次考点合计</option><option value="secondary">只计次考点</option></select></label>
@@ -992,6 +1017,7 @@
                     <details id="anPaperFacts" class="studio-panel"><summary>各卷题量与计分情况</summary>
                         <div class="an-totals" id="anTotals"></div>
                     </details>
+                    </div>
                 </section>
             </div>
         </section>
@@ -1263,9 +1289,9 @@
                         </div>
                     </div>
                     <details class="gh-help">
-                        <summary>访问 GitHub 私有仓库</summary>
-                        <p>请使用有仓库读取权限的账号，在本机终端运行 <code>gh auth login</code> 或 <code>git credential-manager github login</code> 完成授权，然后点击「检查更新」。</p>
-                        <p>也可以在本机设置环境变量 <code>BIOBANK_GITHUB_TOKEN</code>，重启软件后生效。</p>
+                        <summary>下载与安装</summary>
+                        <p>直接从公开仓库读取更新，程序与题库分别校验版本签名。连接中断时可再次点击更新继续下载。</p>
+                        <p>安全关闭题库后，双击启动脚本应用更新。跨电脑接入个人资料时，在上方选择同步完成的数据目录。</p>
                     </details>
                 </section>
             </div>
@@ -1653,6 +1679,7 @@
     <script src="/static/js/auto-paper.js"></script>
     <script src="/static/js/dashboard.js"></script>
     <script src="/static/js/campus.js"></script>
+    <script src="/static/js/review-desk.js"></script>
     <script src="/static/js/gradebook.js"></script>
     <script src="/static/js/roster.js"></script>
     <script src="/static/lib/fflate/index.js"></script>

@@ -104,7 +104,7 @@ function selectionBar(rows,key){
     el.innerHTML='<strong>选中 '+count+(key==='id'?' 份成绩':' 人')+'</strong>'+tag('cancelSelection','取消选择','','link')+
         (state.trash?tag('batch','恢复所选','restore'):
             tag('insights','学情分析')+(keys.length?tag('paperCompare','考点分析 · '+keys.length+' 卷'):'')+exportButton()+
-            (key==='id'?tag('editMeta','批量编辑'):'')+
+            (key==='id'?tag('editMeta','批量编辑'):data.exam.hasItems?primary('reviewSelected','组错题卷'):'')+
             tag('batch','移除所选',key==='id'?'remove':'removeStudents','danger'));
 }
 function listPage(){
@@ -157,7 +157,7 @@ function detail(){
     const {exam:e,scores}=data;
     const live=e.paperState==='current'&&paper(e.paperKey);
     const peers=peersOf(e);
-    const fields=[['rank','学生成绩'],...(e.hasItems?[['items','小题分析'],['topics','考点表现']]:[]),...(peers.length?[['compare',e.paperKey?'同卷对比':'同编号对比']]:[])];
+    const fields=[['rank','学生成绩'],...(e.hasItems?[['items','小题分析'],['topics','考点表现'],['review','错题卷与复测']]:[]),...(peers.length?[['compare',e.paperKey?'同卷对比':'同编号对比']]:[])];
     if(!fields.some(t=>t[0]===state.tab)) state.tab='rank';
     root.innerHTML=header(e.name,H(e.date)+' '+pill(examNo(e),'muted')+(!e.paperKey&&e.paperType?pill('旧卷号 '+e.paperType,'muted'):'')+(e.paperKey?pill(code(e.paperKey)):pill('待关联','warm')),
       tag('all','全部成绩')+tag('editMeta','编辑信息',e.id)+tag('insights','学情分析')+exportButton()+primary('supplement','补录成绩',e.id))+
@@ -255,7 +255,7 @@ function rankTable(){
     $('gbRanks').innerHTML=table([tick('studentAll','','全选当前学生'),'总排名','姓名','年级','竞赛班','总分','得分率','百分等级','T 值','操作'],rows.map(s=>line(
         tick('student',s.studentId,s.name,state.picks.includes(s.studentId)),Campus.rankBadge(s),link('student',H(s.name),s.studentId),
         H(s.grade||'—'),H(s.competitionClass||'—'),'<strong>'+points(s.rawScore)+'</strong>',bar(s.rawScore*100/total,s.name),N(s.percentile),N(s.t),
-        (s.marks.length?link('marks','小题分',s.studentId):'')+link('editOne','修改',s.studentId)+tag('removeOne','移除',s.studentId,'link danger'))).join(''));
+        (s.marks.length?link('marks','小题分',s.studentId)+link('reviewSelected','错题卷',s.studentId):'')+link('editOne','修改',s.studentId)+tag('removeOne','移除',s.studentId,'link danger'))).join(''));
     selectionBar(rows,'studentId');
     $('gbChosen').innerHTML=(state.range?tag('clearRange',N(state.range.lo)+' – '+N(state.range.hi)+' 分 '+icon('xmark'),'','chosen'):'')+
         '<b>'+rows.length+' 人</b>'+(window.VisualTheme?'<span class="gb-rank-key">全场百分等级　低<i></i>高</span>':'');
@@ -318,6 +318,10 @@ function drawDistribution(){
 function body(){
     const {exam:e,scores}=data;
     const host=$('gbBody');
+    if(state.tab==='review'){
+        return window.ReviewDesk.mount(host,{data,state,students:state.reviewIds||pickedOrView().map(s=>s.studentId),
+            tag,primary,table,line,field,input,select,points,pill,dialog,link,csv});
+    }
     if(state.tab==='rank'){
         host.innerHTML='<div class="gb-filter">'+input('gbName',state.name,'placeholder="姓名、学号" type="search"')+
             select('gbGrade',choices('全部年级',scores.map(s=>s.grade)),state.grade)+
@@ -451,7 +455,9 @@ function details(action,value){
         if(!s)return;
         const meta='<p class="gb-meta">'+H(e.date)+' · '+H(e.name)+' · '+H(examNo(e))+'</p>';
         const summary=table(['得分 / 满分','名次','班组','T 值','百分等级'],line(points(s.rawScore)+' / '+points(e.totalScore),Campus.rankBadge(s,e.count),H(s.competitionClass||'—'),N(s.t),N(s.percentile)));
-        const marks=s.marks.length?table(['题序 · 原题号','主考点','得分','满分','试题'],items.map((i,n)=>line(H(shortItem(i)),H(i.topic),points(s.marks[n]),points(i.score),i.questionId?link('question','查看',i.questionId):'—')).join('')):'';
+        const marks=s.marks.length?table(['题序 · 原题号','主考点',...(s.scan?['作答','答案','错项']:[]),'得分','满分','试题'],items.map((i,n)=>line(H(shortItem(i)),H(i.topic),
+          ...(s.scan?[H(s.scan.responses[n]??'—'),H(s.scan.keys[n]??'—'),s.scan.errorsPerItem[n]??'—']:[]),
+          points(s.marks[n]),points(i.score),i.questionId?link('question','查看',i.questionId):'—')).join('')):'';
         dialog(s.name+' · '+points(s.rawScore)+' 分',meta+summary+marks,tag('close','整场成绩')+tag('student','学生档案',value));
     }else if(action==='item'){
         const n=items.findIndex(i=>String(i.position)===value),i=items[n];
@@ -614,8 +620,13 @@ function importPage(){
     <section class="gb-panel gb-import"><div class="gb-block"><h2>机读成绩</h2><div class="gb-actions">
     <input id="gbFile" type="file" hidden accept=".csv,.tsv,.txt,.xlsx,.xls,.xlsm">
     ${tag('file',icon('file-excel')+' Excel / CSV')}${tag('paste',icon('paste')+' 粘贴表格')}</div></div>
-    <p class="gb-meta">机读表支持考号、姓名、班级、总成绩和 t1、t2 …。选择试卷后，t 后的数字对应卷面题序。</p>
+    <p class="gb-meta">导入机读小题分或原始涂卡。表头包括考号、姓名、班级、总成绩及 t1、t2 …，题序按卷面顺序对应。</p>
     <div id="gbPasteBox" ${d.rows.length?'hidden':''}><textarea id="gbPaste" rows="4" placeholder="考号　姓名　班级　总成绩　t1　t2　t3 …"></textarea>${tag('decode','读取表格')}</div>
+    <div id="gbScanMode" class="gb-scan" hidden>
+        <label class="gb-field">读取方式<select id="gbReadMode"><option value="marks">导入已有小题分</option><option value="scan">按涂卡和标准答案判分</option></select></label>
+        <label class="gb-field" id="gbStartBox">起始题序<input id="gbStart" type="number" step="1" min="1" placeholder="自动匹配"></label>
+        <p class="gb-meta" id="gbRule">逐项判断错 0、1、2、3 项及以上分别得 100%、50%、10%、0。漏涂用英文句点表示，按错项计。单选、多选按完全正确计分。原表总分用于核对。</p>
+    </div>
     <div id="gbMap"></div></section>
     <div id="gbReview"></div><div class="gb-bottom"><span role="status" id="gbStatus"></span>${primary('check','预检成绩')}${primary('commit','确认导入','','')}</div>`;
     $('gbPaste').value=d.text||'';
@@ -629,6 +640,8 @@ function importPage(){
         $('gbTotal').value=d.total=p?.totalScore||'';
         try{await loadItems(key);}catch(err){notice(err.message);}
     });
+    $('gbReadMode').onchange=()=>{d.readMode=$('gbReadMode').value;mapPage(true);};
+    $('gbStart').oninput=()=>{d.start=$('gbStart').value;mapPage(true);};
     $('gbFile').onchange=()=>{const file=$('gbFile').files[0];if(file)decode(file,0);};
     updateHint();
     if(d.rows.length)mapPage(!d.mapped.length);
@@ -649,7 +662,7 @@ async function decode(file,page){
         const form=new FormData();form.append('file',file);
         const result=await api('/decode-sheet?page='+page,form);
         if(ticket!==version||d!==draft)return;
-        Object.assign(d,{file,page,sheets:result.sheets,rows:result.rows,rowNumbers:result.rowNumbers,header:0});
+        Object.assign(d,{file,page,sheets:result.sheets,rows:result.rows,rowNumbers:result.rowNumbers,header:0,readMode:null,start:''});
         const line=d.rows.findIndex(r=>r.some(c=>/^(学生姓名|姓名|考生姓名|学号|学生编号|准考证号|考号|总分|总成绩)$/.test(normalizedHeader(c))));
         if(line>=0)d.header=line;
         else if(d.rows.length&&d.rows[0].length>1&&!isNaN(Number(d.rows[0][1])))d.header=-1;
@@ -689,7 +702,8 @@ function guess(t,index){
     if(/^(竞赛班|训练组|competitionClass)$/i.test(text))return 'competitionClass';
     if(/^(年级|grade)$/i.test(text))return 'grade';
     const m=ticketMark(text)||text.match(/^(?:Q|小题|第|题)?0*(\d+)(?:题)?(?:得分|分数|分)?$/i);
-    return m&&draft.items[+m[1]-1]?'m'+Number(m[1]):'';
+    const pos=m&&(+m[1]+(draft.readMode==='scan'&&draft.start?Number(draft.start)-1:0));
+    return m&&draft.items[pos-1]?'m'+pos:'';
 }
 function machineStatus(){
     const d=draft;
@@ -698,7 +712,7 @@ function machineStatus(){
     if(!columns.length)return null;
     const skipped=columns.filter(i=>!/^m\d+$/.test(d.mapped[i])).map(i=>names[i]);
     const positions=columns.map(i=>d.mapped[i]).filter(v=>/^m\d+$/.test(v));
-    const heading='识别到 '+columns.length+' 列机读小题分';
+    const heading='识别到 '+columns.length+(d.readMode==='scan'?' 列涂卡':' 列机读小题分');
     let problem='',detail='';
     if(d.totalOnly)detail='本次只读取总成绩。';
     else if(!d.items.length)problem='请在成绩归属中选择试卷，或选择仅导入总分。';
@@ -707,7 +721,8 @@ function machineStatus(){
     }else if(new Set(positions).size!==positions.length)problem='小题分重复对应到同一题，请核对题号。';
     else{
         detail='已对应 '+positions.length+' / '+d.items.length+' 题。';
-        if(positions.length<d.items.length)detail+='其余题位保留已有分数，首次导入时留空。';
+        if(d.readMode==='scan'&&!d.manualMap&&!d.start&&positions.length<d.items.length)detail='预检时依据各行总成绩匹配连续题段，也可填写起始题序。';
+        else if(positions.length<d.items.length)detail+='其余题位保留已有分数，首次导入时留空。';
     }
     return {heading,problem,detail};
 }
@@ -717,7 +732,7 @@ function refreshMachineStatus(){
     if(!status)return;
     bar.innerHTML='<div>'+pill(status.heading)+' <span class="'+(status.problem?'gb-warning':'')+'">'+
         H(status.problem||status.detail)+'</span></div>'+
-        tag('modeScores',draft.totalOnly?'按题号对应':'仅导入总分',draft.totalOnly?'items':'total');
+        (draft.readMode==='scan'?'':tag('modeScores',draft.totalOnly?'按题号对应':'仅导入总分',draft.totalOnly?'items':'total'));
 }
 function sampleValue(value,field){
     // Show spreadsheet tails consistently for pasted text and CSV. The server
@@ -732,13 +747,27 @@ function mapPage(reset){
     const d=draft, rows=d.rows.slice(d.header+1);
     const cols=rows.reduce((n,r)=>Math.max(n,r.length),d.rows[d.header]?.length||0);
     const names=Array.from({length:cols},(_,i)=>d.rows[d.header]?.[i]||'第 '+(i+1)+' 列');
-    if(reset){d.totalOnly=false;d.mapped=names.map(guess);}
+    if(!d.readMode){
+        const columns=names.flatMap((v,i)=>ticketMark(v)?[i]:[]);
+        const raw=rows.slice(0,25).some(row=>columns.some(i=>/^[a-z.。、,\s]+$/i.test(normalizedHeader(row[i]))));
+        d.readMode=raw?'scan':'marks';
+    }
+    const scan=d.readMode==='scan';
+    $('gbScanMode').hidden=false;
+    $('gbReadMode').value=d.readMode;
+    $('gbStartBox').hidden=$('gbRule').hidden=!scan;
+    $('gbStart').value=d.start||'';
+    if(scan&&!data&&!d.total&&d.items.length){
+        const total=d.items.reduce((a,item)=>a+(item.score??2),0);
+        $('gbTotal').value=d.total=Number(total.toFixed(4));
+    }
+    if(reset){d.totalOnly=false;d.mapped=names.map(guess);d.manualMap=false;}
     const choices=core.concat(d.items.map(i=>['m'+i.position,'题序 '+i.position+' · 原题 '+i.number]));
     const sample=rows.slice(0,3);
     const max=d.items.length&&!data?.exam.hasItems;
     $('gbMap').innerHTML='<div class="gb-filter">'+H(d.file.name)+' '+(d.sheets.length>1?select('gbSheet',d.sheets.map((v,i)=>[i,v]),d.page):'')+
         select('gbHeader',[[-1,'无表头'],...d.rows.slice(0,Math.max(15,d.header+1)).map((r,i)=>[i,'表头 · 第 '+(d.rowNumbers?.[i]??i+1)+' 行'])],d.header)+
-        (d.items.length?select('gbAuto',[['','批量对应小题分'],...names.map((n,i)=>[i,'从第 '+(i+1)+' 列开始 · '+n])]):'')+'</div>'+
+        (d.items.length?select('gbAuto',[['',scan?'批量对应涂卡':'批量对应小题分'],...names.map((n,i)=>[i,'从第 '+(i+1)+' 列开始 · '+n])]):'')+'</div>'+
         '<div class="gb-block" id="gbMachine" role="status" hidden></div>'+
         table(['原始列','对应字段',...(max?['小题满分']:[]),...sample.map((_,i)=>'样本 '+(i+1))],names.map((n,i)=>line(H(n),
           select('gbCol'+i,choices.length>100?choices.filter(([k])=>k===d.mapped[i]||!/^m[0-9]/.test(k)):choices,d.mapped[i],'data-column="'+i+'"'),...(max?['<div id="gbMax'+i+'"></div>']:[]),...sample.map(r=>H(sampleValue(r[i],d.mapped[i]))))).join(''));
@@ -746,7 +775,7 @@ function mapPage(reset){
         if(!max)return;
         const n=/^m\d+$/.test(d.mapped[i])?Number(d.mapped[i].slice(1))-1:-1;
         const item=d.items[n];
-        $('gbMax'+i).innerHTML=item?input('gbPoints'+n,d.max[n]??item.score,'type="number" min="0" step="any" data-max="'+n+'"'):'';
+        $('gbMax'+i).innerHTML=item?input('gbPoints'+n,d.max[n]??item.score??(scan?2:''),'type="number" min="0" step="any" data-max="'+n+'"'):'';
     };
     names.forEach((_,i)=>showMax(i));
     refreshMachineStatus();
@@ -757,14 +786,15 @@ function mapPage(reset){
     $('gbMap').onchange=ev=>{
         const el=ev.target, i=el.dataset.column;
         if(el.id==='gbSheet')return decode(d.file,+el.value);
-        if(el.id==='gbHeader'){d.header=+el.value;mapPage(true);return;}
+        if(el.id==='gbHeader'){d.header=+el.value;d.readMode=null;d.start='';mapPage(true);return;}
         if(el.id==='gbAuto'&&el.value!==''){
             const start=+el.value;
-            d.totalOnly=false;
+            d.manualMap=true;d.totalOnly=false;
             d.mapped=d.mapped.map((x,i)=>i>=start&&i-start<d.items.length?'m'+(i-start+1):/^m\d+$/.test(x)?'':x);
             mapPage(false);return;
         }
         if(i!==undefined){
+            if(/^m\d+$/.test(el.value)||/^m\d+$/.test(d.mapped[i]))d.manualMap=true;
             d.mapped[i]=el.value;
             const cells=el.closest('tr').cells;
             sample.forEach((row,k)=>cells[cells.length-sample.length+k].textContent=sampleValue(row[i],el.value));
@@ -813,16 +843,31 @@ async function preview(){
     });
     if(!mapped.some(v=>v==='rawScore'||/^m\d+$/.test(v)))throw Error('请选择总分或小题分字段');
     const params={name:d.name.trim(),date:d.date,totalScore:d.total,paperType:d.alias.trim(),paperKey:d.paperKey,rows};
+    if(d.readMode==='scan'){
+        const positions=mapped.filter(k=>/^m\d+$/.test(k)).map(k=>Number(k.slice(1))).sort((a,b)=>a-b);
+        if(!positions.length)throw Error('请先选择试卷并对应涂卡列');
+        if(d.start&&(!Number.isInteger(+d.start)||+d.start<1))throw Error('起始题序请填写正整数');
+        params.scanPositions=positions;
+        params.autoStart=!d.start&&!d.manualMap&&positions.every((p,i)=>p===i+1);
+        for(const r of rows){r.answers=positions.map(n=>r.marks[n-1]);delete r.marks;}
+    }
     if(d.max.length)params.maxScores=d.items.map((i,n)=>d.max[n]??i.score);
     if(data) Object.assign(params,{id:data.exam.id,version:data.exam.version});
     const ticket=++version;
     const result=await api('/preview',params);
     if(d!==draft||ticket!==version||!$('gbReview'))return;
-    const tickets=mapped.includes('examNo');
+    if(params.autoStart&&result.scanPositions?.length&&result.scanPositions.length<d.items.length){
+        // Reflect the actual matched range in the mapping before confirmation.
+        const map=new Map(params.scanPositions.map((n,i)=>['m'+n,'m'+result.scanPositions[i]]));
+        d.start=String(result.scanPositions[0]);
+        d.mapped=d.mapped.map(k=>map.get(k)||k);
+        mapPage(false);
+    }
+    const tickets=mapped.includes('examNo'), scan=!!params.scanPositions;
     $('gbReview').innerHTML='<section class="gb-panel gb-import"><h2>预检结果</h2>'+
         result.errors.map(t=>'<p class="gb-warning">'+H(t)+'</p>').join('')+
         result.warnings.map(t=>'<p>'+H(t)+'</p>').join('')+
-        (result.rows.length?table(['姓名',...(tickets?['考号']:[]),'学号','原总分','本次总分','小题分列数','处理'],result.rows.map(r=>line(H(r.name),...(tickets?[H(r.examNo||'—')]:[]),H(r.studentNo||'—'),points(r.previous),points(r.rawScore),r.marks.filter(m=>m!=null).length,pill(({added:'新增',updated:'更新',same:'一致'})[r.change],r.change==='updated'?'warm':''))).join('')):'')+'</section>';
+        (result.rows.length?table(['姓名',...(tickets?['考号']:[]),'学号','原总分',...(scan?['表内总分']:[]),'本次总分',...(scan?['错项']:[]),'已录题数','处理'],result.rows.map(r=>line(H(r.name),...(tickets?[H(r.examNo||'—')]:[]),H(r.studentNo||'—'),points(r.previous),...(scan?[H(r.reported??'—')]:[]),points(r.rawScore),...(scan?[r.scan.errorsPerItem.reduce((a,b)=>a+(b||0),0)]:[]),r.marks.filter(m=>m!=null).length,pill(({added:'新增',updated:'更新',same:'一致'})[r.change],r.change==='updated'?'warm':''))).join('')):'')+'</section>';
     $('gbStatus').textContent='新增 '+result.added+' · 更新 '+result.updated+' · 异常 '+result.errors.length;
     if(result.ok){
         d.submission={...params,token:result.token};
@@ -1066,7 +1111,10 @@ async function action(name,v){
                 tag('close','取消')+primary('confirm-'+name,label,v));
         }
         case 'close':return closeDialog();
-        case 'tab':state.tab=v;return detail();
+        case 'reviewSelected':
+            state.reviewIds=v?[v]:pickedOrView().map(s=>s.studentId);
+            state.tab='review';return detail();
+        case 'tab':delete state.reviewIds;state.tab=v;return detail();
         case 'clearRank':Object.assign(state,{name:'',group:'',grade:'',order:'',range:null,picks:[]});return body();
         case 'clearRange':state.range=null;return drawDistribution();
         case 'plots':state.collapsed=!state.collapsed;return body();

@@ -53,6 +53,13 @@ def ensure_schema(db):
         grade TEXT NOT NULL, competitionClass TEXT NOT NULL,
         PRIMARY KEY(examId, studentId))""")
     db.execute("CREATE INDEX IF NOT EXISTS student_marks ON exam_marks(studentId)")
+    if "scan" not in {col[1] for col in db.execute("PRAGMA table_info(exam_marks)")}:
+        db.execute("ALTER TABLE exam_marks ADD COLUMN scan TEXT NOT NULL DEFAULT '{}'")
+    db.execute("""CREATE TABLE IF NOT EXISTS review_batches(
+        id TEXT PRIMARY KEY, examId TEXT NOT NULL REFERENCES exam_results(id) ON DELETE CASCADE,
+        created TEXT NOT NULL, title TEXT NOT NULL, version INTEGER NOT NULL,
+        papers BLOB NOT NULL, results TEXT NOT NULL DEFAULT '{}')""")
+    db.execute("CREATE INDEX IF NOT EXISTS review_exam ON review_batches(examId)")
     db.execute("CREATE INDEX IF NOT EXISTS paper_results ON exam_results(paperKey, date)")
     db.execute("CREATE TABLE IF NOT EXISTS result_receipts(token TEXT PRIMARY KEY, examId TEXT NOT NULL)")
 
@@ -331,10 +338,11 @@ def _check_version(record, version):
 
 
 def _marks(db, key):
-    data = _rows(db, """SELECT studentId,raw,marks,grade,competitionClass
+    data = _rows(db, """SELECT studentId,raw,marks,grade,competitionClass,scan
                        FROM exam_marks WHERE examId=? ORDER BY studentId""", (key,))
     for entry in data:
         entry["marks"] = json.loads(entry["marks"])
+        entry["scan"] = json.loads(entry["scan"])
     return {e["studentId"]: e for e in data}
 
 
@@ -353,11 +361,11 @@ def _save(db, record, rows, *, previous=None):
                ON CONFLICT(id) DO UPDATE SET name=:name,date=:date,paperType=:paperType,
                   paperKey=:paperKey,paperTitle=:paperTitle,total=:total,items=:items,
                   version=:version,deleted=:deleted,previous=:previous,paperRevision=:paperRevision""", params)
-    db.executemany("""INSERT INTO exam_marks(examId,studentId,raw,marks,grade,competitionClass)
-                      VALUES (:examId,:studentId,:raw,:marks,:grade,:competitionClass)
+    db.executemany("""INSERT INTO exam_marks(examId,studentId,raw,marks,grade,competitionClass,scan)
+                      VALUES (:examId,:studentId,:raw,:marks,:grade,:competitionClass,:scan)
                       ON CONFLICT(examId,studentId) DO UPDATE SET raw=:raw,marks=:marks,
-                          grade=:grade,competitionClass=:competitionClass""",
-                   (dict(row, examId=record["id"], marks=_dump(row["marks"])) for row in rows))
+                          grade=:grade,competitionClass=:competitionClass,scan=:scan""",
+                   (dict(row, examId=record["id"], marks=_dump(row["marks"]),scan=_dump(row.get("scan",{}))) for row in rows))
 
 
 def _paper_link(record, key, has_items):
@@ -502,7 +510,12 @@ def exam_details(exam_id: str):
         aggregate = {}
         items = _analyze(exam["items"], entries, aggregate)
         _resolve_papers([summary], items)
-        return _json(exam=summary, scores=_score_rows(entries), items=items,
+        results = _score_rows(entries)
+        for row in results:
+            scan = marks[row["studentId"]]["scan"]
+            if scan:
+                row.update(scan=scan, examNo=scan.get("examNo", ""))
+        return _json(exam=summary, scores=results, items=items,
                      topics=_topic_results(aggregate))
 
 
@@ -621,8 +634,12 @@ def _scored(raw, exam, student, old=None):
     if raw_score > exam["total"]:
         raise ValueError(f"超过满分 {_point_label(exam['total'])}")
     group = old or student
+    scan = dict(old.get("scan", {})) if old else {}
+    if scan and old["marks"] != marks:
+        for name in ("responses","keys","errorsPerItem"):
+            scan[name] = [v if a == b else None for v,a,b in zip(scan[name],old["marks"],marks)]
     return dict(studentId=student["id"], raw=raw_score, marks=marks,
-                grade=group["grade"], competitionClass=group["competitionClass"])
+                grade=group["grade"], competitionClass=group["competitionClass"],scan=scan)
 
 
 def _configure_scores(record, maxima, locked):
@@ -672,6 +689,11 @@ def _preview(db, payload):
             warnings.append("部分小题满分待补，得分率按满分已知的题位统计")
         elif sum(maxes) != record["total"]:
             warnings.append(f"卷面分值合计 {_point_label(sum(maxes))}，本次满分 {_point_label(record['total'])}")
+    scan_plan = None
+    if payload.get("scanPositions") is not None:
+        from . import rescoring
+        scan_plan = rescoring.plan(record, data, payload["scanPositions"], payload.get("autoStart"))
+        warnings.append(scan_plan["message"])
     partial = 0
     for number, raw in enumerate(data, 1):
         try:
@@ -691,7 +713,13 @@ def _preview(db, payload):
                 raise ValueError("同一学生出现多次")
             seen.add(sid)
             previous = before.get(sid)
-            entry = _scored(raw, record, student, previous)
+            if scan_plan:
+                values, scan, alerts = rescoring.calculate(scan_plan, raw, previous, len(record["items"]))
+                entry = _scored(values, record, student, previous)
+                entry["scan"] = scan
+                warnings.extend(f"第 {number} 行 · {a}" for a in alerts)
+            else:
+                entry = _scored(raw, record, student, previous)
             if not previous:
                 entry["grade"] = _grade_at(student, record["date"])
             if entry["marks"] and None in entry["marks"]:
@@ -706,6 +734,9 @@ def _preview(db, payload):
                                 previous=_points(previous["raw"]) if previous else None, change=change))
             if ticket:
                 reports[-1].update(examNo=ticket, ticketMatched=ticket == student["studentNo"])
+            if scan_plan:
+                reports[-1]["scan"] = entry["scan"]
+                reports[-1]["reported"] = raw.get("rawScore")
         except ValueError as exc:
             errors.append(f"第 {number} 行 · {exc}")
     if partial:
@@ -718,6 +749,8 @@ def _preview(db, payload):
     token = hmac.new(_PREVIEW_KEY, digest, hashlib.sha256).hexdigest()
     result = dict(ok=not errors, errors=errors, warnings=warnings, added=added, updated=updated,
                   count=len(reports), examId=key, rows=reports, token=token if not errors else "")
+    if scan_plan:
+        result["scanPositions"] = [i + 1 for i in scan_plan["index"]]
     return result, record, changes, prior, changed
 
 
@@ -887,6 +920,9 @@ def import_legacy(db, payload):
         for sid, data in grouped.get(key, {}).items():
             old = before.get(sid)
             entry = _scored(data, exam, students[sid], old)
+            if data.get("scan"):
+                from .rescoring import validate_scan
+                entry["scan"] = validate_scan(data["scan"], entry["marks"])
             # Legacy 3.0 stores only current group membership, not historical attendance.
             if old:
                 if entry != old:
@@ -919,6 +955,8 @@ def export_legacy(db):
                           rank=len(nums) - bisect_right(nums, row["raw"]) + 1)
             if row["marks"]:
                 result["marks"] = list(map(_points, row["marks"]))
+            if row.get("scan"):
+                result["scan"] = row["scan"]
             for k in ("grade", "competitionClass"):
                 if row[k]:
                     result[k] = row[k]

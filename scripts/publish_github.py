@@ -117,11 +117,14 @@ def inspect_files(program, data=None):
 
 
 class Owner(gh.GitHub):
+    def __init__(self):
+        super().__init__(token=gh.credential())
+
     def write(self, path, payload, method="POST", upload=False):
         target=("https://uploads.github.com" if upload else gh.API)+path
         require(path.startswith(gh.BASE+"/") or path=="/user/repos","请核对目标仓库")
         body=payload if upload else json.dumps(payload,ensure_ascii=False).encode("utf8")
-        req=urllib.request.Request(target,data=body,method=method,headers={"User-Agent":"BioBank-Private-Publisher",
+        req=urllib.request.Request(target,data=body,method=method,headers={"User-Agent":"BioBank-Publisher",
             "Accept":"application/vnd.github+json","Content-Type":"application/octet-stream" if upload else "application/json"})
         req.add_unredirected_header("Authorization","Bearer "+self.token)
         try:
@@ -130,22 +133,12 @@ class Owner(gh.GitHub):
         except urllib.error.HTTPError as exc:
             raise RuntimeError("GitHub 写入返回 "+str(exc.code)) from None
 
-    def private(self):
+    def owned(self):
         me=self.read("/user")
         require(me["id"]==gh.REPO_ID and me["login"]==OWNER,"请用项目所有者账户登录")
-        try:
-            repo=self.verify_repo()
-        except gh.UpdateError as err:
-            if "404" not in str(err):
-                raise
-            self.write("/user/repos",dict(name=GITHUB_REPO.split("/")[1],private=True,auto_init=False,
-                       description="BioBank 生物竞赛题库与本机教学管理工具"))
-            repo=self.verify_repo()
+        repo=self.verify_repo()
         require(repo["owner"]["type"]=="User" and not repo["fork"] and repo["permissions"]["admin"],
-                "请核对个人私有仓库的管理权限")
-        require(all(p["id"]==gh.REPO_ID for p in self.read(gh.BASE+"/collaborators")),
-                "此项目要求仅仓库所有者可见，请核对协作者")
-        require(not self.read(gh.BASE+"/invitations"),"请核对私有仓库的成员邀请")
+                "请核对发布仓库的管理权限")
         return repo
 
 
@@ -169,7 +162,7 @@ def upload_source(client, files, work):
     if cmd("status","--porcelain"):
         cmd("commit","-m","BioBank "+__version__)
     sha=cmd("rev-parse","HEAD")
-    repo=client.private()
+    repo=client.owned()
     heads=client.read(gh.BASE+"/branches") if repo.get('size',0)>0 else []
     remote=next((b["commit"]["sha"] for b in heads if b["name"]==BRANCH),None)
     if remote!=sha:
@@ -192,14 +185,17 @@ def copy_source(names, folder):
         dest=folder/name
         require(dest.resolve().is_relative_to(folder.resolve()),"请核对源码目录")
         dest.parent.mkdir(parents=True,exist_ok=True)
-        shutil.copyfile(PROJECT_ROOT/name,dest)
+        if name in ("README.md", "README_EN.md"):
+            dest.write_bytes(b"# BioBank\n")
+        else:
+            shutil.copyfile(PROJECT_ROOT/name,dest)
     (folder/".gitignore").write_text(
       "/.system_generated/\n/data_backup/\n/static/uploads/\n/static/test_uploads/\n/python/\n/venv/\n.env\n"
       "*.db*\n*.dpapi\n*.pem\n*.key\n__pycache__/\n*.pyc\n/preferences.json\n/RELEASE-MANIFEST.json\n","utf8")
 
 
 def publish(client,sha,assets,tag):
-    repo=client.private()
+    repo=client.owned()
     existing=next((r for r in client.read(gh.BASE+"/releases?per_page=100") if r["tag_name"]==tag),None)
     if existing:
         release=existing
@@ -208,8 +204,8 @@ def publish(client,sha,assets,tag):
             return existing
         require(release["target_commitish"]==sha,"草稿对应其他提交，请先核对版本号")
     else:
-        release=client.write(gh.BASE+"/releases",dict(tag_name=tag,target_commitish=sha,name="BioBank "+__version__,
-              draft=True,prerelease=False,body="请使用系统设置中的 GitHub 更新功能。程序和题库分开下载，下载完成后重启应用。"))
+        release=client.write(gh.BASE+"/releases",dict(tag_name=tag,target_commitish=sha,name=tag,
+              draft=True,prerelease=False,body=""))
     path=gh.BASE+"/releases/"+str(release["id"])
     def upload(f):
         digest="sha256:"+gh.loc._digest(f)
@@ -231,7 +227,7 @@ def publish(client,sha,assets,tag):
         raise RuntimeError("请重试发布分卷 "+f.name)
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         list(pool.map(upload,assets))
-    client.private()
+    client.owned()
     remote=client.read(path+"/assets?per_page=100")
     require({i["name"] for i in remote}=={f.name for f in assets},"请核对发布草稿的分卷列表")
     return client.write(path,{"draft":False},method="PATCH")
@@ -260,11 +256,11 @@ def main():
         client=Owner()
         sha=upload_source(client,files,args.work)
         release=publish(client,sha,assets,TAG)
-        client.private()
+        client.owned()
         found=gh.discover(client)
         for kind,ver in versions.items():
             require(found[kind]["envelope"]["payload"]["version"]==ver,"请核对远端更新版本")
-        print("私有仓库已验证",sha,release["html_url"])
+        print("公开仓库已验证",sha,release["html_url"])
 
 
 if __name__=="__main__":

@@ -23,7 +23,7 @@ def verify_home(path):
                     VALUES (?,?,?,'saved','','',1000000,'[]',?)""",
                     (str(n), f"考试{n}", f"2025-04-{n // 2 + 1:02d}", int(n == 13)))
                 if n < 14:
-                    db.execute("INSERT INTO exam_marks VALUES (?,'s',?,'[]','','')", (str(n), 12345 * n))
+                    db.execute("INSERT INTO exam_marks(examId,studentId,raw,marks,grade,competitionClass) VALUES (?,'s',?,'[]','','')", (str(n), 12345 * n))
         full = json.loads(roster.summary().body)
         home = json.loads(roster.summary(dashboard=True).body)
         assert home["students"] == [dict(id="s", competitionClass="甲", currentGrade="高一")]

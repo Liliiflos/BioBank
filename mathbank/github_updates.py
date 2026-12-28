@@ -1,9 +1,10 @@
-"""Read signed releases from the owner's private GitHub project."""
+"""Read signed releases from the verified public BioBank repository."""
 from __future__ import annotations
 
 import base64
 import hashlib
 import hmac
+from html.parser import HTMLParser
 import http.client
 import json
 import os
@@ -22,6 +23,11 @@ from . import GITHUB_REPO, __version__, data_location as loc, paths
 REPO_ID = 261884968  # GitHub user ID, stable across display name changes
 API = "https://api.github.com"
 BASE = "/repos/" + GITHUB_REPO
+RELEASES = f"https://github.com/{GITHUB_REPO}/releases"
+DOWNLOAD = RELEASES + "/download/"
+_TAG = r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}"
+_RELEASE_FILE = re.compile(re.escape(DOWNLOAD) +
+    _TAG + r"/biobank-(?:(?:program(?:-v2)?|data)\.json|(?:program|data)\.zip\.\d{3})")
 KINDS = ("program", "data")
 PROGRAM_DESCRIPTOR = "biobank-program-v2.json"
 _COMPONENT = r"(?:0|[1-9][0-9]*)"
@@ -33,6 +39,56 @@ LOCK = threading.RLock()
 
 class UpdateError(ValueError):
     pass
+
+
+class _RateLimited(UpdateError):
+    pass
+
+
+class _ReleasePage(HTMLParser):
+    """Read GitHub's public repository identity and tag references from Releases."""
+    def __init__(self):
+        super().__init__()
+        self.head = False
+        self.meta = {}
+        self.tags = []
+        self.release = None
+        self.preview = False
+        self.has_next = False
+
+    def handle_starttag(self, tag, attrs):
+        fields = dict(attrs)
+        if tag == "head":
+            self.head = True
+        if tag == "meta" and self.head:
+            self.meta[fields.get("name")] = fields.get("content")
+        if tag == "a" and fields.get("rel") == "next":
+            self.has_next = True
+        if tag == "section":
+            marker = fields.get("data-release-anchor", "")
+            self.release = marker[8:] if marker.startswith("release-") else None
+            self.preview = False
+        if tag == "include-fragment" and self.release and not self.preview:
+            if (fields.get("src") == RELEASES + "/expanded_assets/" + self.release
+                    and re.fullmatch(_TAG, self.release) and self.release not in self.tags):
+                self.tags.append(self.release)
+
+    def handle_data(self, data):
+        if self.release and data.strip().lower() in {"pre-release", "prerelease", "draft"}:
+            self.preview = True
+
+    def handle_endtag(self, tag):
+        if tag == "head":
+            self.head = False
+        if tag == "section":
+            self.release = None
+
+    def verify(self):
+        key = "octolytics-dimension-"
+        _require(self.meta.get(key+"user_id") == str(REPO_ID) and
+                 self.meta.get(key+"repository_nwo") == GITHUB_REPO and
+                 self.meta.get(key+"repository_public") == "true",
+                 "请核对 BioBank 公开发布页及所有者")
 
 
 def directory():
@@ -54,7 +110,7 @@ def _require(check, reason="更新包信息校验失败，请重新检查发布�
 
 
 def credential():
-    """Read credentials in memory from a local provider. No web token endpoint."""
+    """For the owner's publishing script only. The updater reads public releases."""
     for name in ("BIOBANK_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"):
         if os.environ.get(name):
             return os.environ[name].strip()
@@ -75,14 +131,14 @@ def credential():
                         return line.split("=", 1)[1]
         except (OSError, subprocess.SubprocessError, UnicodeError):
             continue
-    raise UpdateError("请先登录 GitHub 并授权读取私有仓库，操作步骤见下方连接说明。")
+    raise UpdateError("请使用仓库所有者的 GitHub 账号登录后发布更新。")
 
 
 class _Redirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         url = urlparse(newurl)
         host = url.hostname or ""
-        _require(url.scheme == "https" and url.port in (None,443) and
+        _require(url.scheme == "https" and url.port in (None,443) and url.username is None and
                  (host in {"github.com","api.github.com"} or host.endswith(".githubusercontent.com")),
                  "请核对 GitHub 发布文件的下载地址")
         nxt = super().redirect_request(req,fp,code,msg,headers,newurl)
@@ -92,25 +148,32 @@ class _Redirect(urllib.request.HTTPRedirectHandler):
 
 
 class GitHub:
-    def __init__(self):
-        self.token = credential()
+    def __init__(self, token=None):
+        self.token = token
         self.opener = urllib.request.build_opener(_Redirect())
+        self.release_page = None
 
     def get(self, path, *, binary=False,byte_range=None):
-        _require(path.startswith("/") and not path.startswith("//"))
-        req = urllib.request.Request(API + path, headers={"User-Agent": "BioBank-Updater",
+        api = path.startswith("/") and not path.startswith("//")
+        _require(api or (binary and _RELEASE_FILE.fullmatch(path)), "请核对 GitHub 发布文件的下载地址")
+        req = urllib.request.Request(API + path if api else path, headers={"User-Agent": "BioBank-Updater",
             "Accept": "application/octet-stream" if binary else "application/vnd.github+json"})
         if byte_range is not None:
             req.add_header("Range",f"bytes={byte_range[0]}-{byte_range[1]}")
-        req.add_unredirected_header("Authorization", "Bearer " + self.token)
+        if api and self.token:
+            req.add_unredirected_header("Authorization", "Bearer " + self.token)
         for attempt in range(3):
             try:
                 return self.opener.open(req, timeout=50 if binary else 16)
             except urllib.error.HTTPError as err:
                 code = err.code
                 err.close()
+                if code == 429 or (code == 403 and err.headers.get("X-RateLimit-Remaining") == "0"):
+                    reset = err.headers.get("X-RateLimit-Reset", "")
+                    when = time.strftime("%H:%M", time.localtime(int(reset))) if re.fullmatch(r"[0-9]{10}", reset) else "稍后"
+                    raise _RateLimited(f"GitHub 请求达到限额，请于 {when} 再检查更新。") from None
                 if code in (401,403,404):
-                    raise UpdateError(f"GitHub 返回 {code}，请核对账号对 {GITHUB_REPO} 私有仓库的读取权限。") from None
+                    raise UpdateError(f"GitHub 返回 {code}，请核对 {GITHUB_REPO} 的仓库和发布文件状态。") from None
                 if code < 500:
                     break
             except OSError:
@@ -120,15 +183,41 @@ class GitHub:
 
     def read(self, path, *, binary=False):
         with self.get(path, binary=binary) as res:
-            raw = res.read(4*BLOCK+1)
-        _require(len(raw) <= 4*BLOCK)
+            limit = 45000 if binary and _RELEASE_FILE.fullmatch(path) else 4*BLOCK
+            raw = res.read(limit+1)
+        _require(len(raw) <= limit)
         return json.loads(raw)
 
+    def _html(self, suffix):
+        url = RELEASES + suffix
+        request = urllib.request.Request(url, headers={"User-Agent":"BioBank-Updater", "Accept":"text/html"})
+        try:
+            with self.opener.open(request, timeout=16) as response:
+                _require(response.geturl() == url, "请核对发布页地址")
+                raw = response.read(4*BLOCK+1)
+        except OSError:
+            raise UpdateError("请检查 GitHub 公开发布页的连接后重试。") from None
+        _require(len(raw) <= 4*BLOCK)
+        return raw.decode("utf8")
+
+    def _public_page(self, number=1):
+        page = _ReleasePage()
+        page.feed(self._html("" if number == 1 else f"?page={number}"))
+        page.close()
+        page.verify()
+        return page
+
     def verify_repo(self):
-        repo = self.read(BASE)
-        _require(repo.get("private") is True and repo.get("visibility") == "private"
+        try:
+            repo = self.read(BASE)
+        except _RateLimited:
+            if self.token:
+                raise
+            self.release_page = self._public_page()
+            return dict(private=False, visibility="public", full_name=GITHUB_REPO, owner={"id":REPO_ID})
+        _require(repo.get("private") is False and repo.get("visibility") == "public"
                  and repo.get("full_name","").lower()==GITHUB_REPO.lower()
-                 and repo["owner"]["id"]==REPO_ID, "仅接受指定账号下的私有 BioBank 仓库")
+                 and repo.get("owner",{}).get("id")==REPO_ID, "请核对 BioBank 官方公开仓库及所有者")
         return repo
 
 
@@ -169,11 +258,49 @@ def _asset_path(asset_id):
     return BASE + "/releases/assets/" + str(int(asset_id))
 
 
+def _release_path(tag, name):
+    path = DOWNLOAD + tag + "/" + name
+    _require(_RELEASE_FILE.fullmatch(path), "请核对发布标签与文件名")
+    return path
+
+
+def _releases(client):
+    # Data snapshots may predate a long sequence of program-only releases.
+    index = getattr(client,"release_page",None)
+    if index is None:
+        try:
+            for page in range(1, 7):
+                suffix = "" if page == 1 else f"&page={page}"
+                batch = client.read(BASE + "/releases?per_page=30" + suffix)
+                yield from batch
+                if len(batch) < 30:
+                    break
+            return
+        except _RateLimited:
+            if client.token:
+                raise
+            index = client._public_page()
+    # Shared networks can exhaust the anonymous API allowance. The public
+    # Releases index and asset lists are served independently by github.com.
+    for page in range(1, 19):
+        if page > 1:
+            index = client._public_page(page)
+        _require(index.tags or index.has_next, "请核对公开发布页的正式版本")
+        for tag in index.tags:
+            html = client._html("/expanded_assets/" + tag)
+            prefix = f"/{GITHUB_REPO}/releases/download/{tag}/"
+            assets = [dict(name=name, state="uploaded", size=None, id=None)
+                      for name in re.findall(r'href="' + re.escape(prefix) + r'([^"]+)"', html)
+                      if _RELEASE_FILE.fullmatch(DOWNLOAD + tag + "/" + name)]
+            yield dict(tag_name=tag, assets=assets, draft=False, prerelease=False)
+        if not index.has_next:
+            break
+
+
 def discover(client):
     client.verify_repo()
-    releases = client.read(BASE + "/releases?per_page=30")
     found = {}
-    for item in releases:
+    for item in _releases(client):
         if item["draft"] or item["prerelease"]:
             continue
         assets = {a["name"]:a for a in item["assets"] if a["state"]=="uploaded"}
@@ -184,15 +311,16 @@ def discover(client):
             desc = desc or assets.get("biobank-" + kind + ".json")
             if kind in found or not desc:
                 continue
-            _require(desc["size"] <= 45000)
-            envelope = client.read(_asset_path(desc["id"]),binary=True)
+            _require(desc["size"] is None or desc["size"] <= 45000)
+            tag = item["tag_name"]
+            envelope = client.read(_release_path(tag, desc["name"]), binary=True)
             payload = validate(envelope,kind)
             ids = []
             for part in payload["parts"]:
                 asset = assets.get(part["name"])
-                _require(asset and asset["size"] == part["bytes"], "请等待此版本的全部分卷完成发布。")
+                _require(asset and asset["size"] in (None,part["bytes"]), "请等待此版本的全部分卷完成发布。")
                 ids.append(asset["id"])
-            found[kind] = dict(envelope=envelope,ids=ids)
+            found[kind] = dict(envelope=envelope,ids=ids,tag=tag)
         if len(found)==len(KINDS):
             break
     return found
@@ -219,7 +347,8 @@ def status():
     with LOCK:
         catalog = _read("catalog")
         state = dict(repo=GITHUB_REPO,checkedAt=catalog.get("checkedAt",0),
-                     auth="已验证私有仓库" if catalog else "私有仓库",task=_read("task") or None)
+                     auth="已验证公开仓库" if any(catalog.get(k,{}).get("tag") for k in KINDS)
+                          else "公开仓库 · 免登录",task=_read("task") or None)
         task = state["task"]
         if task and task.get("kind")=="program" and task.get("version"):
             # The previous updater writes the final receipt before its process exits.
@@ -250,8 +379,9 @@ def notify(kind, version, state, message, done=0, total=0):
         _save("task", dict(kind=kind,version=version,status=state,message=message,done=done,total=total))
 
 
-def _receive(client, aid, part, target, offset, progress):
+def _receive(client, aid, part, target, offset, progress, *, tag=None):
     """Reuse local bytes only after verifying the complete signed part digest."""
+    path = _release_path(tag,part["name"]) if tag else _asset_path(aid)
     length=part["bytes"]
     target.seek(0,os.SEEK_END)
     count=min(length,max(0,target.tell()-offset))
@@ -277,9 +407,11 @@ def _receive(client, aid, part, target, offset, progress):
                 raise UpdateError("分卷校验出现差异，请重新检查更新")
             digest=hashlib.sha256()
             count=0
-        stop=min(count+4*BLOCK,length)-1
+        # Stream each part in a single public download. A failed transfer
+        # restarts at the last byte written, including across process restarts.
+        stop=length-1
         try:
-            with client.get(_asset_path(aid),binary=True,byte_range=(count,stop)) as src:
+            with client.get(path,binary=True,byte_range=(count,stop)) as src:
                 if src.status==206:
                     _require(src.headers.get("Content-Range")==f"bytes {count}-{stop}/{length}",
                              "分段位置校验失败，请检查下载连接。")
@@ -312,7 +444,15 @@ def _download(kind,entry):
     data = validate(entry["envelope"],kind)
     version,total = data["version"],data["bytes"]
     client = GitHub()
-    client.verify_repo()
+    if entry.get("tag"):
+        client.verify_repo()
+    else:
+        # A catalogue created by 3.3.1 stores only API asset ids. Preserve
+        # partial archives if the now-public release has the same signature.
+        public = discover(client).get(kind)
+        _require(public and public["envelope"]==entry["envelope"], "发布版本已变化，请重新检查更新")
+        entry = public
+    _require(len(entry["ids"]) == len(data["parts"]))
     home=directory()
     _require(shutil.disk_usage(home).free > total * 2, "请先为下载和校验腾出磁盘空间")
     archive=home/"download.zip"
@@ -331,7 +471,7 @@ def _download(kind,entry):
         _save("partial",dict(sha256=data["sha256"]))
     with archive.open("r+b") as target:
         for part,aid in zip(data["parts"],entry["ids"]):
-            _receive(client,aid,part,target,done,report)
+            _receive(client,aid,part,target,done,report,tag=entry["tag"])
             done+=part["bytes"]
         target.truncate(done)
     notify(kind,version,"downloading","正在核对文件和本机数据",done,total)
@@ -369,7 +509,7 @@ def prepare(body):
         _require(entry and display_version(kind,validate(entry["envelope"],kind)["version"])==version and available(kind,version),
                  "请重新检查可用更新")
         total=entry["envelope"]["payload"]["bytes"]
-        notify(kind,version,"downloading","正在连接私有仓库",0,total)
+        notify(kind,version,"downloading","正在连接公开仓库",0,total)
         threading.Thread(target=_run,args=(kind,entry,version),daemon=True,name="BioBank-release").start()
         return status()
 

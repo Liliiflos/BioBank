@@ -1,0 +1,384 @@
+"""Individual review sheets. The same item list drives printing and marking."""
+from collections import Counter, defaultdict
+from contextlib import closing, contextmanager
+from io import BytesIO
+import json
+from pathlib import Path
+import re
+import secrets
+import tempfile
+from zipfile import ZipFile, ZIP_DEFLATED
+import zlib
+
+from . import paths, scores
+from .bio_paper import image_ids, question_parts, read_paper_package, replace_images
+from .paper_layout import MAX_PAPER_QUESTIONS
+
+
+def _rates(rows, maxima):
+    """Pool valid responses by class; use the whole sitting for unclassified students."""
+    rates = {}
+    classes = defaultdict(list)
+    for row in rows:
+        group = row.get("competitionClass", "")
+        if group:
+            classes[group].append(row)
+    classes[""] = rows
+    for group, people in classes.items():
+        earned, counts = [0] * len(maxima), [0] * len(maxima)
+        for student in people:
+            marks = student.get("marks") or []
+            if marks and len(marks) != len(maxima):
+                raise ValueError("请核对成绩中的小题分列数。")
+            for i, value in enumerate(marks):
+                if value is not None and maxima[i]:
+                    earned[i] += scores._units(value)
+                    counts[i] += 1
+        rates[group] = [scores._ratio(earned[i], counts[i] * (m or 0)) for i, m in enumerate(maxima)]
+    return rates
+
+
+def _select(row, items, maxima, rates, limit, priority, numbering, wrong_counts):
+    scan = row.get("scan") or {}
+    errors = wrong_counts.get(row["studentId"], scan.get("errorsPerItem") or [])
+    if errors and len(errors) != len(items):
+        raise ValueError("请核对涂卡记录和原卷题量。")
+    candidates = []
+    for i, mark in enumerate(row.get("marks") or []):
+        if mark is None or not maxima[i]:
+            continue
+        loss = maxima[i] - scores._units(mark)
+        if loss <= 0:
+            continue
+        missed = errors[i] if errors else None
+        missed = missed if type(missed) is int and missed > 0 else None
+        candidates.append((i, loss, missed))
+    effective, warning = priority, ""
+    if priority == "errors" and any(missed is None for _, _, missed in candidates):
+        # A zero on a four-part MTF can correspond to three or four missed items.
+        effective, warning = "loss", "逐项作答记录待补齐，本卷按个人失分优先。"
+
+    def rank(candidate):
+        i, loss, missed = candidate
+        if effective == "class":
+            return rates[i], -loss, i
+        if effective == "errors":
+            return -missed, -loss, rates[i], i
+        return -loss, rates[i], i
+
+    # Rank for selection, then keep the source order for reading and shared figures.
+    chosen = sorted(sorted(candidates, key=rank)[:limit])
+    selected = []
+    for index, (i, loss, missed) in enumerate(chosen, 1):
+        item = items[i]
+        original = str(item.get("number") or i + 1)
+        selected.append(dict(position=i + 1, originalNumber=original,
+                             number=original if numbering == "original" else str(index),
+                             questionId=item.get("questionId"), questionType=item["questionType"],
+                             section=item.get("section", ""), score=item["score"], mark=row["marks"][i],
+                             loss=scores._points(loss), rate=rates[i], errors=missed))
+    if numbering == "original":
+        repeated = Counter(x["number"] for x in selected)
+        for x in selected:
+            if repeated[x["number"]] > 1:
+                section = x["section"] or f"题序 {x['position']}"
+                x["number"] = f"{section} · {x['number']}"
+    return dict(items=selected, effectivePriority=effective, warning=warning, available=len(candidates),
+                count=len(selected), totalScore=scores._points(sum(maxima[i] for i, _, _ in chosen)))
+
+
+def _source(bank, key, revision):
+    data = bank.execute("SELECT digest,package FROM bio_source_papers WHERE id=?", (key,)).fetchone()
+    if not data or data[0] != revision:
+        raise ValueError("请恢复与成绩对应的原卷版本。")
+    try:
+        return json.loads(zlib.decompress(data[1]))
+    except (ValueError, zlib.error, TypeError) as error:
+        raise ValueError("请核对原卷存档。") from error
+
+
+def _archived_question(row, source, materials, item):
+    mid = row.get("material_id")
+    material = materials.get(mid) or {}
+    stem, answer = question_parts(row, material=material.get("markdown", ""))
+    q = dict(id=item.get("questionId"), question_type=row["question_type"], content=stem,
+             answer_markdown=answer, figure_align="center", source_paper={"id": source},
+             paper_number=row["number"], original_section=row.get("section", ""))
+    if material:
+        q["bio_group"] = dict(id=mid, source_paper_id=source, paper_number=row["number"],
+                              title=material.get("title", ""), material=material["markdown"])
+    return q
+
+
+def _saved_questions(bank, ids):
+    result = {}
+    for start in range(0, len(ids), 500):
+        group = ids[start:start + 500]
+        sql = """SELECT q.id,q.question_type,q.content,q.answer_markdown,q.figure_align,q.figure_size,
+                        q.image_layouts,q.image_paths,q.content_tikz_assets,q.answer_tikz_assets,
+                        o.number,o.paper_id,o.section,g.material_id,g.title,g.content AS material
+                 FROM questions q
+                 LEFT JOIN bio_question_origins o ON o.question_id=q.id
+                 LEFT JOIN bio_question_profiles p ON p.question_id=q.id
+                 LEFT JOIN bio_question_groups g ON g.id=p.group_id
+                 WHERE q.id IN (""" + ",".join("?" for _ in group) + ")"
+        for row in bank.execute(sql, group):
+            q = dict(row)
+            for k in ("image_layouts", "image_paths", "content_tikz_assets", "answer_tikz_assets"):
+                q[k] = json.loads(q[k] or ("{}" if k == "image_layouts" else "[]"))
+            number, source, mid = q.pop("number"), q.pop("paper_id"), q.pop("material_id")
+            material, title = q.pop("material"), q.pop("title")
+            if source:
+                q.update(paper_number=number, source_paper={"id": source}, original_section=q.pop("section"))
+            if mid:
+                q["bio_group"] = dict(id=mid, source_paper_id=source, paper_number=number,
+                                      title=title, material=material)
+            result[q["id"]] = q
+    return result
+
+
+def _snapshots(exam, items, positions, keys):
+    from .scanner import question_key
+    source = exam["paperKey"].startswith("source:")
+    identifier, revision = exam["paperKey"].partition(":")[2], exam["paperRevision"]
+    questions = {}
+    with closing(scores._bank()) as bank:
+        if source:
+            package = _source(bank, identifier, revision)
+            rows = package["questions"]
+            materials = {m["id"]: m for m in package.get("materials", [])}
+            if len(rows) != len(items):
+                raise ValueError("请核对原卷题量。")
+        else:
+            if scores._revision_index(bank).get(exam["paperKey"]) != revision:
+                raise ValueError("请重新关联成绩和试卷。")
+            saved = _saved_questions(bank, [items[i-1]["questionId"] for i in positions])
+        for pos in sorted(positions):
+            item = items[pos-1]
+            row = rows[pos-1] if source else saved.get(item["questionId"])
+            if not row or row["question_type"] != item["questionType"]:
+                raise ValueError(f"请核对原卷第 {pos} 题的题型和内容。")
+            q = _archived_question(row, identifier, materials, item) if source else row
+            try:
+                key = question_key(row, original=source)
+            except (ValueError, KeyError, TypeError):
+                key = ""  # Retain the written solution for manually marked items.
+            supplied = keys[pos-1] if keys else None
+            if supplied and key and key != supplied:
+                raise ValueError(f"第 {pos} 题标准答案已更新，请核对原成绩。")
+            q["key"] = supplied or key
+            questions[str(pos)] = q
+    return questions
+
+
+def build_batch(details, student_ids, limit=10, priority="loss", numbering="new", wrong_counts=None, keys=None):
+    """Build a JSON-ready batch from a server-side scores.exam_details snapshot."""
+    exam, items, rows = details["exam"], details["items"], details["scores"]
+    if not items or exam.get("paperState") != "current":
+        raise ValueError("请先为成绩关联对应版本的试卷，并导入小题分。")
+    if type(limit) is not int or not 1 <= limit <= MAX_PAPER_QUESTIONS:
+        raise ValueError(f"每份错题卷题数应在 1 到 {MAX_PAPER_QUESTIONS} 之间。")
+    if priority not in ("loss", "errors", "class") or numbering not in ("new", "original"):
+        raise ValueError("请选择选题优先级和题号格式。")
+    if keys is not None and len(keys) != len(items):
+        raise ValueError("请核对标准答案数量。")
+    by_id = {row["studentId"]: row for row in rows}
+    if (not isinstance(student_ids, list) or not student_ids
+            or any(not isinstance(i, str) or i not in by_id for i in student_ids)
+            or len(student_ids) != len(set(student_ids))):
+        raise ValueError("请选择本场考试中的学生，每名学生勾选一次。")
+    maxima = [scores._units(i.get("score")) for i in items]
+    rates = _rates(rows, maxima)
+    papers, skipped = [], []
+    prefix = "R" + secrets.token_hex(6).upper()
+    for sid in student_ids:
+        row = by_id[sid]
+        chosen = _select(row, items, maxima, rates[row.get("competitionClass", "")],
+                         limit, priority, numbering, wrong_counts or {})
+        if not chosen["items"]:
+            skipped.append(dict(studentId=sid, name=row["name"], reason="本场可用小题分中失分题为 0 道"
+                                if row.get("marks") else "待录入小题分"))
+            continue
+        papers.append(dict(studentId=sid, name=row["name"], studentNo=row.get("studentNo", ""),
+                           examNo=row.get("examNo") or (row.get("scan") or {}).get("examNo", ""),
+                           paperCode=f"{prefix}-{len(papers)+1:03d}", **chosen))
+    positions = {x["position"] for p in papers for x in p["items"]}
+    questions = _snapshots(exam, items, positions, keys) if positions else {}
+    for paper in papers:
+        recorded = (by_id[paper["studentId"]].get("scan") or {}).get("keys") or []
+        for item in paper["items"]:
+            pos = item["position"]
+            key = questions[str(pos)]["key"]
+            if len(recorded) >= pos and recorded[pos-1] and key != recorded[pos-1]:
+                raise ValueError(f"第 {pos} 题的答案与本次阅卷记录有差异，请核对试卷。")
+            item["key"] = key
+    return dict(papers=papers, skipped=skipped, questions=questions, priority=priority, limit=limit,
+                numbering=numbering, paperKey=exam["paperKey"], paperRevision=exam["paperRevision"],
+                examName=exam["name"], examId=exam["id"])
+
+
+@contextmanager
+def _print_questions(batch, papers):
+    """Hydrate only the referenced pictures, once for the entire export."""
+    used = {str(i["position"]) for p in papers for i in p["items"]}
+    questions = {pos: batch["questions"][pos] for pos in used}
+    if batch["paperKey"].startswith("saved:"):
+        from .asset_security import resolve_upload_asset
+        from .question_assets import embedded_question_assets
+        for q in questions.values():
+            refs = embedded_question_assets(q["content"], q["answer_markdown"],
+                                            (q.get("bio_group") or {}).get("material", ""))
+            for ref in set(q.get("image_paths") or []) | set(refs):
+                resolve_upload_asset(ref, uploads_dir=paths.UPLOADS_DIR, url_prefix="static/uploads")
+        yield questions, paths.UPLOADS_DIR
+        return
+    ids = set()
+    for q in questions.values():
+        ids.update(image_ids(q["content"]))
+        ids.update(image_ids(q["answer_markdown"]))
+    with tempfile.TemporaryDirectory(prefix="biobank-review-") as folder:
+        root = Path(folder)
+        if ids:
+            with closing(scores._bank()) as bank:
+                assets = _source(bank, batch["paperKey"][7:], batch["paperRevision"])["assets"]
+            if not ids.issubset(assets):
+                raise ValueError("请检查原卷的图片资源。")
+            package = dict(paper={}, assets={key: assets[key] for key in ids})
+            images = read_paper_package(json.dumps(package).encode(), validate=False).images
+            urls = {}
+            for n, (key, image) in enumerate(images.items()):
+                name = f"review-{n}{image.extension}"
+                (root / name).write_bytes(image.data)
+                urls[key] = "/static/uploads/" + name
+            for pos, q in questions.items():
+                copy = dict(q, content=replace_images(q["content"], urls),
+                            answer_markdown=replace_images(q["answer_markdown"], urls))
+                if "bio_group" in q:
+                    group = q["bio_group"]
+                    copy["bio_group"] = dict(group, material=replace_images(group["material"], urls))
+                questions[pos] = copy
+        yield questions, root
+
+
+def _spreadsheet(papers, answers=False):
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "题序与答案" if answers else "涂卡录入"
+    sheet.freeze_panes = "D2"
+    sheet.sheet_view.showGridLines = False
+    sheet.sheet_format.defaultRowHeight = 22
+    sheet.sheet_format.defaultColWidth = 10
+    for col, width in enumerate((24, 18, 16), 1):
+        sheet.column_dimensions[get_column_letter(col)].width = width
+    largest = max(len(p["items"]) for p in papers)
+    columns = ["个人卷号", "考号", "姓名"]
+    columns += (["涂卡列", "卷面题号", "原题号", "原题序", "标准答案", "满分"] if answers else
+                [f"t{i+1}" for i in range(largest)])
+    for col, value in enumerate(columns, 1):
+        cell = sheet.cell(1, col, value)
+        cell.fill = PatternFill("solid", fgColor="175474")
+        cell.font = Font(name="Microsoft YaHei", bold=True, color="FFFFFF")
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+    if answers:
+        for col in (5, 6, 8):
+            sheet.column_dimensions[get_column_letter(col)].width = 22
+    active = PatternFill("solid", fgColor="EAF6FF")
+    inactive = PatternFill("solid", fgColor="D9DFE4")
+    center = Alignment(horizontal="center", vertical="center")
+    row = 1
+    for paper in papers:
+        identity = [paper["paperCode"], paper.get("examNo") or paper.get("studentNo") or "", paper["name"]]
+        for index, item in enumerate(paper["items"] if answers else [None], 1):
+            row += 1
+            values = identity
+            if answers:
+                values = values + [f"t{index}", item["number"], item["originalNumber"],
+                                   item["position"], item["key"] or "人工评阅", item["score"]]
+            for col, value in enumerate(values, 1):
+                cell = sheet.cell(row, col, value)
+                if isinstance(value, str):
+                    cell.data_type = "s"  # Keep leading zeros and formula-like names literal.
+                cell.alignment = center
+                if row % 2 == 0:
+                    cell.fill = active
+            if not answers:
+                for n in range(largest):
+                    cell = sheet.cell(row, n + 4)
+                    cell.fill = active if n < len(paper["items"]) else inactive
+                    cell.number_format = "@"
+                    cell.alignment = center
+    data = BytesIO()
+    book.save(data)
+    book.close()
+    return data.getvalue()
+
+
+def _render(paper, questions, uploads_dir, title, answers):
+    from .word_export_helper import build_word_document
+    identity = "　".join(filter(None, [paper["name"], paper.get("examNo") or paper.get("studentNo"),
+                                     "个人卷号 " + paper["paperCode"]]))
+    notice = "请按试题顺序从 t1 开始依次填涂。{rule}"
+    if any(not q["key"] for q in paper["items"]):
+        notice = "请按试题顺序作答。{rule}"
+    data = [dict(question=questions[str(i["position"])], score=i["score"]) for i in paper["items"]]
+    docx, report = build_word_document(
+        title + (" · 参考答案与解析" if answers else ""), identity, "quiz", data,
+        uploads_dir=uploads_dir, show_notice=not answers, answers_only=answers,
+        layout=dict(summary_text="本卷共 {count} 题，满分 {score} 分。", notice_text=notice),
+        question_numbers=[i["number"] for i in paper["items"]])
+    if report["missing_images"] or report["failed_formulas"]:
+        raise ValueError(f"请核对 {paper['paperCode']} 的配图和公式。")
+    return docx
+
+
+def _add_documents(archive, documents, fmt):
+    from .office_pdf import review_pdfs, PdfRenderError
+    files = [raw for _, raw in documents]
+    try:
+        if fmt == "pdf":
+            files = review_pdfs(files)
+    except PdfRenderError as error:
+        raise ValueError(f"{error}。{error.fix}") from error
+    for (name, _), contents in zip(documents, files, strict=True):
+        archive.writestr(name, contents)
+
+
+def export_zip(batch, fmt="word", student_ids=None):
+    """Return personal papers, solutions and matched teacher/response sheets."""
+    if fmt not in ("word", "pdf"):
+        raise ValueError("请选择 Word 或 PDF 格式。")
+    papers = batch["papers"]
+    if student_ids is not None:
+        if not isinstance(student_ids, list) or any(not isinstance(v, str) for v in student_ids):
+            raise ValueError("请选择错题卷对应的学生。")
+        selected = set(student_ids)
+        papers = [p for p in papers if p["studentId"] in selected]
+        if len(papers) != len(student_ids):
+            raise ValueError("请核对学生和错题卷批次。")
+    if not papers:
+        raise ValueError("请选择含失分题的学生。")
+    title = batch.get("title") or batch["examName"] + " · 错题练习"
+    extension = "docx" if fmt == "word" else "pdf"
+    data = BytesIO()
+    with _print_questions(batch, papers) as (questions, uploads_dir), ZipFile(data, "w", ZIP_DEFLATED) as z:
+        z.writestr("涂卡录入模板.xlsx", _spreadsheet(papers))
+        z.writestr("答案/题序与答案.xlsx", _spreadsheet(papers, answers=True))
+        pending, pending_size = [], 0
+        for paper in papers:
+            label = paper["paperCode"] + " " + paper["name"][:48]
+            label = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", label).rstrip(" .")
+            for folder, answers in (("试卷", False), ("答案", True)):
+                name = label + (" 参考答案" if answers else "") + "." + extension
+                docx = _render(paper, questions, uploads_dir, title, answers)
+                pending.append((folder + "/" + name, docx))
+                pending_size += len(docx)
+                if fmt == "word" or len(pending) >= 24 or pending_size >= 32 * 1024**2:
+                    _add_documents(z, pending, fmt)
+                    pending, pending_size = [], 0
+        if pending:
+            _add_documents(z, pending, fmt)
+    return data.getvalue()

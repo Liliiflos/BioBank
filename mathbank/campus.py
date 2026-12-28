@@ -124,6 +124,8 @@ def register(app: FastAPI):
         study_backup.ensure_schema(db)
     app.include_router(roster.router)
     app.include_router(scores.router)
+    from . import rescoring
+    app.include_router(rescoring.router)
     app.include_router(study_exports.router)
     app.include_router(study_backup.router)
 

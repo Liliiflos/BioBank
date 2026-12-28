@@ -48,6 +48,15 @@ def format_material_title(material, first_number):
     title = clean_title(material["title"])
     if title:
         return title
+    numbers = material.get("display_numbers")
+    if numbers:
+        if len(numbers) == 1:
+            return f"第 {numbers[0]} 题材料"
+        if all(n.isdecimal() for n in numbers) and all(
+                int(n) == int(numbers[0]) + i for i, n in enumerate(numbers)):
+            return f"第 {numbers[0]}–{numbers[-1]} 题共用材料"
+        labels = "、".join(numbers)
+        return f"第 {labels} 题共用材料" if len(labels) <= 40 else "共用材料"
     last = first_number + material["member_count"] - 1
     if first_number == last:
         return f"第 {first_number} 题材料"
@@ -225,7 +234,35 @@ def paper_question_sections(questions_data, paper_type, question_types=None, sec
     return sections
 
 
-def _renumber_groups(sections, order):
+def fixed_question_sections(questions_data, numbers):
+    """Keep the exact order of an already assigned answer sheet, including mixed types."""
+    if len(numbers) != len(questions_data):
+        raise ValueError("请核对卷面题号和试题数量。")
+    placements = []
+    labels = [str(n) for n in numbers]
+    start = 0
+    while start < len(questions_data):
+        question = questions_data[start]["question"]
+        key = _group_key(question)
+        end = start + 1
+        while key and end < len(questions_data) and _group_key(questions_data[end]["question"]) == key:
+            end += 1
+        intro = None
+        if key and question["bio_group"].get("material"):
+            intro = _material_block(question, end - start)
+            intro["display_numbers"] = labels[start:end]
+        for i in range(start, end):
+            item = questions_data[i]
+            if intro:
+                item = _strip_material(item, intro["content"])
+            placements.append(PaperPlacement(i, item, intro if i == start else None))
+        start = end
+    sections = {"assigned": placements}
+    _renumber_groups(sections, ["assigned"], labels)
+    return sections
+
+
+def _renumber_groups(sections, order, labels=None):
     """Work on print-only copies after the final type and member order is known."""
     positions = [(key, i, entry) for key in order for i, entry in enumerate(sections.get(key, []))]
     numbering = {}
@@ -235,7 +272,7 @@ def _renumber_groups(sections, order):
         if key:
             assigned = numbering.setdefault(key, {})
             number = _source_number(q)
-            assigned[number] = None if number in assigned else printed
+            assigned[number] = None if number in assigned else (labels[entry.index] if labels else printed)
     figures = {}
     for section, i, entry in positions:
         q = entry.item["question"]

@@ -24,6 +24,17 @@ def verify(work, print_files=False):
     check.assertEqual(Path(db.engine.url.database), paths.DATABASE_FILE)
     check.assertEqual(classify({"A": 80, "B": 20}, {})["paper_kind"], "single")
     check.assertEqual(classify({"A": 79, "B": 21}, {})["paper_kind"], "module")
+    animal = classify({"动物学": 92, "演化生物学": 23, "生理学": 3, "生态学": 2}, {},
+                      {"动物学": 111, "演化生物学": 34, "生理学": 7, "生态学": 6, "细胞生物学": 2})
+    check.assertEqual(animal["paper_kind"], "single")
+    check.assertAlmostEqual(animal["subject_concentration"], 314/360, places=5)
+    check.assertEqual(classify({"A": 60, "B": 40}, {}, {"A": 100, "B": 50})["paper_kind"], "module")
+    for group in (("生物化学", "分子生物学", "细胞生物学"), ("植物学", "植物生理学"),
+                  ("动物学", "生理学"), ("遗传学", "演化生物学")):
+        primary = {group[0]: 75, group[1]: 25}
+        result = classify(primary, {}, {group[0]: 95, group[1]: 50})
+        check.assertEqual(result["paper_kind"], "module")
+        check.assertCountEqual(result["module_subjects"], group[:2])
     check.assertEqual(classify(dict(enumerate([38, 20, 10, 10, 10, 10, 2])), {})["paper_kind"], "module")
     check.assertEqual(classify(dict(enumerate([37, 20, 10, 10, 10, 10, 3])), {})["paper_kind"], "comprehensive")
     unknown = classify({}, {"unrated": 3})
@@ -80,6 +91,17 @@ def verify(work, print_files=False):
                 check.assertEqual(first_metrics()["difficulty_counts"]["medium"], 1)
                 check.assertEqual(first_metrics()["total_score"], before["total_score"])
             check.assertEqual(first_metrics(), query(bio_source=["校本"])["papers"][0])
+            # Multiple primary and secondary tags from one subject count once per question.
+            labels = session.query(db.BioQuestionTopic).filter_by(question_id=qid).all()
+            subject = next(s for s in taxonomy()["disciplines"] if s["id"] == labels[0].topic_id.split('.')[0])
+            used = {label.topic_id for label in labels}
+            additions = [db.BioQuestionTopic(question_id=qid, topic_id=t["id"], role="secondary", position=i)
+                         for i,t in enumerate([t for t in subject["topics"] if t["id"] not in used][:2], 10)]
+            session.add_all(additions)
+            session.flush()
+            check.assertEqual(first_metrics()["subject_coverage"][subject["title"]], 1)
+            check.assertEqual(first_metrics(), query(bio_source=["校本"])["papers"][0])
+            session.rollback()
             for pid, count in [(second, 1), (third, 6)]:
                 for index, topic in enumerate(topic_ids[:count], 2):
                     row = db.Question(content="测试题", difficulty="hard")

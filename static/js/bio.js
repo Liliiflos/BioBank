@@ -2221,17 +2221,17 @@
         const tags = Object.entries(info.subject_counts);
         summary.append(node('span',kindLabel(info),'ph-kind'));
         if (tags.length) summary.append(node('span', info.paper_kind === 'single' ?
-            tags[0][0] : info.substantial_subjects + ' 门主要学科'));
+            tags[0][0] : info.module_subjects?.join(' · ') || info.substantial_subjects + ' 门主要学科'));
         summary.append(node('span', difficultyLabel(info, true)), icon('angle-down'));
         const box = node('div','','ph-structure-body');
-        const distribution = (title, entries, known, remainder, note) => {
+        const distribution = (title, entries, known, remainder, note, base = info.question_count) => {
             const list = node('section');
             list.append(node('h3', title + ' · ' + known + ' / ' + info.question_count + ' 题'));
-            if (known<info.question_count) entries.push([remainder,info.question_count-known]);
+            if (known<base) entries.push([remainder,base-known]);
             for(const [name,count] of entries){
                 const line = node('div');
                 const bar = node('span','','ph-bar');
-                const rate = info.question_count ? count/info.question_count*100 : 0;
+                const rate = base ? count/base*100 : 0;
                 bar.style.setProperty('--share',rate+'%');
                 line.dataset.viz = name;
                 line.dataset.stat = count + ' 题 · ' + rate.toFixed(1) + '%';
@@ -2241,8 +2241,15 @@
             list.append(node('p',note));
             box.append(list);
         };
-        distribution('主考学科',tags,info.subject_count,'学科待补',
-            '按已归类题目的主考点统计。单门学科占比达 80% 为单科卷。其余试卷中，占比达 3% 的学科有 7 门及以上为综合卷，1 至 6 门为模块卷。');
+        const reason = info.module_subjects?.length ? '同一联赛部分的主考点占比达 80%，至少两门学科各占 15% 以上。' :
+            info.paper_kind === 'single' ? '主考点占比达 80%，或主考点达三分之二且加权占比达 80%，归为单科卷。' :
+            info.paper_kind === 'unknown' ? '补充主考点后可查看卷型。' :
+            '按主考点占比达 3% 的学科计数，7 门及以上为综合卷，其余为模块卷。';
+        const concentration = tags.length && info.subject_concentration != null ?
+            tags[0][0] + '加权占比 ' + (100 * info.subject_concentration).toFixed(1) + '%。' : '';
+        distribution('主次考点合计',Object.entries(info.subject_coverage || info.subject_counts),info.subject_count,'',
+            '以已归类题数为基数，每题在同一学科计一次。主次合计与主考点按 2∶1 加权。',info.subject_count);
+        distribution('主考学科',tags,info.subject_count,'',concentration + reason,info.subject_count);
         distribution('题目难度',Object.entries(paperLevels).map(([k,v])=>[v,info.difficulty_counts[k]]),info.rated_count,'待评估',
             '简单、中等、困难、极难分别取量表中点 1、4、7、10.5 分。按已评级题目中各档的题量占比加权求和，再除以 12。系数越大，试卷越难。');
         details.replaceChildren(summary,box);

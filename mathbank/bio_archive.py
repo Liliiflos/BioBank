@@ -1,21 +1,43 @@
-"""Classify archived papers from current primary subjects and rubric levels."""
+"""Classify papers using primary subjects, per-question coverage and rubric levels."""
 from collections import Counter, defaultdict
 from copy import deepcopy
 from decimal import Decimal, ROUND_HALF_UP
 import sqlite3
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import select
 
 from .bio_difficulty import LEVELS, UNRATED
 
 
-def classify(subjects, levels):
-    """One vote per question. A 3% threshold discounts incidental topics."""
+# The four sections used by recent league papers, in catalogue order.
+LEAGUE_BLOCKS = (
+    ("生物化学", "分子生物学", "细胞生物学"),
+    ("微生物学", "植物学", "植物生理学"),
+    ("动物学", "生理学", "生态学"),
+    ("遗传学", "演化生物学", "生物信息学"),
+)
+
+
+def classify(subjects, levels, coverage=None):
+    """Each classified question votes once for each distinct subject it covers."""
     total = sum(subjects.values())
+    coverage = subjects if coverage is None else coverage
+    # Breadth is measured by primary votes so cross-cutting secondary tags
+    # do not turn a focused module into a comprehensive paper.
     substantial = sum(count * 100 >= total * 3 for count in subjects.values() if count)
+    leader = max(subjects, key=subjects.get, default=None)
+    primary = subjects.get(leader, 0)
+    weighted = primary + 2 * coverage.get(leader, 0)
+    block = next((group for group in LEAGUE_BLOCKS
+                  if total and sum(subjects.get(s, 0) for s in group) * 100 >= total * 80
+                  and sum(subjects.get(s, 0) * 100 >= total * 15 for s in group) >= 2), None)
     if not total:
         kind = "unknown"
-    elif max(subjects.values()) * 100 >= total * 80:
+    elif primary * 100 >= total * 80:
+        kind = "single"
+    elif block:
+        kind = "module"
+    elif primary * 3 >= total * 2 and weighted * 100 >= total * 3 * 80:
         kind = "single"
     elif substantial >= 7:
         kind = "comprehensive"
@@ -32,6 +54,10 @@ def classify(subjects, levels):
         coefficient = float(weight.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP))
         level = next(key for key, _, _, upper in LEVELS if doubled < (2 * upper + 1) * rated)
     return dict(paper_kind=kind, subject_count=total, substantial_subjects=substantial,
+                subject_coverage=dict(sorted(coverage.items(), key=lambda x: -x[1])),
+                subject_concentration=round(weighted / (3 * total), 5) if total else None,
+                module_subjects=[s for s in block if subjects.get(s, 0) * 100 >= total * 3]
+                if block and kind == "module" else [],
                 subject_counts=dict(sorted(subjects.items(), key=lambda x: -x[1])),
                 rated_count=rated, difficulty_coefficient=coefficient, difficulty_level=level,
                 difficulty_counts={key: levels.get(key, 0) for key, *_ in LEVELS})
@@ -62,50 +88,47 @@ def cached_projection(db, name, read):
     return result
 
 
-def _whole_archive(db, subjects):
+def _paper_metrics(db, subjects, ids=None):
     """Use the narrow difficulty index instead of fetching each full question row."""
     from .database import BioQuestionOrigin as Origin, BioQuestionTopic as Topic, Question
     conn = db.connection()
-    ratings = {qid: level for qid, level in conn.execute(select(Question.id, Question.difficulty))}
-    primary = {}
-    for qid, topic in conn.execute(select(Topic.question_id, Topic.topic_id).where(Topic.role == "primary")):
-        # The filtered query also ignores multiple primary subjects for one question.
-        primary[qid] = None if qid in primary else subjects.get(topic)
-    discipline_counts, levels = defaultdict(Counter), defaultdict(Counter)
+    rating_query = select(Question.id, Question.difficulty)
+    topics = select(Topic.question_id, Topic.topic_id, Topic.role)
     rows = select(Origin.question_id, Origin.paper_id).order_by(Origin.question_id)
+    if ids is not None:
+        matches = select(Origin.question_id).where(Origin.paper_id.in_(ids))
+        rows = rows.where(Origin.paper_id.in_(ids))
+        rating_query = rating_query.where(Question.id.in_(matches))
+        topics = topics.where(Topic.question_id.in_(matches))
+    ratings = dict(conn.execute(rating_query).all())
+    primary = {}
+    secondary = defaultdict(set)
+    for qid, topic, role in conn.execute(topics):
+        if role == "primary":
+            primary[qid] = None if qid in primary else subjects.get(topic)
+        elif role == "secondary" and topic in subjects:
+            secondary[qid].add(subjects[topic])
+    discipline_counts, levels, coverage = defaultdict(Counter), defaultdict(Counter), defaultdict(Counter)
     for qid, pid in conn.execute(rows):
         if qid in ratings:
             levels[pid][ratings[qid]] += 1
             if primary.get(qid) is not None:
                 discipline_counts[pid][primary[qid]] += 1
-    return {pid: classify(discipline_counts[pid], counts) for pid, counts in levels.items()}
+                coverage[pid][primary[qid]] += 1
+                for name in secondary.get(qid, ()):
+                    if name != primary[qid]:
+                        coverage[pid][name] += 1
+    return {pid: classify(discipline_counts[pid], counts, coverage[pid]) for pid, counts in levels.items()}
 
 
 def annotate(papers, db, taxonomy, *, whole=False):
     """Compute independent paper metrics before applying question-level filters."""
-    from .database import BioQuestionOrigin as Origin, BioQuestionTopic as Topic, Question
-
     ids = [paper["id"] for paper in papers]
     if not ids:
         return
     subjects = {topic["id"]: subject["title"] for subject in taxonomy["disciplines"]
                 for topic in subject["topics"]}
-    if whole:
-        metrics = cached_projection(db, "paper_subjects", lambda: _whole_archive(db, subjects))
-        for paper in papers:
-            paper.update(metrics.get(paper["id"]) or classify({}, {}))
-        return
-    # Group by question to keep a malformed legacy topic pair from doubling its weight.
-    rows = db.query(Origin.paper_id, Question.difficulty, func.min(Topic.topic_id),
-                    func.count(Topic.topic_id)).select_from(Origin).join(
-        Question, Question.id == Origin.question_id).outerjoin(
-        Topic, and_(Topic.question_id == Origin.question_id, Topic.role == "primary")).filter(
-        Origin.paper_id.in_(ids)).group_by(Origin.question_id)
-    discipline_counts, levels = defaultdict(Counter), defaultdict(Counter)
-    for pid, level, topic, count in rows:
-        levels[pid][level] += 1
-        if count == 1 and topic in subjects:
-            discipline_counts[pid][subjects[topic]] += 1
+    metrics = (cached_projection(db, "paper_subjects", lambda: _paper_metrics(db, subjects))
+               if whole else _paper_metrics(db, subjects, ids))
     for paper in papers:
-        pid = paper["id"]
-        paper.update(classify(discipline_counts[pid], levels[pid]))
+        paper.update(metrics.get(paper["id"]) or classify({}, {}))

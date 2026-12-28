@@ -40,12 +40,18 @@ const q = {number:'1',id:1,visual:true,group:2,difficulty:'hard',score:2,questio
 const other = {...q,number:'2',id:2,group:null,difficulty:'easy',score:1,visual:false,topics:[{id:'B.1.1',role:'primary'}]};
 const responses = {
     'usage-counts':{counts:{}}, papers:{papers},
-    taxonomy:{disciplines:['A','B'].map(id=>({id,title:id,sections:[],topics:[]}))},
+    taxonomy:{disciplines:['A','B'].map(id=>({id,title:id,sections:[{id:id+'.1',title:id+' section'}],
+        topics:[{id:id+'.1.1',title:id+' 核心',section:id+'.1',aliases:[id+'别名']},{id:id+'.1.2',title:id+' 辅助',section:id+'.1'}]}))},
     coverage:{papers:{'source:2025':[q,other],'source:2026':[other,{...q,score:null}]}}
 };
-const fetch = async path => ({ok:true,json:async()=>responses[path.split('/').at(-1)]});
+const fetch = async path => ({ok:true,json:async()=>path.startsWith('/api/paper/questions?')
+    ? {data:[q,other].map(item=>({...item,content:'题干'+item.id,answer_markdown:'答案'}))}
+    : responses[path.split('/').at(-1)]});
 const window={Campus:{refresh:async()=>{}, paperCode:key=>key, analysisLinks(){}}};
-vm.runInNewContext(fs.readFileSync(require.resolve('../static/js/analysis.js'),'utf8'),{window,document,fetch,Option:Element,console});
+window.renderQuestionPreviewContent=(box,text)=>{box.textContent=text};
+window.PaperStore={cart:[]};
+window.addQuestionsToCart=items=>{window.PaperStore.cart.push(...items);return true;};
+vm.runInNewContext(fs.readFileSync(require.resolve('../static/js/analysis.js'),'utf8'),{window,document,fetch,Option:Element,console,AbortController,clearTimeout,setTimeout});
 (async()=>{
     await window.BioAnalysis.show();
     assert.equal(el('anStatus').textContent,'');
@@ -68,9 +74,51 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../static/js/analysis.js'),'
     el('anMetric').value='score'; el('anMetric').onchange();
     assert.match(el('anTable').textContent,/待定分/);
     el('anGraphTabs').children[0].onclick();
+    el('anQuestionsTab').onclick();
+    assert.match(el('anQCount').textContent,/4 \/ 4 题.*去重后 2 题/);
+    const select=(key,value)=>{el(key).value=value;el(key).onchange()};
+    select('anQSubject','B');
+    select('anQSection','B.1');
+    select('anQTopic','B.1.1');
+    select('anQRole','secondary');
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.match(el('anQCount').textContent,/2 \/ 4 题/);
+    assert.match(el('anQList').textContent,/题干1/);
+    assert.doesNotMatch(el('anQList').textContent,/题干2/);
+    assert.equal(window.BioAnalysis.exportContext().tables[0].rows.length,3);
+    el('anQAdd').onclick();
+    assert.deepEqual(window.PaperStore.cart.map(q=>q.id),[1]);
+    assert.equal(el('anQAdd').disabled,true);
+    select('anQRole','primary');
+    assert.match(el('anQCount').textContent,/2 \/ 4 题/);
+    el('anQClear').onclick();
+    select('anQTopic','A.1.1');
+    select('anQTopic','A.1.2');
+    assert.match(el('anQCount').textContent,/2 \/ 4 题/);
+    select('anQTopic','B.1.1');
+    assert.match(el('anQCount').textContent,/4 \/ 4 题/);
+    el('anQClear').onclick();
+    el('anQSearch').value='a别名'; el('anQSearch').oninput();
+    await new Promise(resolve=>setTimeout(resolve,190));
+    assert.match(el('anQCount').textContent,/2 \/ 4 题/);
+    const previous=window.BioAnalysis.capture();
+    el('anStatsTab').onclick();
+    window.BioAnalysis.restore(previous);
+    await window.BioAnalysis.show();
+    assert.equal(el('anQSearch').value,'a别名');
+    assert.match(el('anQCount').textContent,/2 \/ 4 题/);
+    el('anQClear').onclick();
+    el('anStatsTab').onclick();
     window.selectWorkspace=()=>{};
     window.BioAnalysis.openPaper('source:2025');
     await window.BioAnalysis.show();
+    el('anQuestionsTab').onclick();
+    select('anQTopic','A.1.1');
+    assert.match(el('anQCount').textContent,/1 \/ 2 题/);
+    select('anQRole','secondary');
+    assert.match(el('anQCount').textContent,/0 \/ 2 题/);
+    assert(el('anExport').disabled);
+    el('anStatsTab').onclick();
     assert(el('anGraphTabs').children[0].hidden);
     assert.match(el('anFocusGraph').textContent,/简单/);
     el('anKeyword').value='zz'; el('anKeyword').oninput();

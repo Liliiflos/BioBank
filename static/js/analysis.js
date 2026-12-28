@@ -26,6 +26,8 @@
     const compareCodes = new Intl.Collator('zh-CN', {numeric: true});
     const names = new Map();
     const descriptions = new Map();
+    const topicSearch = new Map();
+    const words = text => String(text || '').normalize('NFKC').toLowerCase().replace(/\s+/g, '');
     let catalogueRequest;
     function catalogue() {
         if (!catalogueRequest) {
@@ -35,6 +37,10 @@
                     for (const node of [subject, ...subject.sections, ...subject.topics]) {
                         names.set(node.id, node.title);
                         if (node.scope) descriptions.set(node.id, node.scope + ' ' + node.requirement);
+                    }
+                    for (const topic of subject.topics) {
+                        topicSearch.set(topic.id, [subject.title, names.get(topic.section), topic.title,
+                            ...(topic.aliases || []), topic.scope, topic.requirement].filter(Boolean).map(words));
                     }
                     el('anDiscipline').add(new Option(subject.title, subject.id));
                 }
@@ -72,6 +78,7 @@
     }
     async function show() {
         const revision = ++generation;
+        if (chooseOriginals || requestedKey) { resetQuestions(); questionMode = false; }
         el('anStatus').textContent = '正在读取试卷…';
         el('anReport').hidden = true;
         el('anExport').disabled = true;
@@ -157,7 +164,6 @@
         return item;
     }
     function renderChoices() {
-        window.Campus?.analysisLinks((selected||[]).map(p=>p.key));
         const query = el('anSearch').value.trim().toLowerCase();
         const list = el('anAvailable');
         const rows = [];
@@ -180,14 +186,20 @@
     }
     async function loadCoverage() {
         const revision = ++generation;
+        window.Campus?.analysisLinks(selected.map(p=>p.key));
+        if (searchTimer) clearTimeout(searchTimer);
+        bodyRequest?.abort();
+        if (!returnView) questionFilter.page = 0;
         el('anSelectedCount').textContent = `已选 ${selected.length} 份`;
         el('anSelected').replaceChildren(...selected.map(paper => {
-            const chip = action(`${shortLabel(paper)}  ×`, () => {
+            const chip = action('', () => {
                 selected = selected.filter(p => p !== paper);
                 renderChoices();
                 loadCoverage();
             }, 'an-chip');
+            chip.append(make('span',label(paper)),make('span','×'));
             chip.title = `移除 ${label(paper)}`;
+            chip.setAttribute('aria-label',chip.title);
             return chip;
         }));
         el('anReport').hidden = true;
@@ -220,6 +232,7 @@
             for (const row of coverage.cart || []) row.score = scores.get(row.id);
             el('anStatus').textContent = '';
             el('anReport').hidden = false;
+            buildQuestionIndex();
             render();
         } catch (error) {
             if (revision === generation) el('anStatus').textContent = error.message;
@@ -253,6 +266,12 @@
     }
     function render() {
         if (el('anReport').hidden || !selected?.length) return;
+        el('anStatistics').hidden = questionMode;
+        el('anQuestionPanel').hidden = !questionMode;
+        el('anStatsTab').setAttribute('aria-pressed', String(!questionMode));
+        el('anQuestionsTab').setAttribute('aria-pressed', String(questionMode));
+        el('anExport').replaceChildren(make('i','','fa-solid fa-download'),make('span',questionMode?'导出筛题清单':'导出分析'));
+        if (questionMode) return renderQuestions();
         const depth = Number(el('anLevel').value);
         const metric = el('anMetric').value;
         const role = el('anRole').value;
@@ -388,6 +407,213 @@
     const difficulties = {easy:'简单', medium:'中等', hard:'困难', expert:'极难', unrated:'待评估'};
     const types = {single_choice:'单选题', multi_choice:'多选题', mtf:'MTF', fill_in_blank:'填空题',
         detailed_answer:'解答题', experimental:'实验题'};
+
+    // Use the selected papers' coverage index for all filters. Only the current
+    // page needs full question bodies, which may include large figures.
+    const pageSize = 8;
+    const cleanFilter = () => ({role:'all', subject:'', section:'', query:'', codes:[], page:0});
+    let questionMode = false, questionFilter = cleanFilter();
+    let occurrences = [], questionMatches = [], bodyRequest, searchTimer;
+    function resetQuestions() {
+        questionFilter = cleanFilter();
+        if (searchTimer) clearTimeout(searchTimer);
+        bodyRequest?.abort();
+    }
+    function buildQuestionIndex() {
+        occurrences = selected.flatMap(paper => (coverage[paper.key] || []).map(q => ({...q, paper})));
+    }
+    function filterChoices(id, placeholder, codes, current='') {
+        const field = el(id);
+        if (current && !codes.has(current)) codes.set(current,0);
+        const entries = [...codes].sort(([a],[b]) => compareCodes.compare(a,b));
+        field.replaceChildren(new Option(placeholder, ''), ...entries.map(([code,count]) =>
+            new Option(code+' · '+(names.get(code) || code)+'（'+count+'）', code)));
+        field.disabled = !entries.length;
+        field.value = codes.has(current) ? current : '';
+        return field.value;
+    }
+    function renderQuestions() {
+        const f = questionFilter;
+        el('anQRole').value = f.role;
+        el('anQSearch').value = f.query;
+        const query = words(f.query);
+        const numeric = /^\d+(?:\.\d+)*\.?$/.test(query) && query.replace(/\.$/,'');
+        const topics = q => q.topics.filter(t => f.role === 'all' || t.role === f.role);
+        const counts = (depth, prefix='') => {
+            const tally = new Map();
+            for (const q of occurrences) {
+                const codes = new Set(topics(q).map(t => t.id.split('.').slice(0, depth).join('.')));
+                for (const code of codes) {
+                    if (prefix && !code.startsWith(prefix+'.')) continue;
+                    tally.set(code, (tally.get(code) || 0) + 1);
+                }
+            }
+            return tally;
+        };
+        f.subject = filterChoices('anQSubject','全部学科', counts(1), f.subject);
+        f.section = filterChoices('anQSection','全部专题', counts(2, f.subject), f.section);
+        const all = counts(3, f.section || f.subject);
+        const found = new Map([...all].filter(([code]) => !query || (numeric ?
+            code === numeric || code.startsWith(numeric+'.') :
+            topicSearch.get(code)?.some(term => term.includes(query)))));
+        const included = f.codes.length ? new Set(f.codes) : found;
+        const restricted = !!(f.subject || f.section || f.codes.length || query);
+        el('anQSearch').placeholder = f.codes.length ? '查找更多知识点' : '名称、编号或别名';
+        filterChoices('anQTopic', found.size ? (f.codes.length ? '添加知识点' : '全部匹配')+'（'+found.size+' 项）' : '匹配 0 项', found);
+        const tagList = el('anQTags');
+        tagList.replaceChildren(...f.codes.map(code => action((names.get(code)||code)+'（'+(all.get(code)||0)+'） ×', () => {
+            f.codes = f.codes.filter(c => c !== code);
+            f.page = 0;
+            renderQuestions();
+        },'an-chip')));
+        if (f.codes.length > 1) tagList.prepend(make('small','匹配任一项'));
+        questionMatches = [];
+        for (const q of occurrences) {
+            const hits = topics(q).filter(t => included.has(t.id));
+            if (hits.length || (!restricted && f.role === 'all')) questionMatches.push({...q, hits});
+        }
+        const count = questionMatches.length;
+        const distinct = new Set(questionMatches.map(q => q.id)).size;
+        el('anQCount').textContent = '匹配 '+count+' / '+occurrences.length+' 题'+(distinct===count?'':' · 去重后 '+distinct+' 题');
+        el('anExport').disabled = !count;
+        csvRows = [['试卷编号','试卷','题号','题型','分值','难度','主考点','次考点'],...questionMatches.map(q=>[
+            q.paper.kind==='cart'?'':window.Campus.paperCode(q.paper.key),q.paper.title,q.number,types[q.question_type] || '',q.score ?? '',
+            difficulties[q.difficulty] || '',...['primary','secondary'].map(role =>
+                q.topics.filter(t=>t.role===role).map(t=>names.get(t.id)||t.id).join('、'))])];
+        showQuestionPage();
+    }
+    function updateCartButtons() {
+        const basket = new Set((window.PaperStore?.cart || []).map(q=>Number(q.id)));
+        const needed = new Set(questionMatches.filter(q=>!basket.has(q.id)).map(q=>q.id));
+        el('anQAdd').disabled = !needed.size;
+        el('anQAdd').textContent = needed.size ? '全部入篮（'+needed.size+'）' : questionMatches.length ? '已全部入篮' : '全部入篮';
+        for (const button of el('anQList').querySelectorAll('[data-add-id]')) {
+            button.disabled = basket.has(Number(button.dataset.addId));
+            button.textContent = button.disabled ? '已在试题篮' : '加入试题篮';
+        }
+    }
+    function addMatches(questions) {
+        const items = new Map();
+        for (const {id, score, question_type} of questions) if (!items.has(id)) items.set(id, {id,score,question_type});
+        if (window.addQuestionsToCart([...items.values()])) updateCartButtons();
+    }
+    function questionCard(row, body) {
+        const card = make('article', null, 'studio-panel');
+        const head = make('div', null, 'an-q-head');
+        head.append(make('strong', label(row.paper)+' · 第 '+row.number+' 题'));
+        head.append(action('题库原题', () => window.Campus.question(row.id)));
+        const add = action('加入试题篮', () => addMatches([row]), 'an-chip');
+        add.dataset.addId = row.id;
+        head.append(add);
+        const tags = make('div', null, 'an-q-labels');
+        for (const text of [types[row.question_type],difficulties[row.difficulty],row.score!=null ? row.score+' 分' : '']) {
+            if (text) tags.append(make('span',text));
+        }
+        for (const topic of row.topics) {
+            const tag = make('span', (topic.role==='primary'?'主':'次')+' · '+(names.get(topic.id)||topic.id),
+                row.hits.includes(topic)?'an-hit':'');
+            tag.title = topic.id+' · '+(descriptions.get(topic.id)||'');
+            tags.append(tag);
+        }
+        card.append(head,tags);
+        if (!body) {
+            card.append(make('p','请刷新试卷，查看最新题目。'));
+            return card;
+        }
+        const options = {includeImages:true, imageLayouts:body.image_layouts};
+        const box = make('div',null,'preview-box');
+        card.append(box);
+        window.renderQuestionPreviewContent(box,body.content,options);
+        if (body.answer_markdown) {
+            const answer = make('details',null,'bio-original-answer');
+            const analysis = make('div',null,'preview-box');
+            answer.append(make('summary','答案与解析'),analysis);
+            answer.ontoggle = () => {
+                if (answer.open && !analysis.childNodes.length)
+                    window.renderQuestionPreviewContent(analysis,body.answer_markdown,options);
+            };
+            card.append(answer);
+        }
+        return card;
+    }
+    async function showQuestionPage() {
+        bodyRequest?.abort();
+        const controller = bodyRequest = new AbortController();
+        const revision = generation;
+        const pages = Math.ceil(questionMatches.length/pageSize);
+        const f = questionFilter;
+        f.page = Math.max(0, Math.min(f.page,pages-1));
+        const start = f.page * pageSize;
+        const page = questionMatches.slice(start,start+pageSize);
+        const list = el('anQList');
+        const change = offset => {
+            f.page += offset;
+            showQuestionPage();
+            el('anQuestionPanel').scrollIntoView({block:'start'});
+        };
+        for (const id of ['anQPage','anQBottom']) {
+            const pager = el(id);
+            pager.replaceChildren();
+            if (pages<2) continue;
+            const prev = action('上一页',()=>change(-1)), next = action('下一页',()=>change(1));
+            prev.disabled = !f.page;
+            next.disabled = f.page+1 >= pages;
+            pager.append(prev,make('span',(f.page+1)+' / '+pages),next);
+        }
+        list.replaceChildren(make('p',page.length?'正在读取试题…':'当前条件匹配 0 题，可切换考点范围或清空条件。','studio-panel'));
+        updateCartButtons();
+        if (!page.length) return;
+        try {
+            const ids = [...new Set(page.map(q=>q.id))].join(',');
+            const result = await read('/api/paper/questions?ids='+ids,{signal:controller.signal});
+            if (controller.signal.aborted || revision !== generation) return;
+            const details = new Map(result.data.map(q=>[q.id,q]));
+            list.replaceChildren(...page.map(q=>questionCard(q,details.get(q.id))));
+            updateCartButtons();
+        } catch (error) {
+            if (controller.signal.aborted || revision !== generation) return;
+            list.replaceChildren(make('p',error.message),action('重新读取',showQuestionPage));
+        }
+    }
+    el('anQAdd').onclick = () => addMatches(questionMatches);
+    el('anQClear').onclick = () => { resetQuestions(); renderQuestions(); };
+    for (const [id,key] of [['anQRole','role'],['anQSubject','subject'],['anQSection','section']]) {
+        el(id).onchange = () => {
+            clearTimeout(searchTimer);
+            const f = questionFilter;
+            f[key] = el(id).value;
+            if (key === 'subject') f.section = '';
+            if (key !== 'role') { f.codes = []; f.query = ''; }
+            f.page = 0;
+            renderQuestions();
+        };
+    }
+    el('anQSearch').oninput = () => {
+        questionFilter.query = el('anQSearch').value;
+        questionFilter.page = 0;
+        clearTimeout(searchTimer);
+        bodyRequest?.abort();
+        el('anQAdd').disabled = el('anExport').disabled = true;
+        searchTimer = setTimeout(renderQuestions,150);
+    };
+    el('anQTopic').onchange = () => {
+        const code = el('anQTopic').value;
+        if (!code) return;
+        clearTimeout(searchTimer);
+        const f = questionFilter;
+        if (!f.codes.includes(code)) f.codes.push(code);
+        f.query = '';
+        f.page = 0;
+        renderQuestions();
+    };
+    for (const [id,mode] of [['anStatsTab',false],['anQuestionsTab',true]]) {
+        el(id).onclick = () => {
+            clearTimeout(searchTimer);
+            bodyRequest?.abort();
+            questionMode = mode;
+            render();
+        };
+    }
     const subjects = q => new Set(q.topics.map(t => t.id.split('.')[0]));
     const features = [
         {title:'图表题', test:q => q.visual === true},
@@ -723,16 +949,21 @@
     el('anExport').onclick = () => ExportCenter.open('analysis');
     const viewFields=['anKeyword','anLevel','anMetric','anRole','anSort','anDiscipline'];
     function capture() {
-        return {selected,focus,graph,dimension,picker:!el('anPicker').hidden,filters:picker?.snapshot(),search:el('anSearch').value,values:viewFields.map(k=>el(k).value)};
+        return {selected,focus,graph,dimension,questionMode,questionFilter:{...questionFilter,codes:[...questionFilter.codes]},
+            picker:!el('anPicker').hidden,filters:picker?.snapshot(),search:el('anSearch').value,values:viewFields.map(k=>el(k).value)};
     }
     function restore(view){
         returnView=view;selected=view.selected; focus=view.focus; graph=view.graph; dimension=view.dimension;
+        questionMode=!!view.questionMode;
+        questionFilter=view.questionFilter?{...view.questionFilter,codes:[...view.questionFilter.codes]}:cleanFilter();
         chooseOriginals=false;requestedKey=null;
         viewFields.forEach((k,i)=>el(k).value=view.values[i]);
     }
     function exportContext() {
         const rows = selected || [];
         if(!rows.length||el('anExport').disabled)throw Error('请先选定试卷并完成考点统计');
+        if (questionMode) return {title:'考点分析 · 筛题清单',paperKeys:rows.map(p=>p.key).filter(k=>k!=='cart'),
+            tables:[{name:'筛题清单',rows:csvRows}],charts:[]};
         const charts = [['anRanking','anRankingTitle'],['anFocusGraph','anFocusTitle']].map(([k,t])=>({
             node:el(k),name:el(t).textContent,subtitle:rows.length+' 份试卷'
         })).filter(item=>item.node?.children.length);

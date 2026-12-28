@@ -42,7 +42,7 @@ from mathbank.question_types import (
 )
 from mathbank.bio_group_layout import (
     MATERIAL_GROUP_LABEL, MATERIAL_GROUP_SECTION, format_material_title, paper_question_sections,
-    FORM_RULES, single_paper_form, paper_instructions,
+    FORM_RULES, single_paper_form, paper_instructions, fixed_question_sections,
 )
 from mathbank.geometry_symbols import normalize_school_math_symbols
 from mathbank.markdown_emphasis import emphasis_runs
@@ -2230,15 +2230,16 @@ class WordExamBuilder:
                 )
         self._separate_table(parent)
 
-    def add_answers(self, questions: list[PreparedQuestion], numbers: list[int], title: str) -> None:
-        p = self.doc.add_paragraph()
-        p.paragraph_format.page_break_before = True
-        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p.paragraph_format.space_before = Pt(12)
-        p.paragraph_format.space_after = Pt(14)
-        p.paragraph_format.keep_with_next = True
-        run = p.add_run(f"{title} 参考答案与解析")
-        self._style_run(run, 16, bold=self.layout["title_bold"], title=True)
+    def add_answers(self, questions: list[PreparedQuestion], numbers: list[int | str], title: str | None) -> None:
+        if title is not None:
+            p = self.doc.add_paragraph()
+            p.paragraph_format.page_break_before = True
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p.paragraph_format.space_before = Pt(12)
+            p.paragraph_format.space_after = Pt(14)
+            p.paragraph_format.keep_with_next = True
+            run = p.add_run(f"{title} 参考答案与解析")
+            self._style_run(run, 16, bold=self.layout["title_bold"], title=True)
         for item, number in zip(questions, numbers):
             p = self.doc.add_paragraph()
             p.paragraph_format.space_before = Pt(6)
@@ -2576,9 +2577,12 @@ def build_word_document(
     question_types: list | None = None,
     section_order: list | None = None,
     layout: dict | None = None,
+    question_numbers: list[str] | None = None,
+    answers_only: bool = False,
 ) -> tuple[bytes, dict]:
     """Build an A4 editable DOCX and return bytes plus conversion diagnostics."""
-    grouped = paper_question_sections(questions_data, paper_type, question_types, section_order)
+    grouped = (fixed_question_sections(questions_data, question_numbers) if question_numbers is not None
+               else paper_question_sections(questions_data, paper_type, question_types, section_order))
     prepared_by_index = {placement.index: _prepare_question(placement.item, uploads_dir)
                          for section in grouped.values() for placement in section}
     prepared = [prepared_by_index[index] for index in range(len(questions_data))]
@@ -2588,12 +2592,14 @@ def build_word_document(
 
     formula_sources: list[str] = []
     for item in prepared:
-        formula_sources.extend((item.stem, *item.choices))
-        if include_answers:
+        if not answers_only:
+            formula_sources.extend((item.stem, *item.choices))
+            formula_sources.extend(body for _, body in item.mtf_statements)
+        if include_answers or answers_only:
             formula_sources.append(item.answer)
-        formula_sources.extend(body for _, body in item.mtf_statements)
-    formula_sources.extend(placement.material["content"] for section in grouped.values()
-                           for placement in section if placement.material is not None)
+    if not answers_only:
+        formula_sources.extend(placement.material["content"] for section in grouped.values()
+                               for placement in section if placement.material is not None)
     table_formula_sources: list[str] = []
     for source in formula_sources:
         table_formula_sources.extend(_word_formula_sources(source))
@@ -2619,7 +2625,7 @@ def build_word_document(
         show_notice,
     )
 
-    number_by_object: dict[int, int] = {}
+    number_by_object: dict[int, int | str] = {}
     ordered_items: list[PreparedQuestion] = []
     next_number = 1
     section_index = 0
@@ -2631,23 +2637,25 @@ def build_word_document(
         items = [prepared_by_index[placement.index] for placement in placements]
         ordered_items.extend(items)
         section_index += 1
-        if not single_form:
+        if not single_form and question_numbers is None and not answers_only:
             builder.add_section_heading(q_type, items, paper_type, section_index, labels)
         current = EXAM_19_STARTS.get(q_type, next_number) if paper_type == "exam_19" else next_number
         for placement, item in zip(placements, items):
-            number_by_object[id(item)] = current
-            builder.current_question_id = item.question.get("id")
-            if placement.material is not None:
-                builder.add_shared_material(placement.material, uploads_dir, current)
-            builder.add_question(item, current)
+            number = current if question_numbers is None else question_numbers[placement.index]
+            number_by_object[id(item)] = number
+            if not answers_only:
+                builder.current_question_id = item.question.get("id")
+                if placement.material is not None:
+                    builder.add_shared_material(placement.material, uploads_dir, number)
+                builder.add_question(item, number)
             current += 1
         next_number = max(next_number, current)
 
-    if include_answers:
+    if include_answers or answers_only:
         builder.current_question_id = None
         answer_items = prepared if paper_type == "exam_19" else ordered_items
         ordered_numbers = [number_by_object.get(id(item), index + 1) for index, item in enumerate(answer_items)]
-        builder.add_answers(answer_items, ordered_numbers, title)
+        builder.add_answers(answer_items, ordered_numbers, None if answers_only else title)
 
     output = _with_content_sources_docx_property(builder.save_bytes(), content_sources_notice())
     if diagnostics.fallback_formulas:

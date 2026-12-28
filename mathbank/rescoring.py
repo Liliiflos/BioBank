@@ -1,0 +1,242 @@
+"""Score scanner rows and keep independent, per-student retest snapshots."""
+from datetime import datetime
+import hashlib
+import hmac
+import json
+import re
+import unicodedata
+import uuid
+import zlib
+
+from fastapi import APIRouter, HTTPException, Response
+from . import scanner, scores
+
+router = APIRouter(prefix="/api/results")
+_ARRAYS = ("responses", "keys", "errorsPerItem")
+
+
+def validate_scan(scan, marks):
+    if (not isinstance(scan, dict) or not marks or
+            any(not isinstance(scan.get(k), list) or len(scan[k]) != len(marks) for k in _ARRAYS)):
+        raise ValueError("请核对涂卡记录的题数")
+    for a, key, n in zip(*(scan[k] for k in _ARRAYS)):
+        if a is None and key is None and n is None:
+            continue
+        if not (isinstance(a,str) and isinstance(key,str) and re.fullmatch(r"[A-Z.]{1,26}",a)
+                and re.fullmatch(r"[A-Z]{1,26}",key) and type(n) is int and 0 <= n <= 26):
+            raise ValueError("请核对作答、标准答案和错项数")
+    return dict({k:scan[k] for k in _ARRAYS},examNo=scores._text(scan.get("examNo")))
+
+
+def plan(record, rows, positions, auto):
+    items = record["items"]
+    if (not items or not isinstance(positions,list) or not positions or
+            any(type(i) is not int or not 1 <= i <= len(items) for i in positions)
+            or len(set(positions)) != len(positions)):
+        raise ValueError("请选择试卷，逐一对应涂卡列和卷面题序")
+    if any(not isinstance(r,dict) or not isinstance(r.get("answers"),list) or
+           len(r["answers"]) != len(positions) for r in rows):
+        raise ValueError("请核对每行的涂卡列数")
+    if scores._paper(record["paperKey"])["paperRevision"] != record["paperRevision"]:
+        raise ValueError("卷面版本已变更，请选择当前试卷重新建档")
+    keys = scanner.paper_keys(record["paperKey"], items)
+    kinds = [i["questionType"] for i in items]
+    maximum = [i["score"] for i in items]
+    if auto and len(positions) < len(items):
+        start = scanner.suggest_start([r['answers'] for r in rows], keys, maximum,
+                                      [r.get('rawScore') for r in rows], kinds)
+        if not start:
+            raise ValueError("请在「起始题序」填写 t1 对应的卷面题序。自动匹配需要表内总分与唯一题段逐行吻合。")
+        positions = list(range(start,start+len(positions)))
+    index = [i-1 for i in positions]
+    labels = f"{min(positions)} 至 {max(positions)}" if positions == list(range(min(positions),max(positions)+1)) else "、".join(map(str,positions))
+    message = f"涂卡对应卷面第 {labels} 题，按标准答案计算 {len(index)} 题。"
+    for n in index:
+        if not keys[n]:
+            raise ValueError(f"卷面第 {n+1} 题请补齐客观题标准答案或使用小题分导入")
+    if any(maximum[n] is None for n in index):
+        message += "空白满分按每题 2 分计算。"
+        for n in index:
+            if maximum[n] is None:
+                maximum[n] = items[n]["score"] = 2
+    if len(index)<len(items):
+        message += "本次按已录题目合计，其他题位可通过补录成绩合并。"
+    return dict(index=index, keys=[keys[i] for i in index], maxima=[maximum[i] for i in index],
+                types=[kinds[i] for i in index],message=message)
+
+
+def calculate(plan, raw, previous, size):
+    if not any(_norm(v) for v in raw["answers"]):
+        raise ValueError("整行作答为空，请核对学生出席情况或用英文句点标明漏涂")
+    graded = scanner.grade(raw["answers"],plan["keys"],plan["maxima"],raw.get("rawScore"),plan["types"])
+    old = previous or {}
+    saved = old.get("scan") or {}
+    scan = {k:list(saved.get(k) or [None]*size) for k in _ARRAYS}
+    scan["examNo"] = scores._text(raw.get("examNo")) or saved.get("examNo","")
+    marks = list(old.get("marks") or [None]*size)
+    for n,i in enumerate(plan["index"]):
+        marks[i] = scores._units(graded["marks"][n])
+        scan["responses"][i] = graded["responses"][n]
+        scan["keys"][i] = plan["keys"][n]
+        scan["errorsPerItem"][i] = graded["errorsPerItem"][n]
+    if old and None in marks and old["raw"] != sum(x or 0 for x in old["marks"]):
+        raise ValueError("原总分还包括其他题位，请补齐这名学生的全部涂卡后再合并")
+    return dict(rawScore=scores._points(sum(x or 0 for x in marks)),marks=list(map(scores._points,marks))),scan,graded["warnings"]
+
+
+def _batch(db, bid):
+    row = db.execute("SELECT b.* FROM review_batches b JOIN exam_results e ON e.id=b.examId "
+                     "WHERE b.id=? AND e.deleted=0",(bid,)).fetchone()
+    if not row:
+        raise HTTPException(404,"请重新选择错题卷批次")
+    info = dict(row)
+    batch = json.loads(zlib.decompress(info.pop("papers")))
+    info["results"] = json.loads(info["results"])
+    return info,batch
+
+
+def _view(info, batch):
+    return {**info, **{k:batch[k] for k in ("papers","skipped","limit","priority","numbering")}}
+
+
+@router.get("/exam/{eid}/reviews")
+def list_reviews(eid: str):
+    with scores._connect() as db:
+        scores._existing(db,eid)
+        return scores._rows(db, "SELECT id,created,title,version FROM review_batches WHERE examId=? ORDER BY rowid DESC",(eid,))
+
+
+@router.post("/exam/{eid}/reviews")
+def create_review(eid: str, payload:dict):
+    from . import wrong_papers
+    details = json.loads(scores.exam_details(eid).body)
+    exam = details["exam"]
+    scores._check_version(exam,payload.get("version"))
+    with scores._connect() as db:
+        if exam['paperState']!='current' or not exam['hasItems']:
+            raise ValueError("请选用已关联当前试卷并含小题分的成绩")
+        ids = payload.get("studentIds")
+        if not isinstance(ids,list) or not ids or not all(isinstance(v,str) for v in ids) or len(set(ids))!=len(ids):
+            raise ValueError("请勾选本次组卷的学生")
+        counts = {r["studentId"]:r["scan"]["errorsPerItem"] for r in details["scores"] if r.get("scan")}
+        batch = wrong_papers.build_batch(details,ids,limit=payload.get("limit",10),
+            priority=payload.get("priority","loss"),numbering=payload.get("numbering","new"),
+            wrong_counts=counts)
+        if not batch["papers"]:
+            raise ValueError("所选学生的有效小题均已满分或小题分待补录")
+        info = dict(id=uuid.uuid4().hex,examId=eid,created=datetime.now().isoformat(timespec="seconds"),
+                    title=scores._text(payload.get("title"),120) or f"错题复测 · {len(batch['papers'])} 人",
+                    version=1,results={})
+        packed = zlib.compress(scores._dump(batch).encode(),3)
+    with scores._connect(True) as db:
+        scores._check_version(scores._existing(db,eid),exam["version"])
+        db.execute("INSERT INTO review_batches(id,examId,created,title,version,papers) "
+                   "VALUES(:id,:examId,:created,:title,:version,:papers)",dict(info,papers=packed))
+    return _view(info,batch)
+
+
+@router.get("/reviews/{bid}")
+def review(bid:str):
+    with scores._connect() as db:
+        return _view(*_batch(db,bid))
+
+
+@router.post("/reviews/{bid}/download")
+def download(bid:str, payload:dict):
+    from . import wrong_papers
+    with scores._connect() as db:
+        info,batch = _batch(db,bid)
+    try:
+        batch["title"] = info["title"]
+        data = wrong_papers.export_zip(batch,fmt=payload.get("format","word"),student_ids=payload.get("studentIds"))
+    except (RuntimeError,ValueError) as exc:
+        raise HTTPException(400,str(exc)) from exc
+    return Response(data,media_type="application/zip",headers={"Content-Disposition":f'attachment; filename="retest-{info["id"]}.zip"'})
+
+
+def _norm(value):
+    return unicodedata.normalize("NFKC",scores._text(value)).strip()
+
+
+def _match(row, papers):
+    code,ticket,name = [_norm(row.get(k)) for k in ("paperCode","examNo","name")]
+    if not (code or ticket or name):
+        raise ValueError("请填写个人卷号、考号或姓名")
+    possible = papers
+    if code:
+        possible = [p for p in possible if p["paperCode"]==code]
+    def numbers(p):
+        return {_norm(p.get(k)) for k in ("studentNo","examNo")} - {""}
+    if ticket:
+        # A scanner may use a temporary ticket. Resolve existing tickets before
+        # allowing a name or paper code to supply the missing identity.
+        if any(ticket in numbers(p) for p in papers):
+            possible = [p for p in possible if ticket in numbers(p)]
+        elif name or code:
+            possible = [p for p in possible if not numbers(p)]
+        else:
+            possible = []
+    if name:
+        possible = [p for p in possible if _norm(p["name"])==name]
+    if len(possible)!=1:
+        raise ValueError("请核对本批次个人卷号、考号和姓名，同名学生请加填卷号")
+    return possible[0]
+
+
+def _grade_review(info,batch,payload):
+    scores._check_version(info,payload.get("version"))
+    rows = payload.get("rows")
+    if not isinstance(rows,list) or not rows or len(rows)>30000:
+        raise ValueError("请选择含个人卷号或学生身份及 t 题序列的涂卡表")
+    results,errors,warnings = {},[],[]
+    tickets = set()
+    for index,row in enumerate(rows,1):
+        if not isinstance(row,dict):
+            raise ValueError("请核对涂卡记录")
+        line = row.get("sheetRow",index)
+        try:
+            paper = _match(row,batch["papers"])
+            sid = paper["studentId"]
+            ticket = _norm(row.get("examNo"))
+            if sid in results or ticket and ticket in tickets:
+                raise ValueError("同一份个人卷或考号出现多行")
+            entries = paper["items"]
+            raw = row.get("answers")
+            if not isinstance(raw,list) or len(raw)<len(entries) or any(_norm(v) for v in raw[len(entries):]):
+                raise ValueError(f"请按个人卷依次填写 {len(entries)} 道题的作答")
+            raw = raw[:len(entries)]
+            if not any(_norm(v) for v in raw):
+                raise ValueError("该生涂卡为空，请填写作答或用句点标记漏涂")
+            if sid in info["results"] and payload.get("replace") is not True:
+                raise ValueError("已有复测成绩，勾选「更新已有成绩」后可重新判分")
+            graded = scanner.grade(raw,[i['key'] for i in entries],[i['score'] for i in entries],
+                                   row.get("rawScore"),[i['questionType'] for i in entries])
+            warnings.extend(f"第 {line} 行 · {w}" for w in graded.pop("warnings"))
+            results[sid] = dict(graded,paperCode=paper["paperCode"],examNo=ticket)
+            if ticket:
+                tickets.add(ticket)
+        except ValueError as exc:
+            errors.append(f"第 {line} 行 · {exc}")
+    digest = scores._dump([info["id"], info["version"],results,warnings]).encode()
+    token = hmac.new(scores._PREVIEW_KEY,digest,hashlib.sha256).hexdigest() if not errors else ""
+    return dict(results=results,warnings=warnings,errors=errors,token=token)
+
+
+@router.post("/reviews/{bid}/preview")
+def preview(bid:str,payload:dict):
+    with scores._connect() as db:
+        return _grade_review(*_batch(db,bid),payload)
+
+
+@router.post("/reviews/{bid}/save")
+def save(bid:str,payload:dict):
+    with scores._connect(True) as db:
+        info,batch = _batch(db,bid)
+        report = _grade_review(info,batch,payload)
+        if not report["token"] or report["token"] != payload.get("token"):
+            raise ValueError("请重新预检本批涂卡成绩")
+        info["results"].update(report["results"])
+        info["version"] += 1
+        db.execute("UPDATE review_batches SET version=?,results=? WHERE id=?",
+                   (info["version"],scores._dump(info["results"]),bid))
+        return _view(info,batch)

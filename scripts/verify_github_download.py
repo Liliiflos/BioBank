@@ -83,16 +83,38 @@ def verify(home):
             check.assertTrue(gh.available("program","3.2.1"))
             check.assertTrue(gh.available("program","3.10.0"))
             check.assertEqual(gh.numeric("data","2026.12.16.1"),(2026,12,16,1))
-        repo = dict(private=True, visibility="private", full_name="Liliiflos/BioBank", owner={"id": 261884968})
+        repo = dict(private=False, visibility="public", full_name="Liliiflos/BioBank", owner={"id": 261884968})
+        with patch.object(gh, "credential", side_effect=AssertionError), \
+                patch.object(gh.urllib.request, "build_opener") as opened:
+            anonymous = gh.GitHub()
+            anonymous.get(gh.BASE)
+            request = opened.return_value.open.call_args.args[0]
+            check.assertEqual(request.full_url, "https://api.github.com/repos/Liliiflos/BioBank")
+            check.assertFalse(request.has_header("Authorization"))
+            issuer = gh.GitHub(token="test-publisher")
+            issuer.get(gh.BASE)
+            check.assertTrue(opened.return_value.open.call_args.args[0].has_header("Authorization"))
+            issuer.get(gh._release_path("v3.4.0","biobank-data.zip.001"), binary=True, byte_range=(123,456))
+            request = opened.return_value.open.call_args.args[0]
+            check.assertEqual(request.full_url, "https://github.com/Liliiflos/BioBank/releases/download/v3.4.0/biobank-data.zip.001")
+            check.assertFalse(request.has_header("Authorization"))
+            check.assertEqual(request.get_header("Range"), "bytes=123-456")
+            for url in ("https://example.org/file", gh.DOWNLOAD + "../biobank-program.json",
+                        gh.DOWNLOAD+"v1/name.exe", "//github.com/other/repo"):
+                with check.assertRaises(gh.UpdateError):
+                    anonymous.get(url, binary=True)
         assets = []
+        tag = "v99.1.0"
+        paths_by_id = {}
         api = {gh.BASE: repo, gh.BASE + "/releases?per_page=30": [
-            dict(draft=False, prerelease=False, assets=assets)]}
+            dict(draft=False, prerelease=False, tag_name=tag, assets=assets)]}
         for index, args in enumerate([("program", "99.1.0+biobank.1", PROGRAM), ("data", "2099.8.12.3", DATA)]):
             records = [(f"biobank-{args[0]}.json", json.dumps(fixture(*args)).encode())]
             records.extend((f"biobank-{args[0]}.zip.{i:03d}", b) for i, b in enumerate(BLOCKS, 1))
             for aid, (name, raw) in enumerate(records, 10 + index * 10):
                 assets.append(dict(name=name, id=aid, state="uploaded", size=len(raw)))
-                api[gh._asset_path(aid)] = raw
+                paths_by_id[aid] = gh._release_path(tag, name)
+                api[paths_by_id[aid]] = raw
 
         def get(path, *, binary=False,byte_range=None):
             value = api[path]
@@ -126,31 +148,66 @@ def verify(home):
                 patch.object(gh.GitHub, "get", side_effect=get), patch.object(gh.time, "sleep"), \
                 patch.object(gh.threading, "Thread", lambda target, args, **kw:
                              NS(start=lambda: jobs.append(lambda: target(*args)))):
-            for change in [dict(private=False), dict(owner={"id": 0}), dict(full_name="other/repo")]:
+            for change in [dict(private=True), dict(visibility="private"), dict(owner={"id": 0}), dict(full_name="other/repo")]:
                 with patch.dict(repo, change), check.assertRaises(gh.UpdateError):
                     gh.check()
             partial=io.BytesIO(BLOCKS[0][:2])
             one=fixture("program","99.1.0+biobank.1",PROGRAM)["payload"]["parts"][0]
             stream=Mock()
-            stream.get.side_effect=[EOFError(), get(gh._asset_path(11),binary=True,byte_range=(2,len(BLOCKS[0])-1))]
-            gh._receive(stream,11,one,partial,0,lambda n:None)
+            stream.get.side_effect=[EOFError(), get(paths_by_id[11],binary=True,byte_range=(2,len(BLOCKS[0])-1))]
+            gh._receive(stream,11,one,partial,0,lambda n:None,tag=tag)
             check.assertEqual(partial.getvalue(),BLOCKS[0])
+            check.assertEqual(stream.get.call_args.args[0],paths_by_id[11])
             check.assertEqual(stream.get.call_args.kwargs["byte_range"],(2,len(BLOCKS[0])-1))
-            descriptor = gh._asset_path(10)
+            descriptor = paths_by_id[10]
             invalid = dict(json.loads(api[descriptor]), signature=DATA)
             with patch.dict(api, {descriptor: json.dumps(invalid).encode()}), check.assertRaises(gh.UpdateError):
                 gh.check()
             check.assertFalse(gh._read("catalog"))
             check.assertTrue(gh.check()["program"]["available"])
             check.assertEqual(gh.status()["program"]["latest"], "99.1.0")
+            check.assertEqual(gh.status()["auth"], "已验证公开仓库")
+            releases = gh.BASE + "/releases?per_page=30"
+            with patch.dict(api, {releases: [dict(draft=True)] * 30, releases+"&page=2": api[releases]}):
+                check.assertEqual(gh.discover(gh.GitHub())["data"]["tag"],tag)
+            # Anonymous API quota exhausted on a shared internet connection.
+            page = ('<head><meta name="octolytics-dimension-user_id" content="261884968">'
+                    '<meta name="octolytics-dimension-repository_nwo" content="Liliiflos/BioBank">'
+                    '<meta name="octolytics-dimension-repository_public" content="true"></head>'
+                    '<section data-release-anchor="release-v100">Pre-release'
+                    f'<include-fragment src="{gh.RELEASES}/expanded_assets/v100"></include-fragment></section>'
+                    f'<section data-release-anchor="release-{tag}">'
+                    f'<include-fragment src="{gh.RELEASES}/expanded_assets/{tag}"></include-fragment></section>')
+            listing = "".join(f'<a href="{url.partition("github.com")[2]}"></a>' for url in paths_by_id.values())
+            fallback = gh.GitHub()
+            fallback.token = None
+            normal_read = fallback.read
+            def limited(path, **kwargs):
+                if path == gh.BASE:
+                    raise gh._RateLimited("limit")
+                return normal_read(path, **kwargs)
+            with patch.object(fallback, "read", side_effect=limited):
+                for changed in [page.replace("261884968","0"), page.replace("Liliiflos/", "Other/"),
+                                page.replace('content="true"', 'content="false"')]:
+                    with patch.object(fallback, "_html",return_value=changed), check.assertRaises(gh.UpdateError):
+                        gh.discover(fallback)
+                with patch.object(fallback, "_html",side_effect=[page, listing]):
+                    found = gh.discover(fallback)
+                    check.assertEqual(set(found), {"program", "data"})
+                    check.assertEqual(found["program"]["envelope"]["signature"], PROGRAM)
+                    check.assertEqual(found["data"]["envelope"]["signature"], DATA)
             assets.append(dict(name=gh.PROGRAM_DESCRIPTOR,id=99,state="uploaded",size=len(api[descriptor])))
-            with patch.dict(api, {gh._asset_path(99):api[descriptor],descriptor:json.dumps(invalid).encode()}):
+            with patch.dict(api, {gh._release_path(tag,gh.PROGRAM_DESCRIPTOR):api[descriptor],descriptor:json.dumps(invalid).encode()}):
                 check.assertTrue(gh.check()["program"]["available"])
             assets.pop()
-            with patch.dict(api, {gh._asset_path(12): b"wrong"}):
+            catalog = gh._read("catalog")
+            catalog["program"].pop("tag")
+            gh._save("catalog",catalog)
+            with patch.dict(api, {paths_by_id[12]: b"wrong"}):
                 prepare(expected="error")
                 check.assertFalse(gh._read("pending"))
             prepare()
+            gh.check()
             check.assertIsNone(gh.cancel()["task"])
             check.assertFalse(archive.exists() or gh._read("pending"))
             apply_pending()
@@ -188,4 +245,4 @@ def verify(home):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
         verify(Path(tmp).resolve())
-    print("离线验证通过，覆盖私有仓库身份、分卷、签名、取消、重启校验及两个模拟安装入口。")
+    print("离线验证通过，覆盖免登录、仓库身份、公开分卷直链、续传、签名、取消、重启校验及两个模拟安装入口。")

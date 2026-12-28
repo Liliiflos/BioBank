@@ -17,7 +17,9 @@ def ensure_schema(db):
 
 
 def _rows(db):
-    return {table: scores._rows(db, "SELECT * FROM "+table+" ORDER BY rowid") for table in _TABLES}
+    rows = {table: scores._rows(db, "SELECT * FROM "+table+" ORDER BY rowid") for table in _TABLES}
+    rows["review_batches"] = scores._rows(db, "SELECT id,version FROM review_batches ORDER BY rowid")
+    return rows
 
 
 def _pack(rows):
