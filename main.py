@@ -3873,6 +3873,7 @@ def save_paper(payload: dict, background_tasks: BackgroundTasks, db: Session = D
         }
         meta["show_secret"] = payload.get("show_secret", False)
         meta["show_notice"] = payload.get("show_notice", True)
+        meta["include_explanations"] = payload.get("include_explanations") is True
         meta["section_order"] = normalize_section_order(payload.get("section_order", meta.get("section_order")))
         if "solution_space_default" in meta:
             meta["solution_space_default"] = normalize_solution_space_cm(meta["solution_space_default"])
@@ -3892,6 +3893,8 @@ def save_paper(payload: dict, background_tasks: BackgroundTasks, db: Session = D
             raise ValueError("请核对试卷题序。")
         mode = payload.get("record_mode", "saved")
         layout_keys = ("layout", "question_layouts", "show_secret", "show_notice", "section_order", "solution_spaces")
+        if meta["include_explanations"]:
+            layout_keys += ("include_explanations",)
         signature = hashlib.sha256(json.dumps(
             [title, subtitle, paper_type, printed, {key: meta[key] for key in layout_keys}],
             ensure_ascii=False, sort_keys=True, separators=(",", ":")
@@ -4015,6 +4018,7 @@ def get_paper_detail(paper_id: int, db: Session = Depends(get_db)):
             result["layout"] = normalize_paper_layout(metadata.get("layout"), paper.paper_type)
         except ValueError:
             result["layout"] = normalize_paper_layout(None, paper.paper_type)
+        result["include_explanations"] = metadata.get("include_explanations") is True
         saved_layouts = metadata.get("question_layouts")
         if not isinstance(saved_layouts, dict):
             saved_layouts = {}
@@ -4159,7 +4163,12 @@ def export_paper_tex(payload: dict, db: Session = Depends(get_db)):
         questions_data = _prepare_paper_export_questions(questions_input, db)
                 
         tex_main = build_latex_document(title, subtitle, paper_type, questions_data, include_answers=False, show_secret=show_secret, show_notice=show_notice, question_types=get_metadata_config()["question_types"], section_order=payload.get("section_order"), layout=layout)
-        tex_ans = build_latex_document(title + " (参考答案与解析)", subtitle, paper_type, questions_data, include_answers=True, show_secret=show_secret, show_notice=show_notice, question_types=get_metadata_config()["question_types"], section_order=payload.get("section_order"), layout=layout)
+        tex_ans = None
+        if payload.get("include_explanations", True):
+            tex_ans = build_latex_document(title + " (参考答案与解析)", subtitle, paper_type, questions_data,
+                include_answers=True, show_secret=show_secret, show_notice=show_notice,
+                question_types=get_metadata_config()["question_types"], section_order=payload.get("section_order"),
+                layout=layout)
         
         if paper_type == "exam_19":
             tex_answer_sheet = build_answer_sheet_latex(title, subtitle, questions_data, layout=layout)
@@ -4233,7 +4242,12 @@ def export_paper_bundle(payload: dict, db: Session = Depends(get_db)):
         questions_data = _prepare_paper_export_questions(questions_input, db)
                 
         tex_main = build_latex_document(title, subtitle, paper_type, questions_data, include_answers=False, show_secret=show_secret, show_notice=show_notice, question_types=get_metadata_config()["question_types"], section_order=payload.get("section_order"), layout=layout)
-        tex_ans = build_latex_document(title + " (参考答案与解析)", subtitle, paper_type, questions_data, include_answers=True, show_secret=show_secret, show_notice=show_notice, question_types=get_metadata_config()["question_types"], section_order=payload.get("section_order"), layout=layout)
+        tex_ans = None
+        if payload.get("include_explanations", True):
+            tex_ans = build_latex_document(title + " (参考答案与解析)", subtitle, paper_type, questions_data,
+                include_answers=True, show_secret=show_secret, show_notice=show_notice,
+                question_types=get_metadata_config()["question_types"], section_order=payload.get("section_order"),
+                layout=layout)
         
         if paper_type == "exam_19":
             tex_answer_sheet = build_answer_sheet_latex(title, subtitle, questions_data, layout=layout)
@@ -4262,7 +4276,7 @@ def export_paper_bundle(payload: dict, db: Session = Depends(get_db)):
                 }, status_code=400)
             compiled[name] = pdf_bytes
         main_pdf_bytes = compiled["试卷正文"]
-        ans_pdf_bytes = compiled["参考答案与解析"]
+        ans_pdf_bytes = compiled.get("参考答案与解析")
         answer_sheet_pdf_bytes = compiled.get("答题卡")
 
         zip_bytes = create_full_bundle_zip_package(
@@ -4308,14 +4322,14 @@ def prepare_paper_preview():
 
 @app.post("/api/paper/preview")
 def preview_paper(payload: dict, db: Session = Depends(get_db)):
-    """Render an unrecorded student copy with exactly the same print path as the PDF button."""
-    return _paper_pdf_response(dict(payload, target="paper", include_answers=False), db, preview=True)
+    """Render the selected edition using exactly the same print path as the PDF button."""
+    return _paper_pdf_response(dict(payload, target="paper", include_answers=payload.get("include_explanations") is True), db, preview=True)
 
 
 @app.post("/api/paper/preview/pdf")
 def preview_paper_pdf(payload: dict, db: Session = Depends(get_db)):
     """Open the full preview in a new window, checking the draft against current library data."""
-    return _paper_pdf_response(dict(payload, target="paper", include_answers=False), db,
+    return _paper_pdf_response(dict(payload, target="paper", include_answers=payload.get("include_explanations") is True), db,
                                preview=True, preview_file=True)
 
 

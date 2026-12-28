@@ -49,6 +49,29 @@ def fixture(kind, version, signature):
     return dict(payload=payload, signature=signature)
 
 
+def verify_ranges(home):
+    from mathbank import github_updates as gh
+    samples=[bytes([i+61])*(2200+31*i) for i in range(8)]
+    archive=home/"parallel.zip"
+    # Leave a short final range, then corrupt a complete earlier range.
+    archive.write_bytes(samples[0]+b"x"*len(samples[1])+samples[2][:117])
+    parts=[dict(name=str(i),sha256=hashlib.sha256(s).hexdigest(),bytes=len(s)) for i,s in enumerate(samples)]
+    requests=[]
+    def serve(client,aid,part,target,offset,tell,**kw):
+        target.seek(0,2)
+        requests.append((aid,target.tell()))
+        target.write(samples[aid][target.tell():])
+        tell(len(samples[aid]))
+    with patch.object(gh,"_receive",side_effect=serve):
+        pair=dict(ids=list(range(8)),tag="v2099.01.01.1")
+        gh._catalog_parts(None,pair,parts,archive,lambda n:None)
+        assert sorted(requests)==[(1,0),(2,117)]+[(n,0) for n in range(3,8)]
+        assert archive.read_bytes()==b"".join(samples)
+        requests.clear()
+        gh._catalog_parts(None,pair,parts,archive,lambda n:None)
+        assert not requests
+
+
 def verify(home):
     from mathbank import data_location as loc
 
@@ -74,6 +97,7 @@ def verify(home):
         from mathbank import github_updates as gh
         from scripts.apply_update import apply_pending
         check.assertIs(gh.paths, paths)
+        verify_ranges(home)
         for invalid in ("3.2","v3.2.0","3.2.0.0","3.2.01","3.02.0","3.2.0+other.1","3.2.0-beta","3.2.0 "):
             with check.assertRaises(gh.UpdateError):
                 gh.numeric("program",invalid)

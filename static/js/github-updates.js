@@ -78,6 +78,10 @@
             const kind = row.dataset.kind, item = state[kind];
             row.querySelector('.gh-current').textContent = item.current || (kind === 'data' ? '本地题库' : '本机软件');
             row.querySelector('.gh-latest').textContent = item.latest || (checkedAt ? '待发布' : '待检查');
+            if (kind==='data' && item.page?.startsWith('https://github.com/Liliiflos/BioBank/releases/tag/')){
+                get('Catalog').href = item.page;
+                get('Catalog').title = item.latest;
+            }
             const notes = row.querySelector('details');
             notes.hidden = !item.notes;
             notes.querySelector('p').textContent = item.notes || '';

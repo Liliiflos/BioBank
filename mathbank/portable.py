@@ -36,7 +36,7 @@ def build(root,output,session):
                     rel=store+"/"+blocks.INDEX
                     index[rel]=loc._digest(source/rel)
         mark=dict(format=blocks.FORMAT,identity=uuid.uuid4().hex,status="ready",
-                  files=index,closed=int(time.time()),dataVersion=prior.get("dataVersion",""))
+                  files=index,closed=int(time.time()),dataVersion=loc.catalog_version(root))
         with ZipFile(output,"x",compression=ZIP_STORED,allowZip64=True,strict_timestamps=False) as z:
             for store in blocks.STORES:
                 info=blocks.read_index(source,store)

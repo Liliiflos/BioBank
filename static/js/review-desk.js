@@ -6,18 +6,19 @@ const norm=s=>String(s??'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
 
 function parseSheet(sheet){
     const {rows,rowNumbers}=sheet;
-    const header=rows.findIndex(row=>row.some(v=>/^t0*1(?:题)?(?:答案|作答)?$/.test(norm(v))));
-    if(header<0)throw Error('请使用包含 t1、t2 等作答列的涂卡表');
+    const totals=['总成绩','总分','复测总分','复测得分'];
+    const header=rows.findIndex(row=>row.some(v=>/^t0*1(?:题)?(?:答案|作答|得分)?$/.test(norm(v))||totals.includes(norm(v))));
+    if(header<0)throw Error('请提供总分列或 t1、t2 等题序列');
     const names=rows[header].map(norm), columns=new Map();
-    const labels={paperCode:['个人卷号','卷号','个人试卷编号'],examNo:['考号','准考证号','学号'],name:['姓名','学生姓名','考生姓名'],rawScore:['总成绩','总分']};
+    const labels={paperCode:['个人卷号','卷号','个人试卷编号'],examNo:['考号','准考证号','学号'],name:['姓名','学生姓名','考生姓名'],rawScore:totals};
     names.forEach((value,i)=>{
-        const m=value.match(/^t(\d+)(?:题)?(?:答案|作答)?$/);
+        const m=value.match(/^t(\d+)(?:题)?(?:答案|作答|得分)?$/);
         if(!m)return;
         const n=Number(m[1]);
         if(!n||n>2000||columns.has(n))throw Error('请核对涂卡表的题序列 '+value);
         columns.set(n,i);
     });
-    if(Math.max(...columns.keys())!==columns.size)throw Error('涂卡题序应从 t1 开始连续排列');
+    if(columns.size&&Math.max(...columns.keys())!==columns.size)throw Error('题序应从 t1 开始连续排列');
     const fields=Object.entries(labels).map(([key,keys])=>[key,keys.map(k=>names.indexOf(k)).find(i=>i>=0)]);
     return rows.slice(header+1).map((row,index)=>{
         const data={sheetRow:rowNumbers?.[header+1+index]??header+index+2};
@@ -27,23 +28,77 @@ function parseSheet(sheet){
     });
 }
 async function mount(host,ctx){
-    const {data,state,students,table,line,field,input,select,points,pill,dialog,csv,tag}=ctx;
+    const {data,state,table,line,field,input,select,points,pill,dialog,csv,tag,sources,batchId,file}=ctx;
     const root=document.createElement('div');root.className='gb-ret';
     host.replaceChildren(root);
     const $=id=>root.querySelector('#'+id);
     const act=(k,t,cls='',v='')=>'<button type="button" class="gb-btn '+cls+'" data-ret="'+k+'" data-id="'+H(v)+'">'+t+'</button>';
-    const base='/exam/'+encodeURIComponent(data.exam.id)+'/reviews';
+    const origin=data?.exam||sources?.[0];
+    const base=origin?'/exam/'+encodeURIComponent(origin.id)+'/reviews':'';
     const path=id=>'/reviews/'+encodeURIComponent(id);
-    const names=data.scores.filter(s=>students.includes(s.studentId)).map(s=>s.name);
+    const students=new Set(ctx.students||state.reviewIds||[]);
+    const names=data?.scores.filter(s=>students.has(s.studentId)).map(s=>s.name)||[];
     const priorities=[['loss','个人失分最多'],['class','全班得分率最低'],['errors','个人错项最多']];
     let batch, pending, busy=false;
-    root.innerHTML='<div class="ret-head"><h2>个人错题卷</h2>'+pill(students.length+' 人')+
-        '<span class="gb-meta">'+H(names.slice(0,6).join('、'))+(names.length>6?' 等':'')+'</span>'+tag('tab','选择学生','rank','link')+'</div>'+
-        '<div class="ret-form">'+field('批次名称',input('retTitle','','maxlength="120" placeholder="错题复测"'))+
-        field('每人最多题数',input('retLimit',Math.min(10,data.items.length),'type="number" min="1" max="2000" required'))+
-        field('优先选题',select('retOrder',priorities,'loss'))+
-        field('卷面题号',select('retNumber',[['new','重新编号'],['original','保留原题号']],'new'))+act('create','生成错题卷','prime')+'</div>'+
-        '<div class="ret-head ret-history"><h2>复测批次</h2><div id="retList"></div></div><div id="retNote" role="status"></div><div id="retBatch"></div>';
+    const sourceList=rows=>rows.length?'<div class="ret-sources">'+rows.map((s,i)=>
+        '<span><b>卷'+(i+1)+'</b> '+H(s.name)+(s.date?' · '+H(s.date):'')+'</span>').join('')+'</div>':'';
+    const count=sources?sources.reduce((n,e)=>n+e.itemCount,0):data?.items.length;
+    const form=batchId?'':(sources ?
+        '<h2>选中考试 · '+sources.length+' 场</h2>'+sourceList(sources)+'<div id="retPeople"></div>':
+        '<div class="ret-head"><h2>个人错题卷</h2>'+pill(students.size+' 人')+
+        '<span class="gb-meta">'+H(names.slice(0,6).join('、'))+(names.length>6?' 等':'')+'</span>'+tag('tab','选择学生','rank','link')+'</div>')+
+        '<div class="ret-form">'+field('批次名称',input('retTitle',state.reviewTitle||'','maxlength="120" placeholder="错题复测"'))+
+        field('每人最多题数',input('retLimit',state.reviewLimit||Math.min(10,count),'type="number" min="1" max="2000" required'))+
+        field('优先选题',select('retOrder',priorities,state.reviewOrder||'loss'))+
+        field('卷面题号',select('retNumber',[['new','重新编号'],['original','保留原题号']],state.reviewNumber||'new'))+
+        act('create','生成错题卷','prime')+'</div>';
+    root.innerHTML=form+'<div class="ret-head ret-history" '+(sources||batchId?'hidden':'')+'><h2>'+
+        (batchId?'':'复测批次')+'</h2><div id="retList"></div>'+tag('reviewGroups','我的试卷 · 错题卷组合','','link')+'</div>'+
+        '<div id="retNote" role="status"></div><div id="retBatch"></div>';
+    if(!batchId){
+        root.querySelector('.ret-form').oninput=()=>Object.assign(state,{reviewTitle:$('retTitle').value,
+            reviewLimit:$('retLimit').value,reviewOrder:$('retOrder').value,reviewNumber:$('retNumber').value});
+    }
+    const create=root.querySelector('[data-ret=create]');
+    function choosePeople(people){
+        if(!state.reviewIds)people.forEach(p=>students.add(p.studentId));
+        const groups=Array.from(new Set(people.flatMap(p=>p.groups))).sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true}));
+        $('retPeople').innerHTML='<div class="ret-head"><h2 id="retPicked"></h2>'+
+            input('retSearch','','type="search" placeholder="姓名、学号" aria-label="搜索学生"')+
+            select('retClass',[['','全部竞赛班'],...groups.map(g=>[g,g])],'','aria-label="筛选竞赛班"')+
+            select('retCoverage',[['','全部学生'],['all','参加全部考试']],'','aria-label="参试范围"')+
+            act('pickGroup','选择筛选结果','link')+act('clearGroup','清空选择','link')+
+            '</div><div id="retStudentGrid"></div>';
+        const filtered=()=>people.filter(p=>(!$('retClass').value||p.groups.includes($('retClass').value))&&
+            (!$('retCoverage').value||p.count===sources.length)&&norm(p.name+p.studentNo).includes(norm($('retSearch').value)));
+        const update=()=>{
+            state.reviewIds=[...students];
+            $('retPicked').textContent='已选 '+students.size+' / '+people.length+' 人';
+            create.disabled=!students.size;
+        };
+        const draw=()=>{
+            const rows=filtered();
+            $('retStudentGrid').innerHTML=rows.map(p=>'<label><input type="checkbox" value="'+H(p.studentId)+'" '+
+                (students.has(p.studentId)?'checked':'')+'><span>'+H(p.name)+(p.studentNo?' · '+H(p.studentNo):'')+
+                '</span><b title="含小题分的考试场数">'+p.count+' 场</b></label>').join('')||'<p>筛选结果 0 人</p>';
+            update();
+        };
+        $('retSearch').oninput=$('retClass').onchange=$('retCoverage').onchange=draw;
+        $('retStudentGrid').onchange=e=>{
+            const cb=e.target;
+            if(cb.checked)students.add(cb.value);else students.delete(cb.value);
+            update();
+        };
+        root.querySelector('[data-ret=pickGroup]').onclick=e=>{
+            e.stopPropagation();students.clear();
+            filtered().forEach(p=>students.add(p.studentId));draw();
+        };
+        root.querySelector('[data-ret=clearGroup]').onclick=e=>{
+            e.stopPropagation();students.clear();draw();
+        };
+        draw();
+    }
+    const sourcePos=q=>q.sourceIndex?'卷'+q.sourceIndex+'·'+q.position:q.position;
     const announce=(t,bad=false)=>{const box=$('retNote');box.textContent=t;box.className=bad?'gb-warning':'gb-meta';};
     const participant=id=>batch.papers.find(p=>p.studentId===id);
     function render(value){
@@ -53,9 +108,11 @@ async function mount(host,ctx){
         const skipped=batch.skipped.map(s=>s.name+' · '+s.reason);
         const fallback=batch.papers.filter(p=>p.warning);
         const summary=priorities.find(i=>i[0]===batch.priority)?.[1]||'';
-        $('retBatch').innerHTML='<div class="ret-overview">'+
+        if(batchId)document.querySelector('#resultsView .gb-head h1').textContent=value.title;
+        $('retBatch').innerHTML=((!sources&&(batchId||batch.sources?.length>1))?sourceList(batch.sources||[]):'')+
+            '<div class="ret-overview">'+
             '<div><b>'+batch.papers.length+' 份</b> · '+H(summary)+' · '+(batch.numbering==='new'?'重新编号':'保留原题号')+' · 已阅 '+Object.keys(results).length+' 份</div>'+
-            '<div class="gb-actions">'+act('word','批量导出 Word')+act('pdf','批量导出 PDF')+act('file','导入复测涂卡','prime')+
+            '<div class="gb-actions">'+act('word','批量导出 Word')+act('pdf','批量导出 PDF')+act('file','导入成绩','prime')+
             (Object.keys(results).length?act('export','导出成绩'):'')+'</div></div>'+
             (fallback.length?'<p class="gb-warning">'+fallback.length+' 人按个人失分选题 · 逐项作答待补</p>':'')+
             (skipped.length?'<details><summary>跳过 '+skipped.length+' 人</summary>'+H(skipped.join('，'))+'</details>':'')+
@@ -63,7 +120,7 @@ async function mount(host,ctx){
             table(['姓名','个人卷号','选题 / 错题','原卷题序','复测分 / 满分','操作'],batch.papers.map(p=>{
                 const r=results[p.studentId],id=p.studentId;
                 return line(H(p.name),H(p.paperCode),p.count+' / '+p.available,
-                    '<span class="ret-nums">'+p.items.map(q=>q.position).join('、')+'</span>',
+                    '<span class="ret-nums">'+p.items.map(sourcePos).join('、')+'</span>',
                     (r?'<b>'+points(r.rawScore)+'</b>':'待阅')+' / '+points(p.totalScore),
                     act('detail','试题与作答','link',id)+act('word','导出 Word','link',id)+act('pdf','导出 PDF','link',id));
             }).join(''));
@@ -86,7 +143,7 @@ async function mount(host,ctx){
         const p=participant(id),r=batch.results[id];
         dialog(p.name+' · '+p.paperCode,(p.warning?'<p>'+H(p.warning)+'</p>':'')+
             table(['涂卡列','打印题号','原卷题序','原得分','错项','班级得分率','答案','复测作答','复测得分'],p.items.map((q,n)=>
-                line('t'+(n+1),H(q.number),q.position,points(q.mark),q.errors??'—',q.rate==null?'—':points(q.rate)+'%',
+                line('t'+(n+1),H(q.number),sourcePos(q),points(q.mark),q.errors??'—',q.rate==null?'—':points(q.rate)+'%',
                      H(q.key||'人工阅卷'),H(r?.responses[n]||'—'),points(r?.marks[n]))).join('')),tag('close','关闭'));
         document.getElementById('gbDialog').classList.add('gb-wide');
     }
@@ -95,40 +152,68 @@ async function mount(host,ctx){
         for(const p of batch.papers){
             const r=batch.results[p.studentId];
             if(!r)continue;
-            p.items.forEach((q,n)=>rows.push([p.paperCode,p.name,r.examNo||p.examNo||p.studentNo,r.rawScore,p.totalScore,'t'+(n+1),q.number,q.position,q.key,r.responses[n],r.errorsPerItem[n],r.marks[n]]));
+            p.items.forEach((q,n)=>rows.push([p.paperCode,p.name,r.examNo||p.examNo||p.studentNo,r.rawScore,p.totalScore,'t'+(n+1),q.number,sourcePos(q),q.key,r.responses[n],r.errorsPerItem[n],r.marks[n]]));
         }
         csv('复测成绩-'+batch.id.slice(0,8),rows);
     }
     async function check(){
-        const params={rows:pending.rows,version:batch.version,replace:$('retReplace').checked};
-        const result=await api(path(batch.id)+'/preview',params);
+        const params={rows:pending.rows,version:batch.version,replace:$('retReplace').checked,kind:$('retKind').value};
+        const picker=$('retKind'), replace=$('retReplace');
+        picker.disabled=replace.disabled=true;
+        let result;
+        try{result=await api(path(batch.id)+'/preview',params);}
+        finally{picker.disabled=replace.disabled=false;}
+        if(!root.isConnected||!pending)return;
         pending.submission=result.token?{...params,token:result.token}:null;
         $('retPreview').innerHTML=result.errors.map(t=>'<p class="gb-warning">'+H(t)+'</p>').join('')+
             result.warnings.map(t=>'<p>'+H(t)+'</p>').join('')+
             (Object.keys(result.results).length?table(['姓名','个人卷号','复测得分','满分','错项数','操作'],Object.entries(result.results).map(([id,r])=>
                 line(H(participant(id).name),H(r.paperCode),points(r.rawScore),points(participant(id).totalScore),
-                r.errorsPerItem.reduce((a,b)=>a+b,0),batch.results[id]?'更新':'新增')).join('')):'')+
+                r.kind?'—':r.errorsPerItem.reduce((a,b)=>a+b,0),batch.results[id]?'更新':'新增')).join('')):'')+
             (result.token?act('save','确认导入 · '+Object.keys(result.results).length+' 人','prime'):'');
     }
     async function execute(action,id){
-        if(action==='init')return history();
+        if(action==='init'){
+            if(batchId){
+                const info=await api(path(batchId));
+                if(!root.isConnected)return;
+                render(info);
+                if(file)return execute('read',file);
+                return;
+            }
+            if(sources){
+                const result=await api('/reviews/students',{sources});
+                if(!root.isConnected)return;
+                choosePeople(result.students);
+                if(state.retest){const saved=await api(path(state.retest));if(root.isConnected)render(saved);}
+                return;
+            }
+            return history();
+        }
         if(action==='switch'){
             const selected=$('retWhich');
             try{render(await api(path(selected.value)));}catch(e){selected.value=batch.id;throw e;}
         }
         if(action==='create'){
-            if(!students.length)throw Error('请选择学生');
+            if(!students.size)throw Error('请选择学生');
             const limit=$('retLimit');
             if(!limit.reportValidity())return;
-            const value=await api(base,{version:data.exam.version,studentIds:students,limit:Number(limit.value),
+            const value=await api(base,{version:origin.version,sources,studentIds:[...students],limit:Number(limit.value),
                 title:$('retTitle').value.trim(),priority:$('retOrder').value,numbering:$('retNumber').value});
+            if(!root.isConnected)return;
+            if(sources){
+                state.retest=value.id;
+                return Campus.reviews({batchId:value.id});
+            }
             await history(value);
             announce('已生成 '+value.papers.length+' 份错题卷');
         }
         if(action==='word'||action==='pdf'){
+            const settings=await window.ReviewLayout.open({format:action,batch,studentIds:id?[id]:null});
+            if(!settings)return;
             announce('正在导出…');
             const res=await fetch('/api/results'+path(batch.id)+'/download',{method:'POST',
-                headers:{'Content-Type':'application/json'},body:JSON.stringify({format:action,studentIds:id?[id]:null})});
+                headers:{'Content-Type':'application/json'},body:JSON.stringify({...settings,format:action,studentIds:id?[id]:null})});
             if(!res.ok)throw Error((await res.json().catch(()=>({}))).detail||'请核对试题与导出环境');
             const a=document.createElement('a');a.href=URL.createObjectURL(await res.blob());
             a.download='错题卷-'+(id?participant(id).paperCode:batch.id.slice(0,8))+'-'+action+'.zip';
@@ -138,12 +223,15 @@ async function mount(host,ctx){
         if(action==='export')spreadsheet();
         if(action==='file'){$('retFile').value='';$('retFile').click();}
         if(action==='read'){
-            const file=$('retFile').files[0];if(!file)return;
+            const file=id instanceof File?id:$('retFile').files[0];if(!file)return;
             pending=null;$('retCheck').replaceChildren();
             const form=new FormData();form.append('file',file);
             pending={rows:parseSheet(await api('/decode-sheet',form))};
-            $('retCheck').innerHTML='<div class="ret-head"><b>'+H(file.name)+'</b><label><input type="checkbox" id="retReplace"> 更新已有成绩</label>'+act('dismiss','取消','link')+'</div><div id="retPreview"></div>';
-            $('retReplace').onchange=()=>run('preview');
+            const modes=pending.rows[0]?.answers.length?[['scan','涂卡作答'],['marks','小题分'],['total','仅总分']]:[['total','仅总分']];
+            $('retCheck').innerHTML='<div class="ret-head"><b>'+H(file.name)+'</b>'+
+                select('retKind',modes,modes[0][0],'aria-label="成绩格式"')+
+                '<label><input type="checkbox" id="retReplace"> 更新已有成绩</label>'+act('dismiss','取消','link')+'</div><div id="retPreview"></div>';
+            $('retKind').onchange=$('retReplace').onchange=()=>run('preview');
             return check();
         }
         if(action==='dismiss'){pending=null;$('retCheck').replaceChildren();}
@@ -164,8 +252,91 @@ async function mount(host,ctx){
         finally{busy=false;controls.forEach(el=>el.disabled=false);root.removeAttribute('aria-busy');}
     }
     root.onclick=e=>{const btn=e.target.closest('[data-ret]');if(btn)run(btn.dataset.ret,btn.dataset.id);};
-    root.querySelector('[data-ret=create]').disabled=!students.length;
+    if(create)create.disabled=!students.size;
     await run('init');
 }
-window.ReviewDesk={mount};
+let groupsOpen=false, recordsTicket=0, groupRows=[];
+function showSaved(){groupsOpen=false;applyTab();}
+function showGroups(){
+    groupsOpen=true;
+    if(document.body.dataset.workspace==='records')return applyTab();
+    return window.openSavedPapersModal();
+}
+function applyTab(){
+    const list=document.getElementById('savedPapersListContainer');
+    const panel=list?.closest('.records-list-panel');
+    if(!panel)return;
+    panel.classList.toggle('ret-browsing',groupsOpen);
+    panel.querySelectorAll('[data-ret-tab]').forEach(el=>el.setAttribute('aria-pressed',String((el.dataset.retTab==='groups')===groupsOpen)));
+}
+function renderCards(){
+    const el=id=>document.getElementById(id);
+    const keyword=norm(el('retGroupSearch').value), filter=el('retGroupStatus').value;
+    const rows=groupRows.filter(g=>(!filter||(filter==='done'?g.marked===g.total:g.marked<g.total))&&
+        norm([g.title,g.created,...g.names,...g.sources.map(s=>s.name)].join(' ')).includes(keyword));
+    el('retGroupCards').innerHTML=rows.map(g=>{
+        const amount=g.minItems===g.maxItems?g.minItems:g.minItems+'–'+g.maxItems;
+        return '<article class="saved-paper-card ret-card">'+
+            '<div class="saved-paper-card-heading"><span class="saved-paper-type-badge">'+g.sources.length+' 场考试</span>'+
+            '<h4 title="'+H(g.title)+'">'+H(g.title)+'</h4></div>'+
+            '<div class="ret-card-meta"><span>'+H(g.created.replace('T',' ').slice(0,16))+'</span><span>'+g.total+' 人</span><span>每人 '+amount+' 题</span></div>'+
+            '<details><summary>来源试卷 · '+g.sources.length+' 场</summary>'+
+            g.sources.map((s,i)=>'<div>卷'+(i+1)+' · '+H(s.name)+(s.date?' · '+H(s.date):'')+'</div>').join('')+'</details>'+
+            '<div class="ret-card-actions"><span>已阅 '+g.marked+' / '+g.total+'</span>'+
+            '<button type="button" data-review-open="'+H(g.id)+'">查看与导出</button>'+
+            '<button type="button" class="ret-main" data-review-file="'+H(g.id)+'">导入成绩</button></div></article>';
+    }).join('')||'<div class="gb-blank">'+(groupRows.length?'筛选结果 0 组':'暂无错题卷组合')+'</div>';
+}
+async function records(){
+    const list=document.getElementById('savedPapersListContainer'),panel=list?.closest('.records-list-panel');
+    if(!panel)return;
+    if(!document.getElementById('retRecords')){
+        const tabs=document.createElement('div');
+        tabs.id='retRecordTabs';
+        tabs.innerHTML='<button type="button" data-ret-tab="saved">已保存试卷</button><button type="button" data-ret-tab="groups">错题卷组合 <span id="retTotal"></span></button>';
+        tabs.onclick=e=>{
+            const tab=e.target.closest('[data-ret-tab]');
+            if(tab){groupsOpen=tab.dataset.retTab==='groups';applyTab();}
+        };
+        panel.prepend(tabs);
+        const box=document.createElement('div');
+        box.id='retRecords';
+        box.innerHTML='<div class="ret-card-filters"><input class="glass-input" type="search" id="retGroupSearch" placeholder="组合名称、考试或姓名" aria-label="搜索错题卷组合">'+
+            '<select id="retGroupStatus" class="glass-select" aria-label="阅卷状态"><option value="">全部状态</option><option value="pending">待阅</option><option value="done">全部已阅</option></select>'+
+            '<button type="button" id="retReload">刷新</button><button type="button" class="ret-main" id="retBuild">选择考试组卷</button></div>'+
+            '<div class="records-list-container"><div class="records-paper-grid" id="retGroupCards"></div></div>'+
+            '<input hidden type="file" id="retGroupUpload" accept=".xlsx,.xls,.csv,.tsv,.xlsm">';
+        panel.append(box);
+        const upload=document.getElementById('retGroupUpload');
+        document.getElementById('retBuild').onclick=()=>Campus.results();
+        document.getElementById('retReload').onclick=records;
+        document.getElementById('retGroupSearch').oninput=renderCards;
+        document.getElementById('retGroupStatus').onchange=renderCards;
+        box.onclick=e=>{
+            const open=e.target.closest('[data-review-open]'), pick=e.target.closest('[data-review-file]');
+            if(open)return Campus.reviews({batchId:open.dataset.reviewOpen});
+            if(pick){
+                upload.value='';
+                upload.onchange=()=>{
+                    if(upload.files[0])Campus.reviews({batchId:pick.dataset.reviewFile,file:upload.files[0]});
+                };
+                upload.click();
+            }
+        };
+    }
+    applyTab();
+    const ticket=++recordsTicket, cards=document.getElementById('retGroupCards'), top=cards.parentElement.scrollTop;
+    cards.textContent='正在读取错题卷组合…';
+    try{
+        const response=await api('/reviews');
+        if(ticket!==recordsTicket)return;
+        groupRows=response.groups;
+        document.getElementById('retTotal').textContent='（'+groupRows.length+'）';
+        renderCards();
+        cards.parentElement.scrollTop=top;
+    }catch(e){
+        if(ticket===recordsTicket)cards.textContent=e.message;
+    }
+}
+window.ReviewDesk={mount,records,showSaved,showGroups};
 })();

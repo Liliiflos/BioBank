@@ -174,6 +174,14 @@ def is_live(root):
     return split(root) and _marker(root).get("status")=="live"
 
 
+def catalog_version(root):
+    mark=_marker(root)
+    if mark.get("status")=="live":
+        from .live_sync import installed_version
+        return installed_version(root,mark)
+    return mark.get("dataVersion","")
+
+
 def preference_path(root):
     if is_live(root):
         from .live_sync import local_settings
@@ -698,7 +706,7 @@ def _copy(source: Path, dest: Path):
     mark = dict(format=blocks.FORMAT if segmented else FORMAT, identity=uuid.uuid4().hex, status="ready",
                 files=_stamp(dest, current=True,segmented=segmented))
     if compact(source):
-        mark["dataVersion"] = _marker(source).get("dataVersion", "")
+        mark["dataVersion"] = catalog_version(source)
     _replace(dest / MARKER, mark)
     return mark
 

@@ -133,7 +133,7 @@ async function saveFiles(files,name,pack=false){
     download(name+'.zip',new Blob([content],{type:'application/zip'}));
 }
 
-const paperNames={sourcePdf:'题面 PDF',sourceAnswerPdf:'解析 PDF',word:'题面 Word',answers:'解析 Word',json:'试卷 JSON',markdown:'题面 Markdown 与配图',solution:'解析 Markdown 与配图',docx:'Word 全套',pdf:'试卷 PDF',tex:'LaTeX 源码',mtf:'机读答案'};
+const paperNames={sourcePdf:'题面 PDF',sourceAnswerPdf:'解析 PDF',word:'题面 Word',answers:'解析 Word',json:'试卷 JSON',markdown:'题面 Markdown 与配图',solution:'解析 Markdown 与配图',docx:'Word 全套',docxStudent:'题面 Word',docxTeacher:'Word 含解析',pdf:'题面 PDF',pdfTeacher:'PDF 含解析',tex:'LaTeX 全套',texStudent:'题面 LaTeX',mtf:'机读答案'};
 const paperPaths={sourcePdf:'pdf?answers=false',sourceAnswerPdf:'pdf?answers=true',word:'word?answers=false',answers:'word?answers=true',json:'package',markdown:'archive?answers=false',solution:'archive?answers=true'};
 async function paperFiles(keys,types){
     const files=[];
@@ -154,8 +154,12 @@ async function paperFiles(keys,types){
                 files.push({blob,name:name+({sourcePdf:'.pdf',sourceAnswerPdf:'.pdf',word:'.docx',answers:'.docx',json:'.json'}[type]||'.zip')});
             }else{
                 payload??=await window.savedExportPayload(key.slice(6));
-                const blob=await binary('/api/paper/export/'+(type==='docx'?'word':type),payload);
-                files.push({blob,name:name+(type==='pdf'?'.pdf':'.zip')});
+                const target=type.startsWith('docx')?'word':type.startsWith('pdf')?'pdf':'tex';
+                const include=type.endsWith('Teacher')||type==='tex'||type==='docx';
+                const single=target==='word' && type!=='docx';
+                const blob=await binary('/api/paper/export/'+target,
+                    {...payload,include_answers:include,include_explanations:include,as_single_docx:single});
+                files.push({blob,name:name+(target==='pdf'?'.pdf':single?'.docx':'.zip')});
             }
         }
     }

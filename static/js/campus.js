@@ -260,7 +260,7 @@
             }
         }
         if(id==='roster'){
-            await window.Roster.open(entry.args.studentId || '',entry.view);
+            await window.Roster.open(entry.args.studentId || '',entry.view,entry.args.compareStudents);
             if(entry===current&&entry.args.importKind){window.Roster.importDialog(entry.args.importKind);delete entry.args.importKind;}
         }
         if(id==='dashboard')await Promise.all([home(),window.loadDashboardData?.()]);
@@ -283,6 +283,7 @@
     function student(studentId=''){go('roster',{studentId});}
     function paper(key){
         if(key.startsWith('source:')) return window.PaperHub.open(key.slice(7));
+        window.ReviewDesk?.showSaved?.();
         el('savedPaperSearch').value=paperCode(key);
         el('savedPaperType').value='';
         window.openSavedPapersModal();
@@ -332,7 +333,9 @@
     window.Campus={refreshSynced,api,esc,fmt,rankBadge,cart,cache,refresh,paperCode,examCode,enter,show,back,forward,exportPage:args=>go('export',args),results,importScores,importPage,student,paper,question,analysisLinks,
         mark:(examId,studentId)=>go('results',{examId,studentId,tab:'rank'}),
         resultItem:(examId,position)=>go('results',{examId,tab:position?'items':'rank',position}),
+        reviews:args=>go('results',{...args,mode:'review'}),
         insights:(args={})=>go('insights',args),
         studentImport:importKind=>go('roster',{importKind}),
+        compareStudents:compareStudents=>go('roster',{compareStudents}),
         homeView:()=>homeView,usage:key=>cache.usage.get(key)||{count:0,lastDate:''}};
 })();

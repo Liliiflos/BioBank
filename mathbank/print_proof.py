@@ -129,7 +129,7 @@ def word_document(title, subtitle, paper_type, questions_data, *, paginate=None,
     key = _key(options)
     with _build:
         entry = _document(options, key)
-        if (not entry.pdf and paginate and not kwargs.get("include_answers")
+        if (not entry.pdf and paginate
                 and "{pages}" in (kwargs.get("layout") or {}).get("summary_text", "")):
             # A Word download can beat the debounced preview. Seed the field even in this order.
             # Reuse this PDF after a subsequent resource preflight and image count check.

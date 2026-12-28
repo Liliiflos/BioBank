@@ -25,6 +25,7 @@ from . import blocks, data_location as loc
 FOLDER = "changes"
 VERSION = 1
 LIMIT = 256 * 1024 * 1024
+PART_TARGET = 24 * 1024 * 1024
 NAME = re.compile(r"([a-f0-9]{32})-(\d{12})-([a-f0-9]{64})\.bbx")
 # Database names and columns always come from a trusted local schema.
 BANK = set("""knowledge_points knowledge_point_curriculums library_import_receipts bio_source_papers questions papers
@@ -82,6 +83,19 @@ def _path(root, mark):
 
 def cache(root, mark):
     return blocks.cache(root, mark["identity"])
+
+
+def installed_version(root,mark):
+    baseline=mark.get("dataVersion","")
+    _path(root,mark)
+    file=cache(root,mark)/("sync-"+mark["replica"]+".db")
+    if file.is_file():
+        with closing(loc._read(file)) as db:
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalog'").fetchone():
+                row=db.execute("SELECT version FROM catalog WHERE id=1").fetchone()
+                if row:
+                    return row[0]
+    return baseline
 
 
 def local_settings(root, mark):
@@ -261,6 +275,7 @@ class LiveSync:
             db.commit()
         with self.transaction() as db:
             db.execute("CREATE TABLE IF NOT EXISTS state.meta(actor TEXT PRIMARY KEY)")
+            db.execute("CREATE TABLE IF NOT EXISTS state.catalog(id INTEGER PRIMARY KEY, version TEXT)")
             db.execute("CREATE TABLE IF NOT EXISTS state.seen(actor TEXT PRIMARY KEY, n INTEGER NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS state.outbox(name TEXT PRIMARY KEY, data BLOB NOT NULL)")
             db.execute("""CREATE TABLE IF NOT EXISTS state.issues(
@@ -313,9 +328,13 @@ class LiveSync:
         self._mirror()
 
     def _drain(self):
-        with self.transaction(False) as db:
-            output=db.execute("SELECT name,data FROM state.outbox ORDER BY name").fetchall()
-        for name,data in output:
+        # Keep at most one compressed part in RAM during large catalogue updates.
+        while True:
+            with self.transaction(False) as db:
+                part=db.execute("SELECT name,data FROM state.outbox ORDER BY name LIMIT 1").fetchone()
+            if part is None:
+                break
+            name,data=part
             file=self.folder/name
             _check(NAME.fullmatch(name))
             loc._check_path(self.root,file)
@@ -334,19 +353,30 @@ class LiveSync:
     def _ack(db,actor,n):
         db.execute("INSERT OR REPLACE INTO state.seen VALUES(?,?)",(actor,n))
 
-    def _queue(self, db, rows, decision=False):
-        if not rows:
+    def _queue(self, db, rows, decision=False, *, group=None, more=False, release=""):
+        if not rows and not release:
             return
         deps=self._seen(db)
         n=deps.get(self.actor,0)+1
         data=_compress(dict(version=VERSION,library=self.epoch,actor=self.actor,n=n,
-                            deps=deps,rows=rows,decision=decision))
+                            deps=deps,rows=rows,decision=decision,group=group,more=more,release=release))
         name=f"{self.actor}-{n:012d}-{blocks.sha(data)}.bbx"
         db.execute("INSERT INTO state.outbox VALUES(?,?)",(name,data))
         self._ack(db,self.actor,n)
 
-    def _collect(self, db):
+    @staticmethod
+    def _version(db,version):
+        if version:
+            from .github_updates import numeric
+            current=db.execute("SELECT version FROM state.catalog WHERE id=1").fetchone()
+            if not current or numeric("data",version)>numeric("data",current[0]):
+                numeric("data",version)
+                db.execute("INSERT OR REPLACE INTO state.catalog VALUES(1,?)",(version,))
+
+    def _collect(self, db, *, release=""):
         rows=[]
+        size=total=0
+        group=None
         for schema in ("main","teaching"):
             for name,k,original in db.execute("SELECT t,k,original FROM "+schema+"._bb_dirty"):
                 tab=self.tables[name]
@@ -358,10 +388,20 @@ class LiveSync:
                 base=None if original is None else dict(zip(tab.fields,json.loads(original)))
                 end=tab.read(db,key)
                 if end!=base:
-                    rows.append([name,key,base,end])
+                    item=[name,key,base,end]
+                    cost=len(_json(item).encode("utf8"))
+                    if rows and size+cost>PART_TARGET:
+                        group=group or uuid.uuid4().hex
+                        self._queue(db,rows,group=group,more=True)
+                        rows=[]
+                        size=0
+                    rows.append(item)
+                    size+=cost
+                    total+=1
             db.execute("DELETE FROM "+schema+"._bb_dirty")
-        self._queue(db,rows)
-        return len(rows)
+        self._queue(db,rows,group=group,release=release)
+        self._version(db,release)
+        return total
 
     def _incoming(self, known):
         waiting=[]
@@ -384,6 +424,9 @@ class LiveSync:
             deps=packet["deps"]
             _check(isinstance(deps,dict) and all(re.fullmatch("[a-f0-9]{32}",k)
                    and type(v) is int and v>=0 for k,v in deps.items()) and deps.get(actor,0)==n-1)
+            packet.pop("rows")
+            packet["file"]=file
+            packet["digest"]=digest
             waiting.append(packet)
         waiting.sort(key=lambda p:(sum(p["deps"].values()),p["actor"]))
         return waiting
@@ -393,6 +436,12 @@ class LiveSync:
         for tab in touched:
             bad=db.execute(f'PRAGMA {tab.schema}.foreign_key_check("{tab.name}")').fetchone()
             _check(not bad,"关联数据正在同步，请核对关联记录")
+
+    def _packet_rows(self, part):
+        loc._check_path(self.root,part["file"])
+        data=part["file"].read_bytes()
+        _check(blocks.sha(data)==part["digest"])
+        return _unpack(data)["rows"]
 
     def _apply(self, db, packet):
         prefs=False
@@ -441,6 +490,7 @@ class LiveSync:
         self._check_rows(db,[self.tables[n] for n in touched])
         for schema in ("main","teaching"):
             db.execute("DELETE FROM "+schema+"._bb_dirty")
+        self._version(db,packet.get("release"))
         self._ack(db,packet["actor"],packet["n"])
         return prefs
 
@@ -488,15 +538,32 @@ class LiveSync:
                 self._drain()
             packets=self._incoming(known)
             self.pending=len(packets)
+            indexed={(p["actor"],p["n"]):p for p in packets}
             for packet in packets:
+                actor=packet["actor"]
+                if known.get(actor,0)>=packet["n"]:
+                    continue
                 if any(known.get(a,0)<n for a,n in packet["deps"].items()):
                     continue
-                _check(known.get(packet["actor"],0)+1==packet["n"])
+                _check(known.get(actor,0)+1==packet["n"])
+                # All parts of a logical write are committed together. Later files can
+                # arrive first, and a partial group remains invisible to readers.
+                parts=[packet]
+                while parts[-1].get("more"):
+                    nxt=indexed.get((actor,parts[-1]["n"]+1))
+                    if not nxt:
+                        break
+                    _check(packet.get("group") and nxt.get("group")==packet["group"])
+                    _check(all(a==actor or known.get(a,0)>=n for a,n in nxt["deps"].items()))
+                    parts.append(nxt)
+                if parts[-1].get("more"):
+                    continue
+                batch=dict(parts[-1],rows=(row for p in parts for row in self._packet_rows(p)))
                 with self.transaction() as db:
                     self._collect(db)
-                    prefs=self._apply(db,packet)
-                known[packet["actor"]]=packet["n"]
-                self.pending-=1
+                    prefs=self._apply(db,batch)
+                known[actor]=parts[-1]["n"]
+                self.pending-=len(parts)
                 self.remote+=1
                 if prefs:
                     self._mirror()

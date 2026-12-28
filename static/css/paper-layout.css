@@ -140,7 +140,9 @@
     padding: 6px 10px 0;
     container: paper-preview / inline-size;
 }
-#a4PaperPreviewSheet { scrollbar-gutter: stable; padding-inline: 4px; }
+#a4PaperPreviewSheet { scrollbar-gutter:stable; padding-inline:4px; overflow-anchor:none; scroll-behavior:auto }
+#a4PaperPreviewSheet .proof-pages:has(.proof-state) { display:block }
+#a4PaperPreviewSheet .proof-state { position:sticky; top:56px }
 #a4PaperPreviewSheet .paper-preview-actions { margin-bottom: 10px; }
 .paper-preview-tools {
     display: grid;

@@ -206,9 +206,12 @@
             chip.setAttribute('aria-label',chip.title);
             return chip;
         }));
-        el('anReport').hidden = true;
+        // Retain the report's geometry until the replacement is ready.
+        // Collapsing it midway through a pick clamps the entire page's scroll.
+        el('anReport').setAttribute('aria-busy', selected.length ? 'true' : 'false');
         el('anExport').disabled = true;
         if (!selected.length) {
+            el('anReport').hidden = true;
             returnView=null;
             togglePicker(true);
             el('anStatus').textContent = '';
@@ -235,11 +238,16 @@
             coverage = data.papers;
             for (const row of coverage.cart || []) row.score = scores.get(row.id);
             el('anStatus').textContent = '';
+            el('anReport').setAttribute('aria-busy','false');
             el('anReport').hidden = false;
             buildQuestionIndex();
             render();
         } catch (error) {
-            if (revision === generation) el('anStatus').textContent = error.message;
+            if (revision === generation) {
+                el('anReport').hidden = true;
+                el('anReport').setAttribute('aria-busy','false');
+                el('anStatus').textContent = error.message;
+            }
         }
     }
     function aggregate(paper, depth, role, metric, discipline) {

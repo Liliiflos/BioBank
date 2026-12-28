@@ -87,6 +87,53 @@ class Retest(TestCase):
         self.assertEqual(rescoring.review(bid)['version'],2)
         self.assertEqual(len(rescoring.list_reviews(eid)),1)
 
+    def test_combined_groups_and_grades(self):
+        with closing(sqlite3.connect(scores.DATABASE_FILE)) as db, db:
+            package=dict(questions=[_question(i+1,key) for i,key in enumerate(["FFTT","FTFT","TTFF"])])
+            db.execute("INSERT INTO bio_source_papers VALUES ('two','第二卷',2026,'学校考试',3,?,'rev2')",
+                       (zlib.compress(json.dumps(package).encode()),))
+            db.execute("INSERT INTO questions SELECT id+100,question_type,difficulty,created_at FROM questions")
+            db.execute("""INSERT INTO bio_question_origins
+                        SELECT question_id+100,'two',position,number,section,score FROM bio_question_origins""")
+        dates=("01","02","03")
+        def create(key, date, rows):
+            return self.commit(dict(name="复测"+date,paperKey="source:"+key,totalScore=6,
+                              date="2026-01-"+date,rows=[dict(studentId=s,marks=m) for s,m in rows]))["examId"]
+        a=create("abc",dates[0],[("a",[1,2,2]),("b",[0,2,2])])
+        b=create("two",dates[1],[("a",[0,2,0])])
+        c=create("abc",dates[2],[("a",[0,2,2])])
+        args=dict(sources=[dict(id=i,version=1) for i in (a,b,c)],studentIds=["a","b"],
+                  numbering="original",priority="loss",limit=3)
+        people=result(rescoring.review_students(args))["students"]
+        self.assertEqual({p["studentId"]:p["count"] for p in people},{"a":3,"b":1})
+        batch=rescoring.create_review(a,args)
+        left,right=batch["papers"]
+        self.assertEqual([q["number"] for q in left["items"]],["卷2·1","卷2·3","卷3·1"])
+        self.assertEqual([q["key"] for q in left["items"]],["FFTT","TTFF","TFFF"])
+        self.assertEqual((left["available"],right["count"]),(3,1))
+        self.assertEqual(rescoring.list_reviews(b)[0]["id"],batch["id"])
+        self.assertEqual(result(rescoring.review_groups())["groups"][0]["total"],2)
+        report=rescoring.preview(batch["id"],dict(version=1,kind="marks",
+             rows=[dict(paperCode=right["paperCode"],answers=["2","",""]),
+                   dict(paperCode=left["paperCode"],answers=["1","0.2","2"])]))
+        self.assertEqual(report["results"]["a"]["rawScore"],3.2)
+        self.assertTrue(report["token"])
+        raw=dict(version=1,kind="total",rows=[dict(paperCode=left["paperCode"],rawScore="5.5")])
+        check=rescoring.preview(batch["id"],raw)
+        saved=rescoring.save(batch["id"],dict(raw,token=check["token"]))
+        self.assertEqual(saved["results"]["a"]["rawScore"],5.5)
+        self.assertEqual(result(rescoring.review_groups())["groups"][0]["marked"],1)
+        for kind,extra in [("total",dict(rawScore="7")),("marks",dict(answers=["1","2","3"])),
+                           ("marks",dict(answers=["1","0","2"],rawScore=4))]:
+            invalid=rescoring.preview(batch["id"],dict(version=2,kind=kind,replace=True,
+                    rows=[dict(paperCode=left["paperCode"],**extra)]))
+            self.assertTrue(invalid["errors"])
+            self.assertFalse(invalid["token"])
+        with self.assertRaises(HTTPException):
+            rescoring.create_review(a,dict(args,sources=[dict(id=a,version=1),dict(id=b,version=2)]))
+        with self.assertRaises(HTTPException):
+            rescoring.create_review(a,dict(args,sources=[dict(id=a,version=1)]*2))
+
     def test_partial_scan_total(self):
         first = self.commit(dict(self.payload,autoScanTotal=True))
         self.assertEqual(first['scanTotalScore'],4)

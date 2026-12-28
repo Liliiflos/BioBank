@@ -1,5 +1,6 @@
 """Score scanner rows and keep independent, per-student retest snapshots."""
 from datetime import datetime
+from contextlib import closing
 import hashlib
 import hmac
 import json
@@ -85,8 +86,7 @@ def calculate(plan, raw, previous, size):
 
 
 def _batch(db, bid):
-    row = db.execute("SELECT b.* FROM review_batches b JOIN exam_results e ON e.id=b.examId "
-                     "WHERE b.id=? AND e.deleted=0",(bid,)).fetchone()
+    row = db.execute("SELECT * FROM review_batches WHERE id=?", (bid,)).fetchone()
     if not row:
         raise HTTPException(404,"请重新选择错题卷批次")
     info = dict(row)
@@ -95,41 +95,112 @@ def _batch(db, bid):
     return info,batch
 
 
+def _sources(batch):
+    # 3.5 snapshots have only the single origin in their top-level fields.
+    return batch.get("sources") or [dict(id=batch["examId"],name=batch["examName"],
+        paperKey=batch["paperKey"],paperRevision=batch["paperRevision"])]
+
+
 def _view(info, batch):
-    return {**info, **{k:batch[k] for k in ("papers","skipped","limit","priority","numbering")}}
+    return {**info, "sources":_sources(batch),
+            **{k:batch[k] for k in ("papers","skipped","limit","priority","numbering")}}
+
+
+def _groups(db, eid=None):
+    groups=[]
+    for row in db.execute("SELECT * FROM review_batches ORDER BY created DESC,rowid DESC"):
+        batch = json.loads(zlib.decompress(row["papers"]))
+        sources = _sources(batch)
+        if eid is not None and not any(s["id"]==eid for s in sources):
+            continue
+        counts=[p["count"] for p in batch["papers"]]
+        groups.append(dict(id=row["id"],created=row["created"],title=row["title"],version=row["version"],
+            sources=sources,total=len(counts),marked=len(json.loads(row["results"])),
+            minItems=min(counts,default=0),maxItems=max(counts,default=0),
+            names=[p["name"] for p in batch["papers"]]))
+    return groups
+
+
+@router.get("/reviews")
+def review_groups():
+    with scores._connect() as db:
+        return scores._json(groups=_groups(db))
 
 
 @router.get("/exam/{eid}/reviews")
 def list_reviews(eid: str):
     with scores._connect() as db:
         scores._existing(db,eid)
-        return scores._rows(db, "SELECT id,created,title,version FROM review_batches WHERE examId=? ORDER BY rowid DESC",(eid,))
+        return _groups(db,eid)
+
+
+def _selected(payload, first=None):
+    selected=payload.get("sources", [dict(id=first,version=payload.get("version"))])
+    if (not isinstance(selected,list) or not selected
+            or any(not isinstance(r,dict) or not isinstance(r.get("id"),str) or not r["id"] for r in selected)
+            or len(set(r["id"] for r in selected))!=len(selected)
+            or first and selected[0]["id"]!=first):
+        raise HTTPException(400,"请核对选中考试，每场勾选一次")
+    return selected
+
+
+@router.post("/reviews/students")
+def review_students(payload:dict):
+    """Return only the roster and coverage, without transmitting raw assessments."""
+    with scores._connect() as db:
+        selected=_selected(payload)
+        people={}
+        with closing(scores._bank()) as bank:
+            revisions=scores._revision_index(bank)
+        for source in selected:
+            eid=source["id"]
+            exam=scores._existing(db,eid)
+            scores._check_version(exam,source.get("version"))
+            if scores._paper_state(exam,revisions)!="current" or not exam["items"]:
+                raise ValueError(f"请为「{exam['name']}」关联当前试卷并导入小题分")
+            count=0
+            for sid,name,number,group in db.execute("""
+                    SELECT s.id,s.name,s.studentNo,COALESCE(NULLIF(m.competitionClass,''),s.competitionClass)
+                      FROM exam_marks m JOIN students s ON m.studentId=s.id
+                     WHERE m.examId=? AND m.marks<>'[]'""",(eid,)):
+                person=people.setdefault(sid,dict(studentId=sid,name=name,studentNo=number,groups=[],count=0))
+                if group and group not in person["groups"]:
+                    person["groups"].append(group)
+                person["count"]+=1
+                count+=1
+            if not count:
+                raise ValueError(f"请先为「{exam['name']}」导入小题分")
+        return scores._json(students=list(people.values()))
 
 
 @router.post("/exam/{eid}/reviews")
 def create_review(eid: str, payload:dict):
     from . import wrong_papers
-    details = json.loads(scores.exam_details(eid).body)
-    exam = details["exam"]
-    scores._check_version(exam,payload.get("version"))
+    selected=_selected(payload,eid)
+    sittings=[]
+    for source in selected:
+        details=json.loads(scores.exam_details(source["id"]).body)
+        scores._check_version(details["exam"],source.get("version"))
+        sittings.append(details)
     with scores._connect() as db:
-        if exam['paperState']!='current' or not exam['hasItems']:
-            raise ValueError("请选用已关联当前试卷并含小题分的成绩")
-        ids = payload.get("studentIds")
+        ids=payload.get("studentIds")
         if not isinstance(ids,list) or not ids or not all(isinstance(v,str) for v in ids) or len(set(ids))!=len(ids):
             raise ValueError("请勾选本次组卷的学生")
-        counts = {r["studentId"]:r["scan"]["errorsPerItem"] for r in details["scores"] if r.get("scan")}
-        batch = wrong_papers.build_batch(details,ids,limit=payload.get("limit",10),
-            priority=payload.get("priority","loss"),numbering=payload.get("numbering","new"),
-            wrong_counts=counts)
+        args=dict(limit=payload.get("limit",10),priority=payload.get("priority","loss"),
+                  numbering=payload.get("numbering","new"))
+        if len(sittings)>1:
+            batch=wrong_papers.build_combined(sittings,ids,**args)
+        else:
+            batch=wrong_papers.build_batch(sittings[0],ids,**args)
         if not batch["papers"]:
             raise ValueError("所选学生的有效小题均已满分或小题分待补录")
         info = dict(id=uuid.uuid4().hex,examId=eid,created=datetime.now().isoformat(timespec="seconds"),
                     title=scores._text(payload.get("title"),120) or f"错题复测 · {len(batch['papers'])} 人",
                     version=1,results={})
-        packed = zlib.compress(scores._dump(batch).encode(),3)
+        packed=zlib.compress(scores._dump(batch).encode(),3)
     with scores._connect(True) as db:
-        scores._check_version(scores._existing(db,eid),exam["version"])
+        for source in selected:
+            scores._check_version(scores._existing(db,source["id"]),source["version"])
         db.execute("INSERT INTO review_batches(id,examId,created,title,version,papers) "
                    "VALUES(:id,:examId,:created,:title,:version,:papers)",dict(info,papers=packed))
     return _view(info,batch)
@@ -141,6 +212,18 @@ def review(bid:str):
         return _view(*_batch(db,bid))
 
 
+@router.post("/reviews/{bid}/print-preview")
+def review_print_preview(bid:str, payload:dict):
+    from . import wrong_papers
+    with scores._connect() as db:
+        info,batch = _batch(db,bid)
+    try:
+        batch["title"] = info["title"]
+        return wrong_papers.print_preview(batch,payload.get("studentId"),payload)
+    except (RuntimeError,ValueError) as exc:
+        raise HTTPException(400,str(exc)) from exc
+
+
 @router.post("/reviews/{bid}/download")
 def download(bid:str, payload:dict):
     from . import wrong_papers
@@ -148,7 +231,8 @@ def download(bid:str, payload:dict):
         info,batch = _batch(db,bid)
     try:
         batch["title"] = info["title"]
-        data = wrong_papers.export_zip(batch,fmt=payload.get("format","word"),student_ids=payload.get("studentIds"))
+        data = wrong_papers.export_zip(batch,fmt=payload.get("format","word"),
+                                      student_ids=payload.get("studentIds"),settings=payload)
     except (RuntimeError,ValueError) as exc:
         raise HTTPException(400,str(exc)) from exc
     return Response(data,media_type="application/zip",headers={"Content-Disposition":f'attachment; filename="retest-{info["id"]}.zip"'})
@@ -183,11 +267,35 @@ def _match(row, papers):
     return possible[0]
 
 
+def _import_review_points(kind, row, entries):
+    maximum = [scores._units(q["score"]) for q in entries]
+    total = scores._units(row.get("rawScore"),"复测总分")
+    marks = [None]*len(entries)
+    if kind=="marks":
+        values=row.get("answers")
+        if not isinstance(values,list) or len(values)<len(entries) or any(_norm(v) for v in values[len(entries):]):
+            raise ValueError(f"请按个人卷填写 {len(entries)} 道题的小题分")
+        marks=[scores._units(v,f"第 {i} 题") for i,v in enumerate(values[:len(entries)],1)]
+        for i,(value,full) in enumerate(zip(marks,maximum),1):
+            if value is None or value>full:
+                raise ValueError(f"第 {i} 题应填写 0 至 {scores._point_label(full)} 分")
+        if total is not None and total!=sum(marks):
+            raise ValueError(f"请核对复测总分与小题合计 {scores._point_label(sum(marks))} 分")
+        total=sum(marks)
+    if total is None or total>sum(maximum):
+        raise ValueError(f"复测总分应填写 0 至 {scores._point_label(sum(maximum))} 分")
+    return dict(rawScore=scores._points(total),marks=list(map(scores._points,marks)),
+                responses=[""]*len(entries),errorsPerItem=[None]*len(entries),warnings=[],kind=kind)
+
+
 def _grade_review(info,batch,payload):
     scores._check_version(info,payload.get("version"))
     rows = payload.get("rows")
     if not isinstance(rows,list) or not rows or len(rows)>30000:
         raise ValueError("请选择含个人卷号或学生身份及 t 题序列的涂卡表")
+    kind=payload.get("kind","scan")
+    if kind not in ("scan","marks","total"):
+        raise ValueError("请选择涂卡作答、小题分或总分")
     results,errors,warnings = {},[],[]
     tickets = set()
     for index,row in enumerate(rows,1):
@@ -201,16 +309,19 @@ def _grade_review(info,batch,payload):
             if sid in results or ticket and ticket in tickets:
                 raise ValueError("同一份个人卷或考号出现多行")
             entries = paper["items"]
-            raw = row.get("answers")
-            if not isinstance(raw,list) or len(raw)<len(entries) or any(_norm(v) for v in raw[len(entries):]):
-                raise ValueError(f"请按个人卷依次填写 {len(entries)} 道题的作答")
-            raw = raw[:len(entries)]
-            if not any(_norm(v) for v in raw):
-                raise ValueError("该生涂卡为空，请填写作答或用句点标记漏涂")
             if sid in info["results"] and payload.get("replace") is not True:
                 raise ValueError("已有复测成绩，勾选「更新已有成绩」后可重新判分")
-            graded = scanner.grade(raw,[i['key'] for i in entries],[i['score'] for i in entries],
-                                   row.get("rawScore"),[i['questionType'] for i in entries])
+            if kind=="scan":
+                raw = row.get("answers")
+                if not isinstance(raw,list) or len(raw)<len(entries) or any(_norm(v) for v in raw[len(entries):]):
+                    raise ValueError(f"请按个人卷依次填写 {len(entries)} 道题的作答")
+                raw = raw[:len(entries)]
+                if not any(_norm(v) for v in raw):
+                    raise ValueError("该生涂卡为空，请填写作答或用句点标记漏涂")
+                graded = scanner.grade(raw,[i['key'] for i in entries],[i['score'] for i in entries],
+                                       row.get("rawScore"),[i['questionType'] for i in entries])
+            else:
+                graded = _import_review_points(kind,row,entries)
             warnings.extend(f"第 {line} 行 · {w}" for w in graded.pop("warnings"))
             results[sid] = dict(graded,paperCode=paper["paperCode"],examNo=ticket)
             if ticket:

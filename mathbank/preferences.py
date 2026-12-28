@@ -10,7 +10,7 @@ LIMIT = 32 * 1024 * 1024
 LOCK = RLock()
 ARRAYS = {"mathbank_paper_cart", "mathbank_local_drafts", "biobank.archive.favorites",
           "mathbank_paper_export_preflights", "mathbank.libraryTransferReceipts.v1"}
-OBJECTS = {"mathbank_paper_meta", "mathbank.libraryTransferTask.v1"}
+OBJECTS = {"biobank.review_layout", "mathbank_paper_meta", "mathbank.libraryTransferTask.v1"}
 THEMES = {"obsidian", "emerald", "violet", "amber", "ocean", "crimson"}
 
 

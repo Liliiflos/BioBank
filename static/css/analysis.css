@@ -168,3 +168,9 @@
     .an-change { font-size:12px }
     .an-point-readout { font-size:11px }
 }
+
+/* Multi-pick labels can wrap to three lines. Grow them below the choices so
+   selecting a paper keeps the pointer over the same checkbox. */
+.analysis-chooser {display:flex; flex-direction:column;}
+.analysis-chooser #anSelected {order:1;}
+#anReport[aria-busy=true] {visibility:hidden;}

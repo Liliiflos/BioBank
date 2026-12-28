@@ -103,8 +103,24 @@
 }
 #bankDeleteSummary summary { cursor:pointer; font-weight:600; color:var(--study-accent) }
 #bankDeleteSummary details ul { margin-top:6px; max-height:24dvh; overflow:auto }
-@container archive (max-width:640px) {
-    #archiveSelectionBar { flex-basis:100%; gap:4px }
-    #archiveSelectedCount { flex-basis:100% }
-    #archiveSelectionBar button { padding-inline:6px }
+@container archive (max-width:790px) {
+    /* Keep the result list at the same height when switching to bulk actions. */
+    .archive-batch-tools {display:grid; grid-template-rows:31px 40px; gap:2px; grid-template-columns:minmax(0,1fr)}
+    .archive-batch-tools > label {justify-self:start}
+    #archiveSelectionBar {display:grid; grid-auto-flow:column; gap:4px; justify-content:start}
+    #archiveSelectedCount {position:absolute; top:6px; right:0; line-height:31px}
+    #archiveSelectionBar button {padding-inline:6px}
 }
+@container archive (max-width:490px) {
+    #archiveSelectionBar {justify-content:stretch; gap:3px}
+    #archiveSelectionBar button i {display:none}
+    #appContentShell #archiveSelectionBar button {padding-inline:3px}
+}
+@container archive (max-width:350px) {
+    #archiveSelectionBar {gap:1px}
+    #appContentShell #archiveSelectionBar button {padding-inline:1px; min-width:0; white-space:normal}
+}
+
+/* Put batch tools after the scrollable list, keeping its top edge fixed. */
+#sidebarSection #bankSelectionBar {order:1;border-top:1px solid var(--study-line);border-bottom:0;}
+#sidebarSection #sidebarPagination {order:2;}

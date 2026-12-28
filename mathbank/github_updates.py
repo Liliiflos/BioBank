@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
+import tempfile
 import hashlib
 import hmac
 from html.parser import HTMLParser
@@ -334,7 +336,7 @@ def current(kind):
     if kind=="program":
         return __version__
     if (paths.DATA_ROOT / loc.MARKER).is_file():
-        return loc._marker(paths.DATA_ROOT).get("dataVersion","")
+        return loc.catalog_version(paths.DATA_ROOT)
     return ""
 
 
@@ -359,7 +361,9 @@ def status():
             asset = catalog.get(kind)
             data = validate(asset["envelope"],kind) if asset else {}
             latest = display_version(kind,data.get("version",""))
-            state[kind] = dict(current=current(kind),latest=latest,available=available(kind,latest),
+            tag=asset.get("tag","") if asset else ""
+            page=RELEASES+"/tag/"+tag if re.fullmatch(_TAG,tag) else RELEASES
+            state[kind] = dict(current=current(kind),latest=latest,available=available(kind,latest),page=page,
                                bytes=data.get("bytes",0),notes=data.get("notes",""))
         return state
 
@@ -440,6 +444,55 @@ def _receive(client, aid, part, target, offset, progress, *, tag=None):
             time.sleep(0.6*failures)
 
 
+def _catalog_parts(client,entry,parts,archive,report):
+    """Parallel verified ranges in disjoint slots of a resumable local archive."""
+    starts=[]
+    offset=0
+    for part in parts:
+        starts.append(offset)
+        offset+=part["bytes"]
+    counts=[0]*len(parts)
+    lock=threading.Lock()
+    initial=archive.stat().st_size
+
+    def transfer(index):
+        part,start=parts[index],starts[index]
+        def progress(n):
+            with lock:
+                counts[index]=n
+                report(sum(counts))
+        with archive.open("r+b") as destination:
+            # Each worker may discard a bad range. Never truncate another
+            # worker's valid part when replacing stale bytes or a sparse hole.
+            with tempfile.SpooledTemporaryFile(max_size=8*BLOCK,dir=archive.parent) as buffer:
+                existing=min(part["bytes"],max(0,initial-start))
+                if existing:
+                    destination.seek(start)
+                    digest=hashlib.sha256()
+                    remaining=existing
+                    while remaining:
+                        raw=destination.read(min(remaining,BLOCK))
+                        _require(raw, "请核对本机更新缓存")
+                        remaining-=len(raw)
+                        digest.update(raw)
+                        if existing<part["bytes"]:
+                            buffer.write(raw)
+                    if existing==part["bytes"] and digest.hexdigest()==part["sha256"]:
+                        progress(existing)
+                        return
+                try:
+                    _receive(client,entry["ids"][index],part,buffer,0,progress,tag=entry["tag"])
+                finally:
+                    buffer.seek(0)
+                    destination.seek(start)
+                    shutil.copyfileobj(buffer,destination,length=BLOCK)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(transfer,range(len(parts))))
+    with archive.open("r+b") as output:
+        output.truncate(offset)
+    return offset
+
+
 def _download(kind,entry):
     data = validate(entry["envelope"],kind)
     version,total = data["version"],data["bytes"]
@@ -469,11 +522,14 @@ def _download(kind,entry):
         with archive.open("wb"):
             pass
         _save("partial",dict(sha256=data["sha256"]))
-    with archive.open("r+b") as target:
-        for part,aid in zip(data["parts"],entry["ids"]):
-            _receive(client,aid,part,target,done,report,tag=entry["tag"])
-            done+=part["bytes"]
-        target.truncate(done)
+    if kind=="data" and len(data["parts"])>4:
+        done=_catalog_parts(client,entry,data["parts"],archive,report)
+    else:
+        with archive.open("r+b") as target:
+            for part,aid in zip(data["parts"],entry["ids"]):
+                _receive(client,aid,part,target,done,report,tag=entry["tag"])
+                done+=part["bytes"]
+            target.truncate(done)
     notify(kind,version,"downloading","正在核对文件和本机数据",done,total)
     _require(done==total and loc._digest(archive)==data["sha256"])
     message="文件及版本签名已校验。"

@@ -22,10 +22,12 @@ from .db_migrations import LATEST_SCHEMA_VERSION, REQUIRED_TABLES
 _LOCAL = ("papers", "paper_questions", "document_import_receipts", "library_import_receipts")
 
 
-def _schema(db):
+def _schema(db, *, live=False):
     version = db.execute("PRAGMA user_version").fetchone()[0]
     tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
               if not r[0].startswith("sqlite_")}
+    if live:
+        tables -= {"_bb_dirty","_bb_preferences"}
     if version != LATEST_SCHEMA_VERSION or tables - {"campus_counter"} != REQUIRED_TABLES:
         raise RuntimeError(f"请使用与当前软件匹配的 BioBank 题库（数据库版本 {LATEST_SCHEMA_VERSION}）")
     return tables
@@ -49,6 +51,12 @@ def create_release(output_dir: Path) -> Path:
         copy = Path(tmp) / "BioBank.db"
         loc._snapshot(paths.DATABASE_FILE, copy)
         with closing(sqlite3.connect(copy)) as db:
+            # Remove the local change log and preference mirror before publication.
+            if loc.is_live(paths.DATA_ROOT):
+                for row in db.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND name GLOB '_bb_*'").fetchall():
+                    db.execute('DROP TRIGGER "'+row[0].replace('"','""')+'"')
+                db.execute("DROP TABLE IF EXISTS _bb_dirty")
+                db.execute("DROP TABLE IF EXISTS _bb_preferences")
             _schema(db)
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("PRAGMA secure_delete=ON")
@@ -170,14 +178,13 @@ def _assess(archive: Path, tmp: Path, *, installing=False):
     with ZipFile(archive) as zip_file:
         backup._safe_extract(zip_file, tmp / "snapshot", manifest["files"], {member})
     blockers, warnings = [], []
-    if loc.is_live(paths.DATA_ROOT):
-        blockers.append("整库更新请先导出全部数据，在独立副本中操作")
+    live=loc.is_live(paths.DATA_ROOT)
     with closing(loc._read(paths.DATABASE_FILE)) as old, \
             closing(loc._read(tmp / "snapshot" / member)) as new, \
             closing(loc._read(paths.TEACHING_FILE)) as teach:
         for db in (old, new, teach):
             db.execute("BEGIN")
-        old_tables = _schema(old)
+        old_tables = _schema(old,live=live)
         _schema(new)
         if loc.local_state(paths.PROJECT_ROOT).get("pending"):
             blockers.append("请先重启完成数据目录切换，再更新题库")
@@ -215,7 +222,9 @@ def _assess(archive: Path, tmp: Path, *, installing=False):
         saved_count = new.execute("SELECT count(*) FROM papers").fetchone()[0]
         if saved_count:
             warnings.append("个人组卷以本机记录为准。")
-        if installing:
+        if live and installing:
+            private=dict(member=member,files=manifest["files"])
+        elif installing:
             # Small local-only tables plus creation dates used by scores._revision_index.
             private = {}
             for table in _LOCAL:
@@ -268,8 +277,122 @@ def _merge_private(private, work):
         shutil.copytree(work / "images", paths.UPLOADS_DIR, dirs_exist_ok=True)
 
 
+def _merge_catalog(db,sync,source):
+    """Only catalogue rows enter the existing sync log, with stable links to local work."""
+    db.execute("ATTACH DATABASE ? AS incoming",(str(source),))
+    for name in sorted(REQUIRED_TABLES-set(_LOCAL)):
+        tab=sync.tables[name]
+        fields=tab.fields
+        cols=",".join(f'"{k}"' for k in fields)
+        if {r[1] for r in db.execute(f'PRAGMA incoming.table_info("{name}")')}!=set(fields):
+            raise RuntimeError("请核对题库字段 "+name)
+        match=" AND ".join(f'd."{k}"=s."{k}"' for k in tab.pk)
+        full=f'incoming."{name}"'
+        # First release old unique values. A matching primary key keeps its
+        # local creation date and usage count when a paper references it.
+        if name=="questions":
+            db.execute(f'DELETE FROM {tab.full} AS d WHERE NOT EXISTS (SELECT 1 FROM {full} s WHERE {match})')
+            edit=[k for k in fields if k not in tab.pk+["usage_count","created_at"]]
+            sets=",".join(f'"{k}"=excluded."{k}"' for k in edit)
+            changed=" OR ".join(f'"{name}"."{k}" IS NOT excluded."{k}"' for k in edit)
+            db.execute(f'INSERT INTO {tab.full}({cols}) SELECT {cols} FROM {full} WHERE 1 '
+                       f'ON CONFLICT(id) DO UPDATE SET {sets} WHERE {changed}')
+        else:
+            same=" AND ".join([match]+[f'd."{k}" IS s."{k}"' for k in fields if k not in tab.pk])
+            db.execute(f'DELETE FROM {tab.full} AS d WHERE NOT EXISTS (SELECT 1 FROM {full} s WHERE {same})')
+            db.execute(f'INSERT INTO {tab.full}({cols}) SELECT {cols} FROM {full} s WHERE NOT EXISTS '
+                       f'(SELECT 1 FROM {tab.full} d WHERE {match})')
+    if db.execute("PRAGMA main.foreign_key_check").fetchone():
+        raise RuntimeError("原卷和本机记录关联异常，已回滚更新")
+
+
+def _live_install(archive,version,work):
+    from . import live_sync
+    from .github_updates import numeric
+    root=paths.DATA_ROOT
+    pointer=loc.local_state(paths.PROJECT_ROOT)
+    if pointer.get("pending") or loc.active_path(paths.PROJECT_ROOT)!=root:
+        raise RuntimeError("请先完成数据目录切换")
+    mark=loc._check_clean(root,pointer["identity"])
+    sync=live_sync.LiveSync(root,mark)
+    sync.tick()
+    if sync.pending or sync.count:
+        raise RuntimeError("请先同步完整并处理冲突")
+    installed=loc.catalog_version(root)
+    if installed and numeric("data",installed)>=numeric("data",version):
+        raise RuntimeError("当前目录已同步至 "+installed)
+    report,assets=_assess(archive,work,installing=True)
+    if not report["can_apply"]:
+        raise RuntimeError("。".join(report["blockers"]))
+    files=assets["files"]
+    staging=work/"assets"
+    needed=set()
+    meta="metadata/custom_metadata.json"
+    if meta in files:
+        needed.add(meta)
+    for member,info in files.items():
+        if not member.startswith("uploads/"):
+            continue
+        path=paths.UPLOADS_DIR/member[8:]
+        loc._check_path(root,path)
+        if not path.exists():
+            needed.add(member)
+        elif loc._digest(path)!=info["sha256"]:
+            raise RuntimeError("题图同名且内容有变化，请核对文件 "+path.name)
+    if needed:
+        with ZipFile(archive) as z:
+            backup._safe_extract(z,staging,files,needed)
+    old=paths.METADATA_FILE.read_bytes() if paths.METADATA_FILE.exists() else None
+    wrote=False
+    try:
+        with sync.transaction() as db:
+            _merge_catalog(db,sync,work/"snapshot"/assets["member"])
+            sync._collect(db,release=version)
+            if loc._marker(root)!=mark:
+                raise RuntimeError("数据目录已切换，请重新检查更新")
+            for member in sorted(needed-{meta}):
+                target=paths.UPLOADS_DIR/member[8:]
+                loc._check_path(root,target)
+                target.parent.mkdir(parents=True,exist_ok=True)
+                # Exclusive creation preserves a file delivered concurrently.
+                try:
+                    with target.open("xb") as output:
+                        try:
+                            with (staging/member).open("rb") as source:
+                                shutil.copyfileobj(source,output)
+                        except BaseException:
+                            output.close()
+                            target.unlink(missing_ok=True)
+                            raise
+                except FileExistsError:
+                    if loc._digest(target)!=files[member]["sha256"]:
+                        raise RuntimeError("题图发生变化，请重新核对")
+            if meta in needed:
+                raw=(staging/meta).read_bytes()
+                if old!=raw:
+                    loc.blocks.atomic(paths.METADATA_FILE,raw)
+                    wrote=True
+    except Exception:
+        if wrote:
+            if old is None:
+                paths.METADATA_FILE.unlink(missing_ok=True)
+            else:
+                loc.blocks.atomic(paths.METADATA_FILE,old)
+        raise
+    # Outbox delivery also resumes at server startup after a provider delay.
+    try:
+        sync._drain()
+    except OSError:
+        pass
+    return report
+
+
 def apply(archive: Path, *, version="") -> dict:
     """Apply one verified snapshot before server startup, with restore's rollback."""
+    if loc.is_live(paths.DATA_ROOT):
+        with loc._machine_lock(paths.PROJECT_ROOT), loc._machine_lock(paths.DATA_ROOT), \
+                backup.acquire_runtime_lock(), tempfile.TemporaryDirectory(prefix="BioBank-catalog-") as tmp:
+            return _live_install(archive,version,Path(tmp))
     with backup._restore_profile() as guard, backup.acquire_runtime_lock(), \
             tempfile.TemporaryDirectory(prefix="biobank-update-") as tmp:
         work = Path(tmp)

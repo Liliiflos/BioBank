@@ -51,6 +51,7 @@
         }
         return defaults;
     }
+    window.PaperLayoutDefaults = {fonts:PAPER_FONTS,defaults:defaultPaperLayout,read:readPaperLayout};
     const paperQuestionCacheAccess = new Map();
 
     // Global Store State
@@ -64,6 +65,7 @@
             solution_space_default: '7.0',
             show_notice: true,
             show_secret: false,
+            include_explanations: false,
             layout: defaultPaperLayout('exam')
         },
         filters: {
@@ -1520,7 +1522,9 @@
         }
         saveMetaToStorage();
 
-        if (key === 'title' || key === 'subtitle') {
+        if (key === 'include_explanations') {
+            window.scheduleActiveA4Repagination?.();
+        } else if (key === 'title' || key === 'subtitle') {
             syncCanvasHeaderMeta(key, value);
             if (typeof window.scheduleActiveA4Repagination === 'function') {
                 window.scheduleActiveA4Repagination();
@@ -2334,6 +2338,9 @@
                             aria-label="全卷解答题与实验题留白厘米，0到30"
                             value="${normalizePaperSolutionSpace(meta.solution_space_default, meta.paper_type === 'exam_19' ? 0 : 7).toFixed(1)}"
                             onchange="window.updateGlobalSolutionSpace(this.value)" class="paper-global-solution-input"> cm</label>
+                        <label class="paper-explanations"><input id="paperIncludeExplanations" type="checkbox"
+                            ${meta.include_explanations === true ? 'checked' : ''}
+                            onchange="updatePaperMeta('include_explanations',this.checked)">包含解析</label>
                         <button type="button" class="paper-quick-preview" onclick="exportPaperPdf('paper', true)"
                             aria-label="预览 PDF" title="在新窗口预览 PDF" ${totalCount && !cartIncomplete ? '' : 'disabled'}>
                             <i class="fa-solid fa-eye" aria-hidden="true"></i><span>预览 PDF</span>
@@ -3294,6 +3301,8 @@
             paper_type: meta.paper_type,
             section_order: normalizeSectionOrder(meta.section_order),
             show_notice: meta.show_notice !== false,
+            include_explanations: meta.include_explanations === true,
+            include_answers: meta.include_explanations === true,
             show_secret: meta.show_secret !== false,
             layout: readPaperLayout(meta)
         };
@@ -3436,6 +3445,7 @@
                 const handle = await window.showSaveFilePicker({
                     suggestedName: filename,
                     types: [pdf ? {description: 'PDF 试卷', accept: {'application/pdf': ['.pdf']}}
+                        : filename.endsWith('.docx') ? {description: 'Word 文档', accept: {'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx']}}
                         : {description: 'ZIP 压缩包', accept: {'application/zip': ['.zip']}}]
                 });
                 const writable = await handle.createWritable();
@@ -3520,7 +3530,7 @@
                     }
                 } else {
                     const title = (payload.title || '').trim().replace(/[/\\?%*:|"<>]/g, '_') || '试卷';
-                    if (await downloadPaperArtifact(payload, blob, `${title}.pdf`, true)) {
+                    if (await downloadPaperArtifact(payload, blob, title+(payload.include_answers?'_含答案与解析':'')+'.pdf', true)) {
                         window.showToast?.(`${targetName} PDF 已导出。`, 'success');
                     }
                 }
@@ -3935,10 +3945,8 @@
 
     async function generateAndDownloadWord(payload) {
         try {
-            const isExam19 = payload.paper_type === 'exam_19';
-            if (window.showToast) {
-                window.showToast(isExam19 ? '正在生成 Word 试卷及解析压缩包（正文+解析，不含答题卡）...' : '正在生成 Word 试卷及参考答案压缩包...', 'info');
-            }
+            window.showToast?.('正在生成 Word 试卷…', 'info');
+            payload = {...payload, as_single_docx:true};
             const res = await fetch('/api/paper/export/word', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -3958,16 +3966,16 @@
             const blob = await res.blob();
             const rawTitle = (payload.title || '试卷').trim();
             const safeTitle = rawTitle.replace(/[/\\?%*:|"<>]/g, '_') || '试卷';
-            const filename = `${safeTitle}_Word打包.zip`;
+            const filename = safeTitle + (payload.include_answers ? '_含答案与解析' : '') + '.docx';
             const nativeCount = parseInt(res.headers.get('X-Word-Native-Formulas') || '0', 10);
             const fallbackCount = parseInt(res.headers.get('X-Word-Fallback-Formulas') || '0', 10);
             const failedCount = parseInt(res.headers.get('X-Word-Failed-Formulas') || '0', 10);
             if (!await downloadPaperArtifact(payload, blob, filename)) return;
 
             if (window.showToast) {
-                const baseTip = `Word 打包《${filename}》导出成功（含试卷正文与含答案解析两份文档）！`;
+                const baseTip = '已导出《'+filename+'》';
                 if (failedCount > 0) {
-                    window.showToast(`Word 已导出。两份文档共 ${failedCount} 处公式未能转换，请查看红字「公式待核对」。`, 'warning');
+                    window.showToast(`Word 已导出。共 ${failedCount} 处公式未能转换，请查看红字「公式待核对」。`, 'warning');
                 } else if (fallbackCount > 0) {
                     window.showToast(`${baseTip}，${nativeCount} 处原生公式，${fallbackCount} 处图片保真公式`, 'warning');
                 } else if (nativeCount > 0) {
@@ -4201,6 +4209,7 @@
 
     async function renderSavedPapersWorkspace() {
         const sequence = ++savedPaperLoadSequence;
+        window.ReviewDesk?.records?.();
         const container = document.getElementById('savedPapersListContainer');
         const countEl = document.getElementById('savedPaperTotalCount');
         if (!container) return;
@@ -4516,7 +4525,7 @@
             if (!blob.size) throw Error('PDF 文件为空，请重试');
             const title = (payload.title || '').trim().replace(/[/\\?%*:|"<>]/g, '_') || '试卷';
             // The source is already saved. Preserve that record when downloading it again.
-            if (await downloadPaperArtifact(null, blob, title + '.pdf', true)) {
+            if (await downloadPaperArtifact(null, blob, title+(payload.include_answers?'_含答案与解析':'')+'.pdf', true)) {
                 window.showToast?.('试卷 PDF 已导出', 'success');
             }
         } catch (error) {

@@ -532,8 +532,9 @@ function choose(){
     root().append(dialog);
     const f=k=>dialog.querySelector('[data-key="'+k+'"],[data-iv-select="'+k+'"]');
     const value=k=>f(k).value;
-    const list=(key,rows,describe)=>{
+    const list=(key,rows,describe,changed)=>{
         const pane=dialog.querySelector('[data-list="'+key+'"]');
+        const previous=selection[key+'Rows'];
         selection[key+'Rows']=rows;
         const selected=selection[key];
         const count=rows.reduce((n,row)=>n+selected.has(row.id),0);
@@ -542,12 +543,19 @@ function choose(){
         action('include').disabled=count===rows.length;
         action('exclude').disabled=!count;
         action('clear').disabled=!selected.size;
+        // Keep focused inputs in place while toggling. The student summaries
+        // also depend on the set of exams, so regenerate those on exam changes.
+        if((key==='exams'||changed==='students') && previous?.length===rows.length
+            && rows.every((row,i)=>row.id===previous[i].id)){
+            for(const input of pane.querySelectorAll('[data-check]'))input.checked=selected.has(input.value);
+            return;
+        }
         const pos=pane.scrollTop;
         pane.innerHTML=rows.map(r=>`<label><input type="checkbox" data-check="${key}" value="${H(r.id)}" ${selection[key].has(r.id)?'checked':''}><span>${describe(r)}</span></label>`).join('')||empty('匹配 0 条');
         pane.scrollTop=pos;
     };
     let linked;
-    const update=()=>{
+    const update=(changed)=>{
         const eWords=tokens(value('searchExam')),sWords=tokens(value('searchStudent'));
         const examRows=data.exams.filter(e=>(!linked || (e.paperState==='current' && linked.has(e.paperKey))) &&
             (!value('year')||e.date.startsWith(value('year')))&&(!value('paper')||nameOf(e)===value('paper'))&&
@@ -559,7 +567,7 @@ function choose(){
             (!value('grade')||s.grade===value('grade'))&&(!value('group')||s.competitionClass===value('group'))&&(!value('class')||s.administrativeClass===value('class'))&&
             (!value('status')||(value('status')==='active')===!!s.isActive)&&match([s.name,s.studentNo,s.grade,s.competitionClass,s.administrativeClass],sWords));
         list('exams',examRows,e=>`<b>${H(e.name)}</b><span>${H(e.date)} · ${H(nameOf(e))} · ${e.byStudent.size} 人</span>`);
-        list('students',studentRows,s=>`<b>${H(s.name)}</b><span>${H([s.grade,s.competitionClass,s.studentNo].filter(Boolean).join(' · '))} · ${eligible.get(s.id)} 场</span>`);
+        list('students',studentRows,s=>`<b>${H(s.name)}</b><span>${H([s.grade,s.competitionClass,s.studentNo].filter(Boolean).join(' · '))} · ${eligible.get(s.id)} 场</span>`,changed);
         const n=[...eligible.keys()].filter(id=>students.has(id)).length;
         dialog.querySelector('#ivPicked').textContent=exams.size+' 场 · '+n+' 人';
         dialog.querySelector('[data-iv=apply]').disabled=!exams.size||!n;
@@ -576,7 +584,7 @@ function choose(){
             const key=e.target.value;
             if(e.target.checked)selection[check].add(key);else selection[check].delete(key);
         }
-        update();
+        update(check);
     };
     dialog.onclick=e=>{
         e.stopPropagation();

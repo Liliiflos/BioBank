@@ -152,6 +152,73 @@ def verify(project):
                           ("2025-01-10", 1))
         check.assertEqual(db.execute("SELECT count(*) FROM library_import_receipts").fetchone(), (1,))
     print("发布包清理、影响预览、个人关联保护、停服锁、回滚、离线更新及关库校验通过")
+    if os.environ.get("TEST_BLOCKS"):
+        verify_live_update(root,rel,loc,paths,package,releases)
+
+
+def verify_live_update(root,rel,loc,paths,package,releases):
+    import uuid
+    from mathbank import live_sync as ls, roster, scores, study_backup
+    with closing(sqlite3.connect(paths.TEACHING_FILE)) as db:
+        db.executescript("DROP TABLE exam_marks; DROP TABLE exam_results; DROP TABLE students;")
+        for mod in (roster,scores,study_backup):
+            mod.ensure_schema(db)
+        db.execute("INSERT INTO students(id,name) VALUES('private','private-student')")
+        db.commit()
+    with closing(sqlite3.connect(paths.DATABASE_FILE)) as db:
+        db.executescript("""UPDATE questions SET content='older content' WHERE id=2;
+          DELETE FROM questions WHERE id=3;
+          INSERT INTO questions(id,content) VALUES(4,'only local');""")
+    mark=loc._marker(root)
+    loc.blocks.flush(root,mark["identity"],force=True)
+    mark.update(status="live",replica=uuid.uuid4().hex,files=loc._stamp(root))
+    loc._replace(root/loc.MARKER,mark)
+    sync=ls.LiveSync(root,mark)
+    paths.USER_SETTINGS_FILE=sync.settings
+    sync.tick()
+    check=TestCase()
+    check.assertTrue(rel.preview(package)["can_apply"])
+    with patch.object(ls.LiveSync,"_collect",side_effect=RuntimeError("rollback")):
+        with check.assertRaisesRegex(RuntimeError,"rollback"):
+            rel.apply(package,version="2026.12.28.1")
+    check.assertEqual(loc.catalog_version(root),"2026.12.16.1")
+    with closing(loc._read(paths.DATABASE_FILE)) as db:
+        check.assertEqual(db.execute("SELECT content FROM questions WHERE id=2").fetchone(),("older content",))
+    with patch.object(ls,"PART_TARGET",10):
+        report=rel.apply(package,version="2026.12.28.1")
+    check.assertEqual(report["changes"],dict(added=1,changed=1,removed=1))
+    check.assertEqual(loc.catalog_version(root),"2026.12.28.1")
+    check.assertEqual(loc._marker(root),mark)
+    peer=root.parent/"第二台设备"
+    shutil.copytree(root,peer)
+    batches=sorted((peer/"changes"/mark["replica"]).glob("*.bbx"))
+    check.assertGreater(len(batches),1)
+    last=batches[-1]
+    raw=last.read_bytes()
+    last.unlink()
+    second=ls.LiveSync(peer,loc._check_clean(peer))
+    second.tick()
+    check.assertGreater(second.pending,0)
+    check.assertEqual(loc.catalog_version(peer),"2026.12.16.1")
+    with second.transaction(False) as db:
+        check.assertEqual(db.execute("SELECT content FROM questions WHERE id=2").fetchone(),("older content",))
+    last.write_bytes(raw)
+    second.tick()
+    check.assertEqual(second.pending,0)
+    check.assertEqual(loc.catalog_version(peer),"2026.12.28.1")
+    for site in [sync,second]:
+        with site.transaction(False) as db:
+            check.assertEqual(db.execute("SELECT id FROM questions ORDER BY id").fetchall(),[(1,),(2,),(3,)])
+            check.assertEqual(db.execute("SELECT content FROM questions WHERE id=2").fetchone(),("new version",))
+            check.assertEqual(db.execute("SELECT title FROM papers").fetchone(),("personal-paper",))
+            check.assertEqual(db.execute("SELECT name FROM students").fetchone(),("private-student",))
+            check.assertEqual(db.execute("SELECT usage_count FROM questions WHERE id=1").fetchone(),(1,))
+    public=rel.create_release(releases)
+    with ZipFile(public) as z:
+        body=z.read("database/BioBank.db")
+        for field in (b'_bb_preferences',b'_bb_dirty',b'private-student',b'personal-paper'):
+            check.assertNotIn(field,body)
+    print("实时同步状态下的题库更新、分段延迟、版本同步和个人数据保护通过")
 
 
 if __name__ == "__main__":

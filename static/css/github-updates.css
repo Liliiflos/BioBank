@@ -31,3 +31,7 @@
     #githubUpdates .gh-product details { grid-column:1 / -1 }
     #githubUpdates .gh-source { flex-direction:column }
 }
+
+#githubUpdates .gh-catalog{grid-column:2/-1;display:inline-flex;gap:7px;align-items:center;width:fit-content;color:var(--camp-accent);font-weight:600}
+#githubUpdates .gh-catalog:hover{text-decoration:underline}
+@container (max-width:640px){#githubUpdates .gh-catalog{grid-column:1/-1}}

@@ -139,3 +139,45 @@
 #retPreview {line-height:1.7}
 @media (max-width:1100px){.gb-ret .ret-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:560px){.gb-ret {padding:12px}.gb-ret .ret-form{grid-template-columns:minmax(0,1fr)}}
+
+/* Cross-exam review sets and persistent access from saved papers. */
+.ret-sources{display:flex;flex-wrap:wrap;gap:8px;max-height:130px;overflow-y:auto;margin:10px 0 16px}
+.ret-sources span{padding:7px 12px;border-radius:8px;background:var(--camp-soft);line-height:1.55}
+.ret-sources b,#retStudentGrid b{color:var(--camp-accent);font-weight:600}
+#retPeople{margin:14px 0;border-top:1px solid var(--camp-edge);padding-top:16px}
+#retPeople input[type=search]{flex:1 1 160px;min-width:120px}
+#retStudentGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,216px),1fr));max-height:255px;overflow-y:auto;gap:6px;padding:2px;margin-top:12px}
+#retStudentGrid label{display:flex;align-items:center;gap:8px;cursor:pointer;border:1px solid var(--camp-edge);padding:8px 10px;border-radius:9px;min-width:0}
+#retStudentGrid label:has(input:checked){background:var(--camp-soft)}
+#retStudentGrid label:focus-within{outline:2px solid var(--camp-accent)}
+#retStudentGrid span{flex:1;font-size:14px}
+#retStudentGrid b{white-space:nowrap;font-size:13px}
+#retStudentGrid input[type=checkbox]{flex:none;margin:0}
+#retRecordTabs,.ret-card-filters,.ret-card-actions,.ret-card-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#retRecordTabs{padding:10px 16px;border-bottom:1px solid var(--camp-edge);gap:4px;flex:none}
+#retRecordTabs button,#retRecords button{display:inline-flex;justify-content:center;align-items:center;font-size:14px;font-weight:600;line-height:1.4;padding:8px 13px;min-height:37px;border-radius:9px;cursor:pointer;color:var(--camp-ink);background:transparent}
+#retRecordTabs button:is([aria-pressed=true],:hover),#retRecords button:hover{background:var(--camp-soft);color:var(--camp-accent)}
+#retRecords button{border:1px solid var(--camp-edge)}
+#retRecords button.ret-main{background:var(--camp-cta);color:white;border-color:transparent}
+#retRecords button.ret-main:hover{filter:brightness(1.1)}
+#retRecords{display:none;flex:1;min-height:0;flex-direction:column}
+.records-list-panel.ret-browsing #retRecords{display:flex}
+#appContentShell .records-list-panel.ret-browsing>:is(.records-filters,#savedPapersListContainer){display:none!important}
+.ret-card-filters{padding:12px 16px}
+#retGroupSearch{flex:1 1 200px;min-width:120px}
+#retGroupStatus{width:auto}
+#retGroupCards .ret-card{padding:18px;gap:14px;font-size:14px;overflow-wrap:anywhere}
+.ret-card summary{cursor:pointer;color:var(--camp-accent);font-weight:600}
+.ret-card details div{margin-top:7px;line-height:1.5}
+.ret-card-actions{border-top:1px solid var(--camp-edge);padding-top:12px;margin-top:auto;gap:8px}
+.ret-card-actions span{margin-right:auto;color:var(--camp-accent);font-weight:600}
+@media(max-width:560px){
+  #retRecordTabs{padding:8px}
+  #retRecordTabs button,#retRecords button{padding:7px 9px}
+  .ret-card-filters{padding:10px;gap:8px}
+  #retGroupSearch{flex-basis:100%}
+  #retGroupCards .ret-card{padding:12px}
+}
+
+#appContentShell #retRecords :is(input[type=search],select){font:inherit;font-size:14px;padding:8px 12px;border:1px solid var(--camp-edge);border-radius:9px;background:var(--camp-surface);color:var(--camp-ink);height:40px}
+#appContentShell #retRecords :is(input[type=search],select):focus{outline:2px solid var(--camp-accent);outline-offset:1px}

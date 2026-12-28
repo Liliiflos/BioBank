@@ -51,6 +51,15 @@ async function open(args={},snapshot=null,forceRefresh=false){
     root.innerHTML=blank('读取成绩…');root.parentElement.scrollTop=0;
     comparison=null;data=null;
     try{
+        if(now.mode==='review'){
+            const {sources,batchId}=now, file=args.file;
+            delete args.file;delete now.file;
+            const title=batchId?'错题卷组合':sources.length>1?'多卷错题组卷':'组错题卷';
+            root.innerHTML=header(title,'',tag('return','返回')+tag('reviewGroups','我的试卷'))+
+                '<section class="gb-panel"><div id="gbBody"></div></section>';
+            return await window.ReviewDesk.mount($('gbBody'),{state,sources,batchId,file,
+                tag,primary,table,line,field,input,select,points,pill,dialog,link,csv});
+        }
         const [list,exam]=await Promise.all([refresh(forceRefresh),now.examId?api(url(now.examId)):null]);
         if(version!==seq)return;
         data=exam;
@@ -104,7 +113,8 @@ function selectionBar(rows,key){
     el.innerHTML='<strong>已选 '+count+(key==='id'?' 份成绩':' 人')+'</strong>'+tag('cancelSelection','取消全选','','link')+
         (state.trash?tag('batch','恢复','restore'):
             tag('insights','学情分析')+(keys.length?tag('paperCompare','考点分析 · '+keys.length+' 卷'):'')+exportButton()+
-            (key==='id'?tag('editMeta','批量编辑'):data.exam.hasItems?primary('reviewSelected','组错题卷'):'')+
+            (key==='id'?tag('editMeta','批量编辑')+primary('reviewExams','组错题卷'):
+                data.exam.hasItems?primary('reviewSelected','组错题卷'):'')+
             tag('batch',key==='id'?'移至回收站':'删除成绩',key==='id'?'remove':'removeStudents','danger'));
 }
 function listPage(){
@@ -1161,6 +1171,15 @@ async function action(name,v){
                 tag('close','取消')+primary('confirm-'+name,label,v));
         }
         case 'close':return closeDialog();
+        case 'reviewGroups':return window.ReviewDesk.showGroups();
+        case 'reviewExams':{
+            const exams=selected(filteredExams());
+            const missing=exams.filter(e=>!e.hasItems || e.paperState!=='current');
+            if(missing.length)return notice('请为以下考试关联当前试卷并导入小题分，或取消勾选。'+missing.map(e=>e.name).join('、'));
+            if(exams.length)Campus.reviews({sources:exams.map(({id,name,date,version,paperKey,itemCount})=>
+                ({id,name,date,version,paperKey,itemCount}))});
+            return;
+        }
         case 'reviewSelected':
             state.reviewIds=v?[v]:pickedOrView().map(s=>s.studentId);
             state.tab='review';return detail();

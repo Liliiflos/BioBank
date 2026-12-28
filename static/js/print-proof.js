@@ -5,6 +5,7 @@
     const current = () => byId('a4PaperPreviewSheet');
     let editing = true, requested = 0, timer, pending, busy = false;
     let lastPage = 0, editTarget, observer, loadForPrint, lastWarm = 0, lastProof;
+    let editScroll = 0, printScroll = 0, resume = null;
     window.addEventListener('beforeprint', () => loadForPrint?.());
     // Give Word a head start during question selection and while loading a saved paper.
     function warm() {
@@ -58,6 +59,8 @@
     function resetView() {
         editing = true;
         lastPage = 0;
+        editScroll = printScroll = 0;
+        resume = null;
         editTarget = null;
         lastProof = null;
         measurements.clear();
@@ -194,11 +197,17 @@
         loadForPrint = () => pages.forEach((_, i) => load(i, true, true));
         next.onclick = () => selectPage(lastPage + 1, true);
         select.onchange = () => selectPage(Number(select.value), true);
-        sheet.querySelector('[data-view=edit]').onclick = () => {
-            editTarget = data.starts?.[lastPage]?.[0]?.[0];
-            change(true);
-        };
-        selectPage(lastPage, lastPage > 0);
+        const position = resume;
+        resume = null;
+        if (position && !editing) {
+            const moved = Math.abs(sheet.scrollTop-position.loading)>1;
+            const scroll = sheet.scrollTop;
+            host.style.minHeight='';
+            selectPage(lastPage);
+            sheet.scrollTop = moved ? scroll : position.top;
+        } else {
+            selectPage(lastPage, lastPage > 0);
+        }
     }
 
     // Word finishes an in-flight print before taking the newest draft. Intermediate keystrokes coalesce.
@@ -236,9 +245,39 @@
 
     function change(value) {
         if (value === editing) return;
-        if (value) warm();
+        const sheet = current();
+        // The switch is sticky within the sheet, below the action row. Preserve
+        // that row's exact visible fraction even while waiting for Word.
+        const top = sheet?.scrollTop || 0;
+        if (value) {
+            warm();
+            if (Math.abs(top - printScroll) > 1) {
+                editScroll = top;
+                if (!editTarget && lastPage > 0) {
+                    const page=sheet.querySelector('.proof-page[data-page="'+lastPage+'"]');
+                    const rect=page?.getBoundingClientRect();
+                    if (rect?.height) {
+                        const y=(sheet.getBoundingClientRect().top+60-rect.top)/rect.height;
+                        const pairs=lastProof?.data.starts?.[lastPage] || [];
+                        editTarget=pairs.filter(pair=>pair[1]<=y+.03).at(-1)?.[0] || pairs[0]?.[0];
+                    }
+                }
+            }
+            printScroll=top;
+            resume=null;
+        } else {
+            if (Math.abs(top-editScroll)>1) printScroll=top;
+            editScroll=top;
+            resume={top:printScroll,loading:printScroll};
+        }
         editing = value;
         window.renderPaperCanvas();
+        const next=current();
+        if (next && sheet!==next) {
+            if (value) next.scrollTop=editScroll;
+            const btn=next.querySelector('.print-switch [aria-pressed=true]');
+            btn?.focus?.({preventScroll:true});
+        }
     }
 
     function mount(sheet, payload) {
@@ -275,7 +314,10 @@
             prepare();
             if (number) requestAnimationFrame(() => {
                 const card = sheet.querySelector('[data-print-number="' + number + '"]');
-                if (card) sheet.scrollTop += card.getBoundingClientRect().top - sheet.getBoundingClientRect().top - 60;
+                if (card && sheet===current() && editing) {
+                    sheet.scrollTop += card.getBoundingClientRect().top - sheet.getBoundingClientRect().top - 60;
+                    editScroll=sheet.scrollTop;
+                }
             });
             return;
         }
@@ -298,6 +340,11 @@
         };
         window.scheduleActiveA4Repagination = refresh;
         refresh(0);
+        if (resume && sheet.clientHeight) {
+            host.style.minHeight=(sheet.clientHeight+resume.top)+'px';
+            sheet.scrollTop=resume.top;
+            resume.loading=sheet.scrollTop;
+        }
     }
     window.PrintProof = {enterWorkspace, warm, prepareCart, mount, detach, toolbar, measuredWidth, get editing() { return editing; }};
 })();

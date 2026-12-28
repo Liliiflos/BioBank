@@ -127,6 +127,40 @@ async function verifyStatsRefresh(page, section) {
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
         await delayedHome(page);
+        if(process.argv.includes('--proof')){
+            await page.setViewportSize({width:1500,height:870});
+            await enter(page,'paper');
+            await page.waitForSelector('.print-switch button');
+            const position=()=>page.evaluate(()=>{
+                const sheet=document.getElementById('a4PaperPreviewSheet');
+                return [sheet.scrollTop, sheet.querySelector('.print-switch').getBoundingClientRect().top,
+                    document.getElementById('paperQuestionStream').scrollTop,
+                    document.getElementById('paperWorkspaceSection').scrollTop];
+            });
+            await page.waitForTimeout(1100);
+            for(const y of [0,930,280,1350]){
+                await page.evaluate(y=>{
+                    document.getElementById('a4PaperPreviewSheet').scrollTop=y;
+                    document.getElementById('paperQuestionStream').scrollTop=500;
+                },y);
+                await page.waitForTimeout(170);
+                const before=await position();
+                assert(Math.abs(before[0]-y)<1,'Use a fixture with at least 10 questions');
+                const compare=async step=>{
+                    const now=await position();
+                    assert(before.every((v,i)=>Math.abs(v-now[i])<=1),step+' '+before+' -> '+now);
+                };
+                await page.click('.print-switch button[data-view=print]');
+                await compare('waiting');
+                await page.waitForSelector('.proof-page[src]',{state:'attached',timeout:85000});
+                await page.waitForTimeout(280);
+                await compare('rendered');
+                await page.click('.print-switch button[data-view=edit]');
+                await page.waitForTimeout(200);
+                await compare('edit');
+            }
+            console.log('Same toolbar, viewport, question list and sheet positions on four paper round trips.');
+        }
         await page.setViewportSize({width:820,height:580});
         await page.click('#themeDropdownBtn');
         await page.waitForTimeout(280);

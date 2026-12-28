@@ -41,7 +41,7 @@
     const metricName = k=>metrics.find(([v])=>k===v)?.[1] || '';
     const inDates = x => (!state.start||x.date>=state.start) && (!state.end||x.date<=state.end);
     const range=x=>inDates(x)&&(!state.examSet||state.examSet.has(x.id));
-    const dateFilter = () => ['start','end'].map((k,i)=>'<input aria-label="'+(i?'结束日期':'起始日期')+'" type="date" data-filter="'+k+'" value="'+h(state[k])+'">').join('<span>至</span>');
+    const dateFilter = () => '<div class="rp-date-range">'+['start','end'].map((k,i)=>'<input aria-label="'+(i?'结束日期':'起始日期')+'" type="date" data-filter="'+k+'" value="'+h(state[k])+'">').join('<span>至</span>')+'</div>';
     const find = id=>state.people.find(s=>s.id===id);
     const history = id=>(state.series.get(id)||[]).filter(range);
     const examsOf = s=>history(s.id).at(-1);
@@ -95,7 +95,9 @@
             const input=e.target;if(input.type!=='checkbox')return;
             const key=input.value;
             if(input.checked)draft.add(key);else draft.delete(key);
-            draw();[...node.querySelectorAll('input')].find(n=>n.value===key)?.focus();
+            const toggle=input.closest('section').querySelector('[data-r=grade-all]');
+            toggle.textContent=JSON.parse(toggle.dataset.id).every(g=>draft.has(g))?'取消全选':'全选';
+            node.querySelector('.rp-grade-count').textContent=draft.size?'已选 '+draft.size+' 个届别':'全部届别';
         });
         draw();
     }
@@ -257,19 +259,28 @@
         if(k==='enrolled')return h(s.grade||'—');
         return '<div class="rp-wrapped">'+h(s[k]||contacts.get(s.id)?.[k]||'—')+'</div>';
     }
-    function rosterTable(people) {
+    function rosterTable(people,stats) {
         const selected=state.checked, students=sorted(people);
-        const actions=selected.size?'<div class="rp-actions"><b>已选 '+selected.size+' 人</b>'+
+        if(selected.size) {
+            const available=new Set(people.map(s=>s.id));
+            for(const key of selected)if(!available.has(key))selected.delete(key);
+        }
+        const actions='<div class="rp-actions rp-student-actions"><b role="status" data-selected-count></b>'+
             button('成长对比','compare-picked','','rp-main','chart-line')+button('学情分析','insights')+button('修改届别与班组','group')+button('设为在读','activate')+button('设为退赛','deactivate')+
-            button('删除','delete','','rp-danger')+button('取消全选','clear')+'</div>':'';
-        const check='<input aria-label="全选筛选结果" type="checkbox" data-check-all '+(students.every(s=>selected.has(s.id))?'checked':'')+'>';
+            button('删除','delete','','rp-danger')+button('取消全选','clear')+'</div>';
+        const bar='<div class="rp-selection-strip">'+stats+actions+'</div>';
+        const check='<input aria-label="全选筛选结果" type="checkbox" data-check-all="'+students.length+'">';
         const columns=allCols.filter(([k])=>visibleCols.has(k));
         const rows=page(students).map(s=>row(['<input aria-label="选中'+h(s.name)+'" type="checkbox" data-check="'+h(s.id)+'" '+(selected.has(s.id)?'checked':'')+'>',
             fmtStudent(s),...columns.map(([k])=>studentCell(s,k)),button('编辑','edit',s.id,'rp-plain','pen')], 'class="'+(selected.has(s.id)?'rp-selected':'')+'"'));
-        return actions+table([check,sort('name','姓名'),...columns.map(([k,label])=>['awardList','stagePath','signal'].includes(k)?label:sort(k,label)),''],rows)+pager(students.length);
+        return bar+table([check,sort('name','姓名'),...columns.map(([k,label])=>['awardList','stagePath','signal'].includes(k)?label:sort(k,label)),''],rows)+pager(students.length);
     }
     function awardTable() {
         const items=awardRows(), byLevel=new Map(), grouped=new Map(), picks=state.awardChecks;
+        if(picks.size) {
+            const available=new Set(items.map(a=>a.key));
+            for(const key of picks)if(!available.has(key))picks.delete(key);
+        }
         for(const a of items){
             byLevel.set(a.level,(byLevel.get(a.level)||0)+1);
             if(!grouped.has(a.student.id))grouped.set(a.student.id,[]);
@@ -279,7 +290,7 @@
         const cards=levels.map(([level,n])=>button(h(level||'其他')+' <b>'+n+'</b>','award-level',level,'rp-medal','medal')).join('');
         const groups=state.awardMode==='people'?[...grouped.values()]:items.map(a=>[a]);
         const tools=choose([['events','逐条记录'],['people','按学生汇总']],'award-mode',state.awardMode)+
-            (picks.size?button('删除 · '+picks.size,'delete-awards','','rp-danger','trash')+button('取消全选','clear-awards'):'');
+            '<div class="rp-award-actions">'+button('<span data-selected-count></span>','delete-awards','','rp-danger','trash')+button('取消全选','clear-awards')+'</div>';
         const field=group=>{
             const a=group[0];
             return ({student:a.student.name,grade:a.grade,group:a.student.competitionClass,year:Math.max(...group.map(v=>v.year||0)),event:a.name,level:a.level,count:group.length})[state.awardSort];
@@ -388,7 +399,8 @@
             const k=Number(btn.dataset.id);
             if(k===0||k===3)chosen.clear();
             if(k!==3)for(const item of k===0?shown.slice(0,5):shown)k===2?chosen.delete(item.id):chosen.add(item.id);
-            draw();
+            for(const input of box.querySelectorAll('input'))input.checked=chosen.has(input.value);
+            summary();
         });
         draw();
     }
@@ -540,14 +552,39 @@
         const active=people.filter(x=>x.isActive);
         const stats='<div class="rp-kpis">'+meters('学生档案',people.length,'address-book')+meters('在读人数',active.length,'user-graduate')+
             meters('有成绩',people.filter(x=>history(x.id).length).length,'chart-simple')+meters('获奖记录',state.tab==='awards'?awardRows().length:awardsOf(people).length,'medal')+'</div>';
-        return stats+(state.tab==='growth'?growthTable(people):state.tab==='compare'?comparison(people):state.tab==='awards'?awardTable():state.tab==='classes'?groupTable(people):rosterTable(people));
+        if(state.tab==='students')return rosterTable(people,stats);
+        return stats+(state.tab==='growth'?growthTable(people):state.tab==='compare'?comparison(people):state.tab==='awards'?awardTable():groupTable(people));
     }
-    function syncSelection(){
-        const all=root().querySelector('[data-check-all]');
-        if(all)all.indeterminate=!all.checked&&state.checked.size>0;
-        if(state.awardChecks.size){
-            for(const check of root().querySelectorAll('[data-awards]:not(:checked)')){
-                check.indeterminate=JSON.parse(check.dataset.awards).some(k=>state.awardChecks.has(k));
+    function syncSelection() {
+        // Retain the actual rows, scroll containers and focused inputs on every toggle.
+        const box=root().querySelector('.rp-contents');
+        if(!box)return;
+        const students=box.querySelector('.rp-selection-strip');
+        const awards=box.querySelector('.rp-award-actions');
+        if(students) {
+            const count=state.checked.size;
+            students.classList.toggle('has-selection',count>0);
+            students.querySelector('[data-selected-count]').textContent='已选 '+count+' 人';
+            const all=box.querySelector('[data-check-all]');
+            if(all) {
+                const total=Number(all.dataset.checkAll);
+                all.checked=count===total;
+                all.indeterminate=count>0 && count<total;
+            }
+            for(const item of box.querySelectorAll('[data-check]')) {
+                item.checked=state.checked.has(item.dataset.check);
+                item.closest('tr').classList.toggle('rp-selected',item.checked);
+            }
+        } else if(awards) {
+            const count=state.awardChecks.size;
+            awards.classList.toggle('has-selection',count>0);
+            awards.querySelector('[data-selected-count]').textContent='删除 · '+count;
+            for(const item of box.querySelectorAll('[data-awards]')) {
+                const keys=JSON.parse(item.dataset.awards);
+                const n=keys.filter(key=>state.awardChecks.has(key)).length;
+                item.checked=n===keys.length;
+                item.indeterminate=n>0 && !item.checked;
+                if(item.closest('tbody'))item.closest('tr').classList.toggle('rp-selected',n>0);
             }
         }
     }
@@ -575,12 +612,17 @@
         return {controls,scroll,grades:[...state.gradeSet],mode:compareMode,compare:[...compareIds],checked:[...state.checked],awards:[...state.awardChecks],lines:[...state.lines],examSet:state.examSet?[...state.examSet]:null};
     }
     let origin;
-    async function open(id='', view=null) {
+    async function open(id='', view=null, compareStudents=null) {
         const token=++generation;
         if(dialog?.open)dialog.close();
         if(state.id!==(id||'')){state.checked.clear();state.awardChecks.clear();state.examSet=null;state.start=state.end='';}
         state.id=id||'';
         contacts.clear();for(const [k] of sensitive)visibleCols.delete(k);
+        if(!view && compareStudents?.length) {
+            compareIds=new Set(compareStudents);
+            state.tab='compare';state.compareView='trend';compareMode='people';
+            resetPage();
+        }
         if(view?.controls){
             for(const k of persisted)state[k]=view.controls[k];
             state.gradeSet=new Set(view.grades||[]);compareMode=view.mode;
@@ -633,12 +675,12 @@
             for(const key of JSON.parse(t.dataset.awards)){
                 if(t.checked)state.awardChecks.add(key);else state.awardChecks.delete(key);
             }
-            render(true);
+            syncSelection();
         }else if(t.dataset.check) {
             if(t.checked)state.checked.add(t.dataset.check);else state.checked.delete(t.dataset.check);
-            render(true);
+            syncSelection();
         }else if(t.hasAttribute('data-check-all')) {
-            state.checked=t.checked?new Set(lists().map(s=>s.id)):new Set();render(true);
+            state.checked=t.checked?new Set(lists().map(s=>s.id)):new Set();syncSelection();
         }
     }
     function modal(title,body,onSubmit,submit='保存') {
@@ -963,11 +1005,23 @@
               case 'compare-view':state.compareView=id;state.page=0;render(true);break;
               case 'heat-text':state.heatText=id;render(true);break;
               case 'mode':compareMode=id;state.page=0;render();break;
-              case 'compare-picked':compareIds=new Set(state.checked);state.tab='compare';state.compareView='trend';compareMode='people';resetPage();render();break;
+              case 'compare-picked':return window.Campus.compareStudents([...state.checked]);
               case 'compare-clear':compareIds.clear();resetPage();render();break;
               case 'metric':state.metric=id;render();break;
               case 'sort':if(state.heatSort){state.heatSort='';}state.desc=state.sort===id?!state.desc:!['name','grade','competitionClass','studentNo','administrativeClass','enrolled','phone','parentPhone','idCard','address','remarks'].includes(id);state.sort=id;state.page=0;render(true);break;
-              case 'page':state.page=Number(id);render(true);root().querySelector('.rp-table')?.scrollIntoView({block:'start'});break;
+              case 'page': {
+                  const left=root().querySelector('.rp-table')?.scrollLeft||0;
+                  state.page=Number(id);render(true);
+                  const table=root().querySelector('.rp-table');
+                  if(table) {
+                      table.scrollLeft=left;
+                      const pane=root().closest('#rosterWorkspaceSection');
+                      if(pane && table.getBoundingClientRect().top<pane.getBoundingClientRect().top) {
+                          pane.scrollTop+=table.getBoundingClientRect().top-pane.getBoundingClientRect().top;
+                      }
+                  }
+                  break;
+              }
               case 'heat':state.heatPage=Number(id);render(true);break;
               case 'contact':await showContact(id);break;
               case 'hide-contact':root().querySelector('.rp-contact').innerHTML=button('联系方式与备注','contact',state.id,'rp-plain','address-card');break;
@@ -975,12 +1029,12 @@
               case 'default-cols':dialog.querySelectorAll('.rp-column-choice input').forEach(t=>t.checked=defaultCols.some(([k])=>k===t.name));break;
               case 'award-mode':state.awardMode=id;state.awardSort='year';state.awardDesc=true;state.page=0;render(true);break;
               case 'award-sort':state.awardDesc=state.awardSort===id?!state.awardDesc:id==='year'||id==='count';state.awardSort=id;state.page=0;render(true);break;
-              case 'clear-awards':state.awardChecks.clear();render(true);break;
+              case 'clear-awards':state.awardChecks.clear();syncSelection();root().querySelector('thead [data-awards]')?.focus({preventScroll:true});break;
               case 'delete-awards':deleteAwards();break;
               case 'awards-of':{const s=find(id);reset();state.query=s.studentNo||s.name;state.tab='awards';render();break;}
               case 'award-level':state.level=state.level===id?'':id;resetPage();render();break;
               case 'reset':reset();render();break;
-              case 'clear':state.checked.clear();render(true);break;
+              case 'clear':state.checked.clear();syncSelection();root().querySelector('[data-check-all]')?.focus({preventScroll:true});break;
               case 'group-list':case 'group-growth':{
                   const s=find(id);state.tab=r==='group-list'?'students':'growth';state.gradeBasis='current';state.gradeSet=new Set([current(s)||'_']);state.group=s.competitionClass||'_';resetPage();render();break;
               }
