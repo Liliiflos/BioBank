@@ -93,6 +93,7 @@
     }
     function save() { flush().catch(() => {}); }
     function put(key, value) {
+        if (value === null ? !values.has(key) : values.get(key) === value) return;
         if (value === null) values.delete(key); else values.set(key, value);
         pending.set(key, value);
         save();

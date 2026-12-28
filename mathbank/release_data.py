@@ -179,9 +179,16 @@ def _assess(archive: Path, tmp: Path, *, installing=False):
         backup._safe_extract(zip_file, tmp / "snapshot", manifest["files"], {member})
     blockers, warnings = [], []
     live=loc.is_live(paths.DATA_ROOT)
-    with closing(loc._read(paths.DATABASE_FILE)) as old, \
+    bank, school = paths.DATABASE_FILE, paths.TEACHING_FILE
+    if not installing:
+        # Assess fingerprints and images on private snapshots. The running UI
+        # can keep writing. Installation rechecks the actual locked library.
+        loc._snapshot(bank, tmp/"current.db")
+        loc._snapshot(school, tmp/"grades.db")
+        bank, school = tmp/"current.db", tmp/"grades.db"
+    with closing(loc._read(bank)) as old, \
             closing(loc._read(tmp / "snapshot" / member)) as new, \
-            closing(loc._read(paths.TEACHING_FILE)) as teach:
+            closing(loc._read(school)) as teach:
         for db in (old, new, teach):
             db.execute("BEGIN")
         old_tables = _schema(old,live=live)
@@ -211,7 +218,7 @@ def _assess(archive: Path, tmp: Path, *, installing=False):
             if hits:
                 examples = "、".join(str(i) for i in sorted(hits)[:5])
                 blockers.append(f"{label}关联的 {len(hits)} 题发生变更，请核对题目编号 {examples}")
-        counts = loc._counts(paths.DATA_ROOT)
+        counts = loc._connection_counts(old, teach)
         counts.update(drafts=drafts, cart=len(cart), linked_sources=len(scores))
         counts["local_images"] = _local_images(old, manifest["files"], blockers, tmp if installing else None)
         changes = dict(added=len(incoming.keys() - current.keys()),

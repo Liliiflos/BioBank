@@ -409,18 +409,23 @@ def _read(path: Path):
     return sqlite3.connect(path.as_uri() + "?mode=ro", timeout=4, uri=True)
 
 
-def _counts(root: Path, *, verify=False):
+def _connection_counts(bank, teaching, *, verify=False):
     result = {}
-    for db, sources in [(BANK, (("questions", "questions"), ("papers", "bio_source_papers"),
-                                ("saved", "papers"))),
-                        (TEACHING, (("students", "students"), ("exams", "exam_results WHERE deleted=0"),
-                                    ("marks", "exam_marks WHERE examId IN (SELECT id FROM exam_results WHERE deleted=0)")))]:
-        with closing(_read(database(root,db))) as conn:
-            if verify and conn.execute("PRAGMA quick_check").fetchone() != ("ok",):
-                raise LocationError(f"数据库完整性检查出现异常 {db}")
-            for key, source in sources:
-                result[key] = conn.execute("SELECT count(*) FROM " + source).fetchone()[0]
+    for db, conn, sources in [
+        (BANK, bank, (("questions","questions"), ("papers","bio_source_papers"), ("saved","papers"))),
+        (TEACHING, teaching, (("students","students"), ("exams","exam_results WHERE deleted=0"),
+                              ("marks","exam_marks WHERE examId IN (SELECT id FROM exam_results WHERE deleted=0)")))
+    ]:
+        if verify and conn.execute("PRAGMA quick_check").fetchone() != ("ok",):
+            raise LocationError(f"数据库完整性检查出现异常 {db}")
+        for key, source in sources:
+            result[key] = conn.execute("SELECT count(*) FROM " + source).fetchone()[0]
     return result
+
+
+def _counts(root: Path, *, verify=False):
+    with closing(_read(database(root,BANK))) as bank, closing(_read(database(root,TEACHING))) as teaching:
+        return _connection_counts(bank, teaching, verify=verify)
 
 
 def _plan(project: Path, active: Path, raw: str, *, verify=True):

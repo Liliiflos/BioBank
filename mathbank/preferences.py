@@ -61,17 +61,23 @@ def update(path, changes, *, initial=False):
         values = read(path)
         if initial and path.exists():
             return
+        delta = {}
         for key, value in changes.items():
             validate(key, value)
+            if (key in values and value is not None and values[key] == value) or (key not in values and value is None):
+                continue
+            delta[key] = value
             if value is None:
                 values.pop(key, None)
             else:
                 values[key] = value
+        if not delta and path.exists():
+            return
         raw = json.dumps(values, ensure_ascii=False, indent=2)
         if len(raw.encode("utf-8")) > LIMIT:
             raise ValueError("设置文件已超过 32 MiB，请整理草稿箱")
         from . import live_sync
-        if not live_sync.save_settings(path,changes):
+        if not live_sync.save_settings(path,delta):
             write_private_text_atomic(path, raw)
 
 

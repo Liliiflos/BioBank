@@ -1,5 +1,8 @@
 """Exercise independent caches and delayed provider replication entirely under a temp dir."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import threading
+import time
 from pathlib import Path
 import json
 import os
@@ -74,6 +77,61 @@ def exchange(a,b):
     send(b,a)
 
 
+def busy_reader(a,b):
+    # Hold a stable snapshot while an unrelated page reads and preferences commit.
+    first_write = threading.Event()
+    put = a.tables["_bb_preferences"].put
+    def signal(*args):
+        put(*args)
+        first_write.set()
+    with ThreadPoolExecutor(max_workers=1) as pool, closing(sqlite3.connect(a.bank)) as reader:
+        reader.execute("BEGIN")
+        reader.execute("SELECT count(*) FROM questions").fetchone()
+        with patch.object(a.tables["_bb_preferences"],"put",side_effect=signal):
+            task=pool.submit(a.settings_update,{"theme-color":"emerald","dark-mode":"true"})
+            try:
+                assert first_write.wait(2)
+                time.sleep(.04)
+                with closing(sqlite3.connect(a.bank,timeout=1)) as fresh:
+                    assert fresh.execute("SELECT count(*) FROM questions").fetchone()[0]==1
+                    assert dict(fresh.execute("SELECT * FROM _bb_preferences"))=={"theme-color":"ocean"}
+                assert not task.done()
+            finally:
+                reader.rollback()
+            task.result(timeout=4)
+    a.tick()
+    attempts = []
+    apply = b._apply
+    first_write.clear()
+    def receive(db,packet):
+        result = apply(db,packet)
+        attempts.append(result)
+        first_write.set()
+        return result
+    remote_before = b.remote
+    with ThreadPoolExecutor(max_workers=1) as pool, closing(sqlite3.connect(b.bank)) as reader:
+        reader.execute("BEGIN")
+        reader.execute("SELECT count(*) FROM questions").fetchone()
+        with patch.object(b,"_apply",side_effect=receive):
+            task = pool.submit(send,a,b)
+            try:
+                assert first_write.wait(3)
+                time.sleep(.25)
+            finally:
+                reader.rollback()
+            task.result(timeout=5)
+    assert len(attempts)>1 and all(attempts) and b.remote==remote_before+1
+    assert loc._json(a.settings)==loc._json(b.settings)=={"theme-color":"emerald","dark-mode":"true"}
+    count=len(list(a.folder.glob("*.bbx")))
+    a.settings_update({"theme-color":"emerald"})
+    a.tick()
+    assert len(list(a.folder.glob("*.bbx")))==count
+    a.settings_update({"theme-color":"ocean","dark-mode":None})
+    exchange(a,b)
+    assert loc._json(a.settings)==loc._json(b.settings)=={"theme-color":"ocean"}
+    print("持有读快照时并发读取、偏好重试、两端一致和重复保存通过")
+
+
 def exercise(tmp):
     ra,rb,rc=[tmp/name for name in ("办公室","家中","新设备")]
     mark=sample(ra)
@@ -144,6 +202,7 @@ def exercise(tmp):
         assert row(s,"SELECT usage_count FROM questions")[0]==2
         assert row(s,"SELECT count(*) FROM papers")[0]==2
     print("发件重试、并行组卷与引用计数通过")
+    busy_reader(a,b)
     a.settings_update({"theme-color":"violet"})
     b.settings_update({"dark-mode":"true"})
     exchange(a,b)

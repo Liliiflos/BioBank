@@ -304,8 +304,8 @@ class LiveSync:
         self._mirror()
 
     @contextmanager
-    def transaction(self, write=True):
-        with closing(sqlite3.connect(self.bank,timeout=12,isolation_level=None)) as db:
+    def transaction(self, write=True, *, timeout=12):
+        with closing(sqlite3.connect(self.bank,timeout=timeout,isolation_level=None)) as db:
             db.execute("ATTACH DATABASE ? AS teaching",(str(self.school),))
             db.execute("ATTACH DATABASE ? AS state",(str(self.state),))
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
@@ -321,10 +321,36 @@ class LiveSync:
             values=dict(db.execute("SELECT key,value FROM _bb_preferences"))
         loc._replace(self.settings,values)
 
+    def _short_write(self, operation):
+        # In rollback-journal mode a waiting COMMIT blocks incoming readers.
+        # Roll back the entire attempt to release PENDING before backing off.
+        # The callback must perform repeatable SQL only, with no external effects.
+        deadline = time.monotonic() + 12
+        delay = .04
+        while True:
+            try:
+                with self.transaction(timeout=.085) as db:
+                    result = operation(db)
+                return result
+            except sqlite3.OperationalError as exc:
+                code = getattr(exc, "sqlite_errorcode", None)
+                busy = (code & 255 in (5,6) if code is not None else
+                        str(exc) in ("database is locked","database table is locked"))
+                if not busy:
+                    raise
+                if time.monotonic() >= deadline:
+                    raise OSError("数据库正在处理其他操作，请稍后重试") from exc
+                time.sleep(delay)
+                delay = min(.24,delay*1.6)
+
     def settings_update(self, changes):
-        with self.transaction() as db:
+        def apply(db):
+            tab = self.tables["_bb_preferences"]
             for k,v in changes.items():
-                self.tables["_bb_preferences"].put(db,[k],None if v is None else dict(key=k,value=v))
+                value = None if v is None else dict(key=k,value=v)
+                if tab.read(db,[k]) != value:
+                    tab.put(db,[k],value)
+        self._short_write(apply)
         self._mirror()
 
     def _drain(self):
@@ -532,9 +558,10 @@ class LiveSync:
                 known=self._seen(db)
                 changed=db.execute("SELECT 1 FROM main._bb_dirty UNION ALL SELECT 1 FROM teaching._bb_dirty LIMIT 1").fetchone()
             if changed:
-                with self.transaction() as db:
+                def collect(db):
                     self._collect(db)
-                    known=self._seen(db)
+                    return self._seen(db)
+                known=self._short_write(collect)
                 self._drain()
             packets=self._incoming(known)
             self.pending=len(packets)
@@ -558,10 +585,13 @@ class LiveSync:
                     parts.append(nxt)
                 if parts[-1].get("more"):
                     continue
-                batch=dict(parts[-1],rows=(row for p in parts for row in self._packet_rows(p)))
-                with self.transaction() as db:
+                def receive(db):
+                    # Each retry reads the complete group again, including rows
+                    # consumed before an earlier commit had to roll back.
+                    batch=dict(parts[-1],rows=(row for p in parts for row in self._packet_rows(p)))
                     self._collect(db)
-                    prefs=self._apply(db,batch)
+                    return self._apply(db,batch)
+                prefs=self._short_write(receive)
                 known[actor]=parts[-1]["n"]
                 self.pending-=len(parts)
                 self.remote+=1

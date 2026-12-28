@@ -18,6 +18,10 @@ async function verify() {
         await page.route('**/*', route => {
             const {pathname} = new URL(route.request().url());
             if (pathname === '/') return route.fulfill({body:fixture,contentType:'text/html'});
+            if (pathname === '/static/uploads/test.png') return route.fulfill({
+                contentType:'image/png',
+                body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+            });
             if (pathname.startsWith('/static/')) return route.fulfill({path:join(root,pathname.slice(8))});
             return route.abort();
         });
@@ -66,7 +70,9 @@ async function verify() {
         assert.match(await preview.textContent(), /2\*3\*4、a\*b\*c、AB\*CD、0\.5\*、.*\*literal\*/);
         assert.equal(await preview.locator('.katex annotation').last().textContent(), 'a*b*c');
         assert.deepEqual(await preview.locator('code').allTextContents(), ['`*code*`','**raw**']);
-        assert.equal(await preview.locator('img').getAttribute('alt'), '*图*');
+        const illustration = preview.locator('img');
+        await illustration.evaluate(img => img.decode());
+        assert.equal(await illustration.getAttribute('alt'), '*图*');
         console.log('OK: MTF options, paper layout, answers, tables and protected text');
     } finally { await browser.close(); }
 }
