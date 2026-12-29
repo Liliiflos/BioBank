@@ -1,0 +1,165 @@
+/* A shared work surface for list, dashboard and split-pane layouts. */
+@media screen {
+  #appContentShell {
+    --page-inline:var(--md-inset);
+    --page-top:8px;
+    --page-gap:16px;
+    --control-height:40px;
+    --control-edge:color-mix(in srgb,var(--md-sys-color-outline) 65%,var(--study-panel));
+    --control-hover:color-mix(in srgb,var(--study-accent) 10%,var(--study-panel));
+  }
+  #appContentShell>main>[id$="WorkspaceSection"] {
+    box-sizing:border-box;
+    width:100%; max-width:none;
+    scrollbar-gutter:stable;
+    scrollbar-width:thin;
+  }
+  #appContentShell :is(#dashboardWorkspaceSection .home-shell,#originalsWorkspaceSection:not(.ph-focus)>.bio-workspace-content,
+    #analysisWorkspaceSection>.analysis-shell,#importWorkspaceSection .md-import-layout,#insightsView,#resultsView,#rosterView .rp-wrap,
+    #statsWorkspaceSection>.bio-workspace-content,#statsWorkspaceSection>.workspace-context-heading) {
+    box-sizing:border-box;
+    width:100%;max-width:none;margin-inline:0;
+    padding-inline:var(--page-inline)!important;
+    padding-top:var(--page-top)!important;
+  }
+  #appContentShell #statsWorkspaceSection>.bio-workspace-content {padding-top:0!important}
+  #appContentShell #statsWorkspaceSection>.workspace-context-heading {padding-bottom:0!important}
+  #appContentShell>main>:is(#bankWorkspaceSection,#paperWorkspaceSection,#recordsWorkspaceSection,#exportWorkspaceSection,#settingsWorkspaceSection) {
+    padding-inline:var(--page-inline)!important;
+    padding-top:var(--page-top)!important;
+  }
+  #appContentShell :is(#exportView,#dataLocationView,#paperWorkspaceSection .paper-studio-frame,#recordsWorkspaceSection .records-workspace-shell) {
+    width:100%;max-width:none;margin-inline:0;
+  }
+  #appContentShell #bankWorkspaceSection .bank-controls {margin-inline:0}
+  #appContentShell #appNavPrimary,#appContentShell>header.glass-panel:first-of-type {box-shadow:none!important}
+  #appContentShell>header.glass-panel:first-of-type {
+    position:relative;
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,min(36vw,580px)) minmax(0,1fr);
+    padding-inline:var(--page-inline);
+    background:var(--study-canvas)!important;
+  }
+  #appContentShell>header.glass-panel #mdFind {width:100%;height:46px}
+  #appContentShell>header.glass-panel #headerUtilityActions {justify-self:end;flex-shrink:0}
+  #appContentShell>header.glass-panel #headerUtilityActions>div {background:none!important;border:0!important;padding:0!important;box-shadow:none!important}
+  #appContentShell #headerUtilityActions :is(#darkModeBtn,#themeDropdownBtn) {color:var(--study-ink)!important}
+  #appContentShell>header.glass-panel #studioPageTitle {padding-left:0}
+  #appContentShell>header.glass-panel #liveIndicator {max-width:10em;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+  #appContentShell #mdFind kbd {font-weight:500}
+  #appContentShell #rosterView .rp-actions.rp-views {
+    background:none;color:var(--study-muted);gap:12px 20px;
+    padding:0;margin:0 0 16px;border:0;border-radius:0;box-shadow:none;
+    flex-wrap:wrap;align-items:center
+  }
+  #appContentShell #rosterView .rp-actions.rp-views select {
+    border:1px solid var(--control-edge);border-radius:10px;
+    min-height:var(--control-height);padding-inline:12px;font:500 14px/20px var(--md-font);
+    color:var(--study-ink)!important;background-color:var(--study-panel)!important
+  }
+  #appContentShell #rosterView .rp-views .rp-exam-count {font-size:14px;font-variant-numeric:tabular-nums}
+  #appContentShell #rosterView .rp-views>button {min-height:var(--control-height);margin:0}
+  #appContentShell #rosterView .rp-views>button+button {margin-inline-start:-12px}
+  #appContentShell #paperQuestionStreamTop .md-segments>button span {
+    font:500 14px/20px var(--md-font);color:inherit;font-variant-numeric:tabular-nums
+  }
+  /* One continuous outline and a solid selected surface, including in dark schemes.
+     Mode tabs with their own page-level indicator keep that indicator. */
+  #appContentShell :is(#bankWorkspaceSection,#paperWorkspaceSection,#analysisWorkspaceSection,#rosterView,#recordsWorkspaceSection,#dashboardWorkspaceSection,#originalsWorkspaceSection)
+    :is(.md-segments,.paper-pane-layout,.print-switch [role=group],.record-view,.md-options,.ph-tabs,.an-tabs,.bank-sidebar-tabs .glass-tab) {
+    padding:0!important;margin-block:0;border:0!important;
+    box-shadow:none!important;background:none!important;
+    max-width:100%;gap:0!important;align-items:stretch;border-radius:40px;
+    flex-wrap:nowrap;isolation:isolate;
+    & > button:not([hidden]) {
+      min-height:var(--control-height);height:auto;min-width:0;box-sizing:border-box;
+      white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;
+      margin:0!important;padding:6px 16px;gap:6px;
+      font:500 14px/20px var(--md-font)!important;letter-spacing:0;
+      color:var(--study-ink)!important;background:var(--study-panel)!important;
+      border:1px solid var(--control-edge)!important;border-radius:0!important;
+      box-shadow:none!important;transform:none!important;
+      transition:background-color .15s var(--md-motion),color .15s var(--md-motion);
+    }
+    & > button:not(:first-child) {
+      margin-inline-start:-1px!important
+    }
+    & > button:first-child {
+      border-start-start-radius:24px!important;border-end-start-radius:24px!important
+    }
+    & > button:last-child {
+      border-start-end-radius:24px!important;border-end-end-radius:24px!important
+    }
+    & > button:hover:enabled {
+      background:var(--control-hover)!important
+    }
+    & > button:is([aria-pressed=true],[aria-selected=true],[aria-current=true],.is-picked,.active,.active-green) {
+      background:var(--md-sys-color-primary)!important;border-color:var(--md-sys-color-primary)!important;
+      color:var(--md-sys-color-on-primary)!important;font-weight:600!important;z-index:1;position:relative;
+      --symbol-fill:1;
+    }
+  }
+  #appContentShell :is(.md-segments,.paper-pane-layout,.print-switch [role=group],.record-view,.md-options,.ph-tabs,.an-tabs,.bank-sidebar-tabs .glass-tab)>button i {color:inherit!important}
+  #appContentShell :is(.md-segments,.md-options)>button::before {
+    content:"check";display:inline-block;font:18px/1 "Material Symbols Outlined";
+    position:absolute;left:7px;visibility:hidden;
+  }
+  #appContentShell :is(#paperWorkspaceSection,#rosterView,#dashboardWorkspaceSection)
+    :is(.md-segments,.md-options)>button[aria-pressed=true]::before {
+    content:"check";font:18px/1 "Material Symbols Outlined";visibility:visible;margin:0;width:18px;color:inherit
+  }
+  #appContentShell :is(#paperWorkspaceSection,#recordsWorkspaceSection) :is(.paper-pane-layout,.record-view)>button:enabled {
+    padding:6px 11px;min-width:40px
+  }
+  #appContentShell :is(.md-segments,.paper-pane-layout,.print-switch [role=group],.record-view,.md-options,.ph-tabs,.an-tabs,.bank-sidebar-tabs .glass-tab)>button:focus-visible {
+    outline-offset:3px;z-index:3
+  }
+  #appContentShell #paperQuestionStreamTop {gap:12px;align-items:center}
+  #appContentShell #paperQuestionStreamTop>.md-segments {flex:none;max-width:100%}
+  #appContentShell #originalsWorkspaceSection #phScope {width:max-content;display:flex}
+  #appContentShell #bankWorkspaceSection .bank-sidebar-tabs .glass-tab>button:not([hidden]) {padding-inline:12px}
+  #appContentShell #bankWorkspaceSection .bank-sidebar-tabs .glass-tab>button>span {margin:0}
+  @container report (max-width:520px) {
+    #appContentShell #analysisWorkspaceSection #anDimensions.an-tabs {
+      display:flex;flex-wrap:wrap;gap:6px!important;border-radius:0;overflow:visible;
+    }
+    #appContentShell #analysisWorkspaceSection #anDimensions.an-tabs>button:not([hidden]){
+      border-radius:20px!important;flex:1 0 auto;margin:0!important;padding-inline:10px;
+    }
+  }
+}
+@media screen and (max-width:1260px){
+  #appContentShell>header.glass-panel:first-of-type {display:flex;gap:12px}
+  #appContentShell>header.glass-panel #mdFind {width:min(340px,36vw)}
+  #appContentShell #rosterView .rp-actions.rp-views {gap:12px}
+  #appContentShell #rosterView .rp-views>button+button {margin-inline-start:-4px}
+}
+@media screen and (max-width:900px) {
+  #appContentShell>header.glass-panel #mdFind{margin-inline-start:auto;width:40px;height:40px}
+  #appContentShell>header.glass-panel:first-of-type {padding-inline:12px;gap:4px}
+}
+@media screen and (max-width:760px) {
+  #appContentShell :is(#rosterView,#paperWorkspaceSection,#dashboardWorkspaceSection,#originalsWorkspaceSection,#analysisWorkspaceSection)
+     :is(.md-segments,.md-options,.ph-tabs,.an-tabs)>button:not([hidden]) {padding-inline:10px}
+  #appContentShell #rosterView .rp-actions.rp-views .rp-switch {max-width:100%}
+  #appContentShell #rosterView .rp-actions.rp-views .rp-switch button {flex:1 1 auto}
+  #appContentShell #rosterView .rp-actions.rp-views>select {max-width:100%}
+}
+@media screen and (max-width:460px){
+  #appContentShell>header.glass-panel:first-of-type {padding-inline:6px;gap:2px}
+  #appContentShell :is(#paperWorkspaceSection,#rosterView,#dashboardWorkspaceSection,#originalsWorkspaceSection,#analysisWorkspaceSection)
+    :is(.md-segments,.md-options,.ph-tabs,.an-tabs)>button:not([hidden]){font-size:13px!important;padding-inline:8px;gap:4px}
+  #appContentShell :is(#paperWorkspaceSection,#rosterView,#dashboardWorkspaceSection) :is(.md-segments,.md-options)>button::before {display:none!important}
+}
+@media (pointer:coarse){#appContentShell{--control-height:46px}}
+
+/* Leave the text and neighboring hit targets stationary when a check moves. */
+@media screen and (min-width:461px) {
+  #appContentShell :is(#paperWorkspaceSection,#rosterView,#dashboardWorkspaceSection)
+    :is(.md-segments,.md-options)>button[aria-pressed]:not([hidden]) {
+    position:relative;padding-inline:22px;
+  }
+  #appContentShell :is(#paperWorkspaceSection,#rosterView,#dashboardWorkspaceSection)
+    :is(.md-segments,.md-options)>button[aria-pressed=true]:not([hidden]) {
+    padding-inline:29px 15px;
+  }
+}

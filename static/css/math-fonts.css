@@ -13,7 +13,7 @@
     font-size: 1em;
 }
 
-/* 将试卷字体限制在纸面内，左栏、题目编辑器和原卷库继续使用题库字体。 */
+/* 将试卷字体限制在纸面内，左栏、题目编辑器和试卷管理继续使用题库字体。 */
 #a4PaperPreviewSheet .katex {
     --formula-font: var(--paper-math-font, "Cambria Math"), "Noto Sans Math",
         KaTeX_Main, var(--paper-body-font, SimSun), serif;

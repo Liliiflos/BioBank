@@ -70,7 +70,6 @@
 #paperWorkspaceSection #paperQuestionStream .paper-cart-action.is-selected {background:var(--pw-panel)!important;color:var(--pw-action)!important}
 #paperWorkspaceSection #paperQuestionStream .bio-usage {padding:0;min-height:28px}
 #paperWorkspaceSection #paperQuestionStream #paperQuestionStreamTop>div:first-child {background:none}
-#paperWorkspaceSection #paperQuestionStream #paperQuestionStreamTop button[aria-pressed=true] {background:var(--pw-selected)!important;color:var(--pw-active)!important}
 #paperWorkspaceSection .paper-split-resizer-grip {height:64px;width:4px;border-radius:4px;background:var(--md-sys-color-outline-variant)}
 #appContentShell #paperWorkspaceSection .paper-preview-heading {padding:12px 20px 0;min-height:32px}
 #paperWorkspaceSection .paper-preview-heading strong {font-size:16px;line-height:24px;font-weight:600}

@@ -20,19 +20,6 @@
 }
 /* The question list keeps actions above the fold at narrow splitter widths. */
 #appContentShell #bankWorkspaceSection .bank-management-header { padding:8px 12px; gap:12px }
-#appContentShell #bankWorkspaceSection .bank-sidebar-tabs .glass-tab,
-#appContentShell #originalsWorkspaceSection #phScope {
-    display:flex; align-items:center; gap:4px; background:var(--lib-low);
-    padding:4px; border:0; border-radius:24px; box-shadow:none;
-}
-#appContentShell #bankWorkspaceSection .bank-sidebar-tabs button,
-#appContentShell #originalsWorkspaceSection #phScope button {
-    background:transparent!important; margin:0; border:0!important; border-radius:22px;
-    box-shadow:none!important; min-height:36px; padding:0 12px; font-size:14px;
-    color:var(--lib-sub)!important; font-weight:500;
-}
-#appContentShell #bankWorkspaceSection .bank-sidebar-tabs button:is(.active,.active-green),
-#appContentShell #originalsWorkspaceSection #phScope button[aria-pressed=true],
 #appContentShell #bankWorkspaceSection #bankCompact[aria-pressed=true],
 #appContentShell #originalsWorkspaceSection #phFocus[aria-pressed=true] {
     background:var(--lib-selected)!important; color:var(--lib-on-selected)!important;
@@ -172,8 +159,6 @@
     #appContentShell #originalsWorkspaceSection #bioPaperDetail .ph-toolbar select {order:-1;flex-basis:100%;max-width:none}
     #appContentShell #originalsWorkspaceSection #bioPaperDetail .ph-links > button {min-width:max-content;white-space:nowrap;flex-shrink:0}
     #appContentShell #originalsWorkspaceSection #phFocus {margin-inline-start:auto}
-    #appContentShell #originalsWorkspaceSection #phScope {flex-wrap:wrap; border-radius:16px}
-    #appContentShell #originalsWorkspaceSection #phScope button {padding-inline:8px; font-size:13px}
     #appContentShell #originalsWorkspaceSection #bioPapersForm .ph-head .archive-filter-actions button {padding-inline:8px}
 }
 /* Import destinations and task area, independent from the file queue. */
@@ -271,3 +256,18 @@
     background:var(--lib-low)!important; border:none; border-radius:12px; min-height:40px;
     color:var(--lib-ink)!important;
 }
+
+/* A direct exit remains in the search field while the filtered list is visible. */
+#appContentShell #bankWorkspaceSection .bank-search-row:has(#bankShowAll:not([hidden])) #searchInput {padding-inline-end:96px!important}
+#appContentShell #bankWorkspaceSection #bankShowAll:not([hidden]) {
+    position:absolute;right:4px;top:50%;transform:translateY(-50%);padding:0 12px;
+    border:0;border-radius:24px;min-height:36px;white-space:nowrap;
+    font:550 14px/20px var(--md-font);background:var(--md-sys-color-primary);color:var(--md-sys-color-on-primary)
+}
+#appContentShell #bankWorkspaceSection #bankShowAll:hover {background:color-mix(in srgb,var(--md-sys-color-primary) 92%,var(--md-sys-color-on-primary))}
+#appContentShell #paperWorkspaceSection .paper-resource-heading button.paper-bank-jump {
+    display:inline-flex;align-items:center;gap:2px;min-height:32px;padding:0 4px;margin-left:-4px;
+    font:550 14px/20px var(--md-font);color:var(--md-sys-color-primary);border:0;border-radius:8px;background:transparent
+}
+#appContentShell #paperWorkspaceSection .paper-resource-heading button.paper-bank-jump:hover {background:var(--md-hover)}
+#appContentShell #paperWorkspaceSection .paper-resource-heading button.paper-bank-jump i {font-size:17px}

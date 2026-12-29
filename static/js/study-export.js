@@ -7,7 +7,7 @@ const $=id=>view.querySelector('#'+id);
 const icon=n=>'<i aria-hidden="true" class="fa-solid fa-'+n+'"></i>';
 const btn=(action,title,kind='',val='')=>`<button type="button" class="ot-btn ${kind}" data-ot="${action}" data-key="${h(val)}">${title}</button>`;
 const nice=name=>String(name||'BioBank').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').trim().slice(0,102);
-const modules={dashboard:'工作台',results:'成绩分析',roster:'学生档案',insights:'学情分析',analysis:'考点分析',originals:'原卷库',records:'我的试卷',paper:'选题组卷',bank:'题库管理'};
+const modules={dashboard:'工作台',results:'成绩分析',roster:'学生档案',insights:'学情分析',analysis:'考点分析',originals:'试卷管理',records:'我的试卷',paper:'选题组卷',bank:'题目管理'};
 const formats={xlsx:['Excel','file-excel'],csv:['CSV','file-csv'],html:['离线报告','file-lines'],png:['图片','image'],zip:['组合包','box-archive']};
 let model={},ticket=0,busy=false;
 const summary=info=>'<span class="ot-meta">'+h(info)+'</span>';

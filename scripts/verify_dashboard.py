@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 from unittest.mock import patch
 
-from mathbank import roster, scores
+from mathbank import __version__, roster, scores
 from mathbank.asset_lifecycle import version_assets
 
 
@@ -48,6 +48,7 @@ def verify_urls(path):
     assert version_assets(template, path) != html
     static = Path(__file__).resolve().parents[1] / "static"
     index = (static / "index.html").read_text("utf8")
+    assert f'data-ui-version="{__version__}"' in index
     assert "tailwind.min.js" not in index and "/static/css/utilities.css" in index
     styles = (static / "css" / "utilities.css").read_text("utf8")
     assert all(f".grid-cols-{i}" in styles for i in range(1, 7))

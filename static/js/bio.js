@@ -544,7 +544,7 @@
 
     function openBank(initial) {
         byId('searchInput').value = '';
-        selectWorkspace('bank', '题库管理');
+        selectWorkspace('bank', '题目管理');
         window.clearBankFilters(initial);
         if (activeSidebarTab !== 'bank') switchSidebarTab('bank');
     }
@@ -588,11 +588,7 @@
 
     function openCandidate(id) {
         byId('bioDuplicateDialog').close();
-        checkAndSwitch(() => {
-            if (document.body.dataset.workspace !== 'bank') selectWorkspace('bank', '题库管理');
-            if (activeSidebarTab !== 'bank') switchSidebarTab('bank');
-            selectQuestion({id});
-        });
+        locateQuestion({id});
     }
 
     // Preserve option labels from each source while pairing the same choice across papers.
@@ -1130,7 +1126,8 @@
             presets.append(preset);
             return preset;
         });
-        source.parentElement.append(presets);
+        presets.setAttribute('role', 'group');
+        presets.setAttribute('aria-label', '常用来源');
         refreshSourcePresets = () => {
             const name = source.value.trim();
             const original = editorOrigin?.source === name ? editorOrigin : name;
@@ -1165,6 +1162,7 @@
             field.append(label, input);
             row.append(field);
         }
+        row.append(presets);
         source.addEventListener('change', () => {
             const match = source.value.match(/(?:^|\D)((?:19|20|21)\d{2})(?!\d)/);
             if (match && !byId('editSourceYear').value) {
@@ -1221,7 +1219,7 @@
         };
         focusEditorTopicPicker = picker.focus;
         role.addEventListener('change', refreshEditorTopicPicker);
-        controls.append(...picker.fields, picker.details, roleLabel, add);
+        controls.append(...picker.fields, roleLabel, add, picker.details);
         host.replaceChildren(heading, constraint, list, historical, controls);
         renderEditorTopicChips();
         refreshEditorTopicPicker();
@@ -1704,6 +1702,8 @@
         const head = node('div', '', 'ph-head');
         const scope = node('div', '', 'ph-tabs');
         scope.id = 'phScope';
+        scope.setAttribute('role', 'group');
+        scope.setAttribute('aria-label', '试卷范围');
         for (const [id, label] of scopeLabels) {
             const b = button(label, () => { setScope(id); reload(); });
             b.dataset.scope = id;
@@ -2168,7 +2168,7 @@
             refreshStars();
             if (!rows.length) {
                 const empty = node('div','','ph-empty');
-                empty.append(icon('folder-open'), node('strong', data.total ? '匹配原卷 0 份' : '原卷库为空'),
+                empty.append(icon('folder-open'), node('strong', data.total ? '匹配原卷 0 份' : '待导入原卷'),
                     button(data.total ? '重置' : '导入试卷', () => data.total ? byId('bioPapersReset').click() : window.Campus.importPage('paper')));
                 list.append(empty);
             }
@@ -2213,25 +2213,29 @@
         }
     }
 
-    // Searches use the current display number. The detail request uses the stable row ID.
+    // Both panes use the stable ID. The list API finds the target page in its live sort order.
     let lastLocation = 0;
     async function locateQuestion(q, source) {
         const request = ++lastLocation;
         const workspace = document.body.dataset.workspace;
         const id = Number(q.id);
         try {
-            const seq = Number(q.seq_num || (await getJson('/api/questions/' + id)).seq_num);
+            if (!Number.isSafeInteger(id) || id < 1) return;
             const current = () => request === lastLocation && workspace === document.body.dataset.workspace &&
                 (!source || source.isConnected);
             if (!current()) return;
             let proceed = false;
             await window.checkAndSwitch(() => { proceed = true; });
             if (!current() || !proceed) return;
-            selectWorkspace('bank', '题库管理');
-            window.clearBankFilters({}, seq ? '#' + seq : '');
-            if (activeSidebarTab !== 'bank') switchSidebarTab('bank');
-            const selected = await window.selectQuestion({id}, {silent:true});
-            if (request === lastLocation && document.body.dataset.workspace === 'bank') window.showBankDetail?.();
+            if (workspace === 'bank') window.closeBankFilterPopover?.(false);
+            else selectWorkspace('bank', '题目管理');
+            const [selected] = await Promise.all([
+                window.selectQuestion({id}, {silent:true}),
+                window.clearBankFilters({}, '', '', id),
+            ]);
+            if (selected?.id === id && request === lastLocation && document.body.dataset.workspace === 'bank') {
+                window.showBankDetail?.();
+            }
             return selected;
         } catch (error) {
             if (request === lastLocation) showToast(error.message, 'error');
@@ -2245,7 +2249,7 @@
         const heading = node('div', '', 'ph-question-heading');
         heading.append(node('h3', metadata.filter(Boolean).join(' · ')));
         if (q.id) {
-            const locate = button('在题库中查看', async () => {
+            const locate = button('在题目管理中查看', async () => {
                 locate.disabled = true;
                 try {
                     await locateQuestion(q, locate);
@@ -2307,7 +2311,7 @@
         requestedQuestion = target && questionId != null ? {paper:target, id:String(questionId)} : null;
         if (target && !archiveMatches.has(target)) resetArchiveFilters();
         if (target) byId('originalsWorkspaceSection').scrollTop = 0;
-        if (document.body.dataset.workspace !== 'originals') return selectWorkspace('originals', '原卷库');
+        if (document.body.dataset.workspace !== 'originals') return selectWorkspace('originals', '试卷管理');
         return loadPapers();
     }
 

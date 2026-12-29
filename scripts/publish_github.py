@@ -58,6 +58,8 @@ def signed_program(source: Path, dest: Path, notes: str, *, bridge_target: Path 
     with zipfile.ZipFile(source) as package:
         manifest=json.loads(package.read(PREFIX+MANIFEST))
         require(manifest["app_version"]==__version__, "请核对程序清单版本")
+        require(f'data-ui-version="{__version__}"'.encode() in package.read(PREFIX+"static/index.html"),
+                "请核对网页版本与程序版本")
         if __version__==BRIDGE_RELEASE:
             bridge_target=bridge_target or dest.parent/"installer.zip"
             require(source.resolve()!=bridge_target.resolve(), "请单独指定兼容安装包路径")

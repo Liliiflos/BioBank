@@ -40,7 +40,6 @@
 #appNavigation { background:var(--study-panel); box-shadow:none; border-color:var(--study-line) }
 #appNavigation .app-nav-logo { background:transparent; box-shadow:none; border-radius:0 }
 #appNavigation .biobank-emblem, #appLogoMark .biobank-emblem { display:block; object-fit:contain }
-.dark .biobank-emblem { filter:invert(1) }
 #appNavigation .app-nav-brand { border:0 }
 #appNavigation .app-nav-brand strong { font-size:20px; color:var(--study-ink) }
 #appNavigation .app-nav-brand small { color:var(--study-muted); font-size:11px; font-weight:500 }
@@ -52,11 +51,6 @@
 #appNavigation .app-nav-danger:hover { color:#c85639 }
 #appContentShell #headerUtilityActions { gap:9px }
 #appContentShell #headerUtilityActions > * { margin:0 }
-#appContentShell #headerUtilityActions > .studio-cart {
-    background:var(--study-gentle); color:var(--study-accent); padding:7px 13px; font-size:13px;
-    font-weight:650; border-radius:9px; display:inline-flex; align-items:center; gap:7px; white-space:nowrap
-}
-.studio-cart b { color:white; border-radius:20px; background:var(--study-primary); min-width:20px; font-size:12px; padding:0 4px }
 #appContentShell :is(.glass-btn,.glass-input,.glass-btn-primary) { border-radius:9px; box-shadow:none }
 #appContentShell .glass-btn-primary { background:var(--study-primary); color:white; border-color:transparent }
 #appContentShell .glass-btn-primary:hover { background:rgb(var(--brand-700-rgb)) }
@@ -215,7 +209,6 @@
     #appNavigation #appNavPrimary { display:grid!important; grid-template-columns:repeat(5,minmax(0,1fr)) }
     #appNavigation .app-nav-item { font-size:11px; padding:4px 0; gap:4px }
     #appContentShell > header.glass-panel { padding:0 12px }
-    #appContentShell #headerUtilityActions > .studio-cart { width:auto!important; padding:6px 9px; gap:4px; font-size:12px }
     .home-metrics { grid-template-columns:repeat(2,minmax(0,1fr)) }
     .home-heading { gap:10px }
     .home-heading button { font-size:13px; padding:8px 12px }

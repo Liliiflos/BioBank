@@ -68,6 +68,8 @@
     <link rel="stylesheet" href="/static/css/md-library.css">
     <link rel="stylesheet" href="/static/css/md-paper.css">
     <link rel="stylesheet" href="/static/css/md-teaching.css">
+    <link rel="stylesheet" href="/static/css/md-editor.css">
+    <link rel="stylesheet" href="/static/css/md-layout.css">
 </head>
 <body class="h-screen overflow-hidden text-slate-800 font-sans antialiased flex">
 
@@ -77,7 +79,7 @@
         <div class="app-nav-brand">
             <button type="button" id="mdRail" aria-label="收起导航" aria-controls="appNavigation" aria-expanded="true"><i class="md-icon" aria-hidden="true">menu</i></button>
             <span class="app-nav-logo" aria-hidden="true">
-                <img class="biobank-emblem" src="/static/favicon.png" width="38" height="38" alt="">
+                <svg class="biobank-emblem" viewBox="0 0 64 64" aria-hidden="true"><path id="brandLeaf" fill="currentColor" fill-rule="evenodd" d="M14 14Q14 10 18 10H33C48 10 53 24 43 30C57 36 51 54 35 54H18Q14 54 14 50Z M23 28H32C41 28 41 18 32 18H23Z M23 45L34 39L26 47C37 48 42 44 43 35C33 34 24 34 23 45Z"/></svg>
             </span>
             <span class="app-nav-brand-copy">
                 <strong>BioBank</strong>
@@ -90,17 +92,13 @@
                 <span>工作台</span>
             </button>
             <div class="app-nav-section-label">试题资源</div>
-            <button type="button" id="appNavBank" class="app-nav-item" data-app-nav-target="bank" onclick="selectWorkspace('bank', '题库管理')">
+            <button type="button" id="appNavBank" class="app-nav-item" data-app-nav-target="bank" onclick="selectWorkspace('bank', '题目管理')">
                 <i class="fa-solid fa-database" aria-hidden="true"></i>
-                <span>题库管理</span>
+                <span>题目管理</span>
             </button>
-            <button type="button" id="appNavImport" class="app-nav-item" data-app-nav-target="import" onclick="selectWorkspace('import', '导入中心')">
-                <i class="fa-solid fa-file-import" aria-hidden="true"></i>
-                <span>导入中心</span>
-            </button>
-            <button type="button" id="appNavOriginals" class="app-nav-item" data-app-nav-target="originals" onclick="selectWorkspace('originals', '原卷库')">
+            <button type="button" id="appNavOriginals" class="app-nav-item" data-app-nav-target="originals" onclick="selectWorkspace('originals', '试卷管理')">
                 <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
-                <span>原卷库</span>
+                <span>试卷管理</span>
             </button>
             <div class="app-nav-section-label">试卷研究</div>
             <button type="button" id="appNavAnalysis" class="app-nav-item" data-app-nav-target="analysis" onclick="selectWorkspace('analysis', '考点分析')">
@@ -131,6 +129,10 @@
         <div class="app-nav-spacer"></div>
         <div class="app-nav-section-label app-nav-utility-label">工具</div>
         <div class="app-nav-utilities">
+            <button type="button" id="appNavImport" class="app-nav-item app-nav-utility" data-app-nav-target="import" onclick="selectWorkspace('import', '导入中心')">
+                <i class="fa-solid fa-file-import" aria-hidden="true"></i>
+                <span>导入中心</span>
+            </button>
             <button type="button" class="app-nav-item app-nav-utility" id="appNavExport" data-app-nav-target="export" onclick="ExportCenter.open()">
                 <i class="fa-solid fa-file-export"></i><span>导出中心</span>
             </button>
@@ -159,7 +161,7 @@
             <strong id="studioPageTitle">工作台</strong>
             <button type="button" id="liveIndicator" hidden></button>
             <div id="appLogoMark" class="shrink-0 items-center justify-center">
-                <img class="biobank-emblem" src="/static/favicon.png" width="30" height="30" alt="BioBank">
+                <svg class="biobank-emblem" viewBox="0 0 64 64" aria-hidden="true"><use href="#brandLeaf"/></svg>
             </div>
             <div class="relative" id="workspaceDropdownContainer">
                 <div onclick="toggleWorkspaceDropdown(event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleWorkspaceDropdown(event)}" id="workspaceDropdownBtn" role="button" tabindex="0" aria-label="切换页面" aria-haspopup="menu" aria-expanded="false" class="group cursor-pointer rounded-xl px-2 py-1 -mx-2 hover:bg-slate-200/50 dark:hover:bg-slate-800/60 active:scale-95 transition-all" title="切换页面">
@@ -180,11 +182,6 @@
             <i class="md-icon" aria-hidden="true">search</i><span>搜索功能、试卷或试题编号</span><kbd>Ctrl K</kbd>
         </button>
         <div id="headerUtilityActions" class="flex items-center space-x-4">
-            <button type="button" class="ex-header" aria-label="导出中心" title="导出中心" onclick="ExportCenter.open()"><i class="fa-solid fa-download"></i><span>导出中心</span></button>
-            <button type="button" class="studio-cart" aria-label="试题篮" title="试题篮" onclick="Campus.cart()"><i class="fa-solid fa-basket-shopping"></i> 试题篮 <b class="paper-cart-badge">0</b></button>
-            <!-- Connection Status -->
-            
-
             <!-- Theme Toggle and Palette Controls (Dropdown Style) -->
             <div class="flex items-center space-x-2 bg-slate-100/60 p-1.5 rounded-xl border border-slate-200/50 relative dark:bg-slate-800/40 dark:border-slate-700/50">
                 <!-- Dropdown Trigger -->
@@ -265,8 +262,8 @@
                 <section class="md-inventory">
                     <svg id="mdFronds" viewBox="0 0 360 280" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"></svg>
                     <div class="md-library-counts">
-                        <button type="button" onclick="selectWorkspace('bank','题库管理')"><span id="dashboardTitle">试题总数</span><strong id="homeTotal">—</strong></button>
-                        <button type="button" onclick="selectWorkspace('originals','原卷库')"><span>原卷</span><strong id="homeOriginal">—</strong></button>
+                        <button type="button" onclick="selectWorkspace('bank','题目管理')"><span id="dashboardTitle">试题总数</span><strong id="homeTotal">—</strong></button>
+                        <button type="button" onclick="selectWorkspace('originals','试卷管理')"><span>原卷</span><strong id="homeOriginal">—</strong></button>
                         <button type="button" onclick="BioBank.openVisuals()"><span>图表题</span><strong id="homeVisual">—</strong></button>
                     </div>
                     <div class="md-assemble" id="homeCart">
@@ -329,7 +326,7 @@
         <div id="bankWorkspaceSection" class="bank-workspace bank-browser w-full h-full overflow-hidden hidden">
             <div class="bank-controls question-filter-anchor">
                 <header class="bank-management-header workspace-command-bar" aria-label="题库工具栏">
-                    <h1 class="sr-only">题库管理</h1>
+                    <h1 class="sr-only">题目管理</h1>
                     <div id="sidebarTopPanel" class="flex flex-col shrink-0 overflow-hidden">
                         <!-- Sidebar Navigation Tabs - Apple Glass Style -->
                         <div class="bank-sidebar-tabs px-4 pt-1.5 pb-0 shrink-0">
@@ -352,6 +349,7 @@
                         </span>
                         <input type="search" id="searchInput" aria-label="搜索题库" placeholder="题干、解析、来源、标签或 #题号"
                                class="glass-input w-full pl-8 pr-4 py-1.5 text-xs rounded-xl">
+                        <button type="button" id="bankShowAll" hidden onclick="showAllBankQuestions()" title="清除搜索与筛选，保留当前试题">全部试题</button>
                     </div>
                     <div class="bank-management-actions"><button type="button" onclick="openNewQuestionEditor()" class="glass-btn-primary bank-create-btn flex items-center justify-center space-x-1.5 rounded-xl font-medium text-xs">
                             <i class="fa-solid fa-plus text-[10px]"></i>
@@ -496,25 +494,20 @@
         <!-- Question editor dialog: hidden until opened from a detail action. -->
         <section class="question-editor-dialog hidden" id="editorSection" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="editorTitle" onclick="if(event.target===this) closeQuestionEditorModal()">
           <div class="question-editor-modal-surface" data-modal-surface>
-            <!-- Sticky Title bar - Apple Glass Style -->
-            <div class="bank-editor-toolbar question-editor-modal-header glass-panel px-6 py-4 flex items-center justify-between z-10">
+            <div class="bank-editor-toolbar question-editor-modal-header">
                 <div class="bank-editor-heading">
-                    <span class="bank-editor-heading-icon" aria-hidden="true"><i class="fa-solid fa-pen-nib"></i></span>
-                    <div class="bank-editor-heading-copy">
-                        <h2 class="font-semibold text-lg text-slate-800" id="editorTitle">新建试题</h2>
-                        <small id="editorSaveStatus" role="status" aria-live="polite"></small>
-                    </div>
+                    <h2 id="editorTitle">新建试题</h2>
+                    <small id="editorSaveStatus" role="status" aria-live="polite"></small>
                 </div>
-                <div class="flex items-center space-x-3">
-                    <button onclick="clearEditor()" class="text-xs text-slate-400 hover:text-red-500 transition-colors px-2 py-1 rounded-lg hover:bg-red-50">
-                        清空草稿
+                <div class="md-editor-actions">
+                    <button type="button" onclick="clearEditor()" class="editor-action editor-clear" aria-label="清空内容" title="清空内容">
+                        <i class="md-icon" aria-hidden="true">delete_sweep</i><span>清空内容</span>
                     </button>
-                    <button id="saveQuestionBtn" onclick="if(this.closest('[data-from-paper]')) PaperChoices.saveEditor(); else saveQuestion()" class="glass-btn-primary px-5 py-2 rounded-xl font-medium text-sm flex items-center space-x-1.5">
-                        <i class="fa-solid fa-floppy-disk"></i>
-                        <span>保存</span>
+                    <button type="button" id="saveQuestionBtn" onclick="if(this.closest('[data-from-paper]')) PaperChoices.saveEditor(); else saveQuestion()" class="editor-action editor-filled">
+                        <i class="md-icon" aria-hidden="true">save</i><span>保存</span>
                     </button>
-                    <button type="button" data-modal-close onclick="closeQuestionEditorModal()" aria-label="关闭试题编辑窗口" class="question-editor-close glass-btn rounded-xl">
-                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                    <button type="button" data-modal-close onclick="closeQuestionEditorModal()" aria-label="关闭试题编辑窗口" class="question-editor-close editor-action editor-close">
+                        <i class="md-icon" aria-hidden="true">close</i>
                     </button>
                 </div>
             </div>
@@ -531,11 +524,11 @@
                 </button>
             </nav>
 
-            <div class="question-editor-modal-body bank-editor-content p-6 max-w-4xl mx-auto w-full">
+            <div class="question-editor-modal-body bank-editor-content">
                 <p id="editorValidationHint" class="editor-validation-hint" role="status"></p>
 
                 <!-- 1. Metadata / Classification Info - Compact Layout -->
-                <div class="bank-editor-panel bank-meta-panel glass-panel p-4 rounded-2xl space-y-3 active" data-editor-panel="classification">
+                <div class="bank-editor-panel bank-meta-panel active" data-editor-panel="classification">
 
                     <!-- Row 1: Type + Difficulty + Source -->
                     <div class="grid grid-cols-3 gap-3">
@@ -584,158 +577,68 @@
                     </div>
                 </div>
 
-                <!-- 2. Question Content Editor & Drag Illustration Upload - Apple Glass Style -->
-                <div id="questionContentPanel" class="bank-editor-panel glass-panel p-5 rounded-2xl space-y-4 hidden" data-editor-panel="content">
-                     <div id="contentSourceTools">
-                        <details id="contentTabContent-manual" class="space-y-3"><summary>插入公式</summary>
-                            <div class="flex flex-wrap gap-1.5">
-                                 <button type="button" class="glass-btn px-2 py-1 text-xs" onclick="insertContentHelper('$\\mathrm{CO_2}$')">化学式</button>
-                                 <button type="button" class="glass-btn px-2 py-1 text-xs" onclick="insertContentHelper('$\\frac{V_{\\max}[S]}{K_m+[S]}$')">行内公式</button>
-                                 <button type="button" class="glass-btn px-2 py-1 text-xs" onclick="insertContentHelper('\\fillin')">填空位置</button>
+                <div id="questionContentPanel" class="bank-editor-panel hidden" data-editor-panel="content">
+                    <div class="md-compose">
+                        <div class="md-source">
+                            <div class="md-source-heading">
+                                <label for="editContent">题干</label>
+                                <div id="contentSourceTools" role="group" aria-label="插入内容">
+                                    <button type="button" onclick="insertContentHelper('$\\mathrm{CO_2}$')">化学式</button>
+                                    <button type="button" onclick="insertContentHelper('$\\frac{V_{\\max}[S]}{K_m+[S]}$')">行内公式</button>
+                                    <button type="button" onclick="insertContentHelper('\\fillin')">填空位置</button>
+                                </div>
                             </div>
-                        </details>
+                            <textarea id="editContent" aria-required="true" aria-describedby="editorValidationHint" rows="10" placeholder="输入题干"></textarea>
+                        </div>
+                        <div class="md-live" aria-labelledby="contentPreviewLabel">
+                            <h3 id="contentPreviewLabel">题干预览</h3>
+                            <div id="contentPreview" class="preview-box select-text"></div>
+                        </div>
                     </div>
 
-                    <!-- Persistent Textarea & Preview -->
-                    <div class="border-t border-slate-100 pt-5 space-y-3">
-                        <div class="flex justify-between items-center">
-                            <label for="editContent" class="editor-field-label">题干</label>
-                            <div class="flex items-center gap-2">
-                                <button type="button" id="normalizeContentFractionsBtn" onclick="normalizeEditorFractions('editContent', this)" class="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-brand-500/30 disabled:opacity-50" data-tooltip="规范公式环境中的分式：主体放大，上下标与内层保持紧凑；核对预览后保存">
-                                    <i class="fa-solid fa-divide" aria-hidden="true"></i><span>规范分式</span>
-                                </button>
-                                <button type="button" id="openContentTikzWorkbenchBtn" onclick="openContentTikzWorkbench()" class="answer-tikz-entry inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700 shadow-sm transition-colors duration-200 hover:border-indigo-300 hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30" data-tooltip="新增一幅题干 TikZ 绘图，不会覆盖已有绘图">
-                                    <i class="fa-solid fa-compass-drafting" aria-hidden="true"></i>
-                                    <span>新增绘图</span>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
-                            <!-- Left: Text Area Input & Illustration upload -->
-                            <div class="space-y-3 flex flex-col">
-                                <textarea id="editContent" aria-required="true" aria-describedby="editorValidationHint" rows="8" placeholder="输入题干"
-                                          class="glass-input w-full p-4 rounded-xl outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 font-mono text-sm leading-relaxed resize-y flex-1 min-h-[200px]"></textarea>
-
-                                <div id="contentTikzAssetsPanel" class="hidden rounded-xl border border-indigo-100 bg-indigo-50/45 p-3">
-                                    <div class="mb-2 flex items-center justify-between gap-3">
-                                        <span class="flex items-center gap-1.5 text-[11px] font-bold text-slate-600"><i class="fa-solid fa-layer-group text-indigo-500" aria-hidden="true"></i><span>已插入绘图</span></span>
-                                        <span id="contentTikzAssetsCount" class="rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-indigo-600 shadow-sm">0 幅</span>
-                                    </div>
-                                    <div id="contentTikzAssetsList" class="flex flex-wrap gap-2" aria-live="polite"></div>
-                                </div>
-
-                                <!-- Illustration Drag Zone -->
-                                <div class="space-y-2">
-                                    <label class="block text-xs font-semibold text-slate-400 flex items-center space-x-1">
-                                        <i class="fa-solid fa-image"></i>
-                                        <span>题干配图</span>
-                                    </label>
-                                    <div id="illustrationDropZone" tabindex="0" class="border-2 border-dashed border-slate-200 hover:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 bg-white rounded-xl p-4 text-center cursor-pointer transition-all duration-300">
-                                        <input type="file" id="illustrationFileInput" accept="image/*" class="hidden">
-                                        <i class="fa-solid fa-cloud-arrow-up text-slate-300 text-2xl mb-1"></i>
-                                        <p class="text-xs text-slate-500 font-medium">上传图片</p>
-
-                                    </div>
-
-                                    <!-- Thumbnails list -->
-                                    <div id="illustrationsList" class="flex flex-wrap gap-2 pt-1">
-                                        <!-- Dynamic injected uploaded illustration badges -->
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Right: Live Realtime Preview (KaTeX) -->
-                            <div class="flex flex-col border border-slate-200 rounded-xl bg-white overflow-hidden">
-                                <div class="px-3.5 py-2 bg-slate-50 border-b flex justify-between items-center text-xs font-medium text-slate-500">
-                                    <span><i class="fa-solid fa-eye text-slate-400 mr-1"></i>题干预览</span>
-                                </div>
-                                <div id="contentPreview" class="flex-1 p-4 overflow-y-auto text-sm leading-relaxed min-h-[200px] preview-box select-text">
-
-                                </div>
-                            </div>
-                        </div>
+                    <div class="md-attachments">
+                        <input type="file" id="illustrationFileInput" accept="image/*" class="hidden">
+                        <button type="button" id="illustrationDropZone" class="md-upload">
+                            <i class="md-icon" aria-hidden="true">add_photo_alternate</i>
+                            <span>添加题干配图</span>
+                        </button>
+                        <div id="illustrationsList" class="md-attachment-list"></div>
+                    </div>
+                    <div id="contentTikzAssetsPanel" class="hidden md-legacy-images">
+                        <span>已有插图</span>
+                        <span id="contentTikzAssetsCount"></span>
+                        <div id="contentTikzAssetsList" class="md-attachment-list" aria-live="polite"></div>
                     </div>
                 </div>
 
-                <!-- 3. Answer & Solution -->
-                <div id="answerExplanationPanel" class="bank-editor-panel bg-white border border-slate-200 p-5 rounded-2xl space-y-4 hidden" data-editor-panel="answer">
-
-                     <details id="answerSourceTools"><summary>答案配图</summary>
-                        <div id="tabContent-image" class="space-y-4">
-                            
-                            <!-- Image Answer Drag Upload Area -->
-                            <div id="imageAnswerDropZone" tabindex="0" class="border-2 border-dashed border-slate-200 hover:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 bg-white rounded-xl p-5 text-center cursor-pointer transition-all duration-300">
-                                <input type="file" id="imageAnswerFileInput" accept="image/*" multiple class="hidden">
-                                <i class="fa-solid fa-images text-slate-300 text-3xl mb-1.5 animate-pulse"></i>
-                                <p class="text-xs text-slate-500 font-medium">上传图片</p>
-
+                <div id="answerExplanationPanel" class="bank-editor-panel hidden" data-editor-panel="answer">
+                    <div class="md-compose">
+                        <div class="md-source">
+                            <div class="md-source-heading">
+                                <label for="editAnswerMarkdown">答案与解析</label>
                             </div>
-
-                            <!-- Uploaded Answer Images list -->
-                            <div class="space-y-2">
-                                <div id="imageAnswersList" class="flex flex-wrap gap-2 pt-1 min-h-[42px] p-2 bg-slate-50 border border-slate-200 rounded-xl">
-                                    <!-- Dynamic injected uploaded answer image badges -->
-                                    <p id="noImageAnswerPlaceholder" class="text-xs text-slate-400 italic w-full text-center py-2">暂无答案配图</p>
-                                </div>
-                            </div>
+                            <textarea id="editAnswerMarkdown" rows="10" placeholder="输入答案与解析"></textarea>
                         </div>
-                    </details>
-                    <!-- 4. Persistent Final Review Editor - Apple Glass Style -->
-                    <div class="apple-divider my-5"></div>
-                    <div class="space-y-3">
-                        <div class="flex justify-between items-center">
-                            <label for="editAnswerMarkdown" class="editor-field-label">答案与解析</label>
-                            <div class="flex items-center gap-2">
-                                <button type="button" id="normalizeAnswerFractionsBtn" onclick="normalizeEditorFractions('editAnswerMarkdown', this)" class="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-brand-500/30 disabled:opacity-50" data-tooltip="规范公式环境中的分式：主体放大，上下标与内层保持紧凑；核对预览后保存">
-                                    <i class="fa-solid fa-divide" aria-hidden="true"></i><span>规范分式</span>
-                                </button>
-                                <button type="button" id="openAnswerTikzWorkbenchBtn" onclick="openAnswerTikzWorkbench()" class="answer-tikz-entry inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700 shadow-sm transition-colors duration-200 hover:border-indigo-300 hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer" data-tooltip="新增一幅解答 TikZ 绘图，不会覆盖已有绘图">
-                                    <i class="fa-solid fa-compass-drafting" aria-hidden="true"></i>
-                                    <span>新增绘图</span>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <!-- Left: Final Text Area & Answer TikZ Geometry Panel -->
-                            <div class="flex flex-col">
-                                <textarea id="editAnswerMarkdown" rows="10" placeholder="输入答案与解析"
-                                          class="w-full p-4 rounded-xl font-mono text-sm leading-relaxed resize-y border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-all flex-1 min-h-[200px]"></textarea>
-
-                                <div id="answerTikzAssetsPanel" class="hidden mt-3 rounded-xl border border-indigo-100 bg-indigo-50/45 p-3">
-                                    <div class="mb-2 flex items-center justify-between gap-3">
-                                        <span class="flex items-center gap-1.5 text-[11px] font-bold text-slate-600">
-                                            <i class="fa-solid fa-layer-group text-indigo-500" aria-hidden="true"></i>
-                                            <span>已插入绘图</span>
-                                        </span>
-                                        <span id="answerTikzAssetsCount" class="rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-indigo-600 shadow-sm">0 幅</span>
-                                    </div>
-                                    <div id="answerTikzAssetsList" class="flex flex-wrap gap-2" aria-live="polite"></div>
-                                </div>
-                            </div>
-                            
-                            <!-- Right: Final Preview -->
-                            <div class="flex flex-col border border-slate-200 rounded-xl bg-white overflow-hidden">
-                                <div class="px-3.5 py-2 bg-indigo-50/60 border-b flex justify-between items-center text-xs font-medium text-slate-500">
-                                    <span><i class="fa-solid fa-spell-check text-slate-400 mr-1"></i>答案预览</span>
-                                </div>
-                                <div id="answerPreview" class="flex-1 p-4 overflow-y-auto text-sm leading-relaxed max-h-[360px] min-h-[220px] preview-box select-text">
-
-                                </div>
-                            </div>
+                        <div class="md-live" aria-labelledby="answerPreviewLabel">
+                            <h3 id="answerPreviewLabel">答案预览</h3>
+                            <div id="answerPreview" class="preview-box select-text"></div>
                         </div>
                     </div>
 
-                    <!-- 5. Review & Question Association - Apple Glass Style -->
-                    <div class="apple-divider my-5"></div>
-                    <div class="space-y-3">
-                        <div class="flex justify-between items-center">
-                            <label class="block text-xs font-bold text-slate-600 uppercase tracking-wider flex items-center space-x-1">
-                                <span class="bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-md px-2 py-0.5 text-[11px] mr-1.5 font-medium">附加信息</span>
-                            </label>
-                        </div>
-
+                    <div class="md-attachments">
+                        <input type="file" id="imageAnswerFileInput" accept="image/*" multiple class="hidden">
+                        <button type="button" id="imageAnswerDropZone" class="md-upload">
+                            <i class="md-icon" aria-hidden="true">add_photo_alternate</i>
+                            <span>添加答案配图</span>
+                        </button>
+                        <div id="imageAnswersList" class="md-attachment-list"></div>
+                    </div>
+                    <div id="answerTikzAssetsPanel" class="hidden md-legacy-images">
+                        <span>已有插图</span>
+                        <span id="answerTikzAssetsCount"></span>
+                        <div id="answerTikzAssetsList" class="md-attachment-list" aria-live="polite"></div>
+                    </div>
+                    <div class="md-editor-extra">
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <!-- Left: Review Input - Apple Glass Style -->
                             <div class="space-y-1.5">
@@ -751,31 +654,31 @@
                                 <label class="block text-[11px] font-semibold text-slate-500 flex items-center space-x-1">
                                     <i class="fa-solid fa-link text-brand-500 mr-1"></i>关联试题
                                 </label>
-                                <div class="flex space-x-2 items-center">
-                                    <input type="number" id="editRelatedQuestionNum" placeholder="编号" class="w-16 h-10 px-2 rounded-xl text-xs text-center border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-all" min="1" title="输入要关联试题的显示编号数字">
-                                    <select id="editRelatedQuestion" aria-label="选择关联试题" class="flex-1 min-w-0 h-10 px-2.5 rounded-xl text-xs truncate border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 transition-all">
+                                <div class="md-related-controls">
+                                    <input type="number" id="editRelatedQuestionNum" aria-label="关联试题编号" placeholder="编号" class="min-w-0" min="1" title="关联试题编号">
+                                    <select id="editRelatedQuestion" aria-label="选择关联试题" class="min-w-0">
                                         <option value="">选择试题</option>
                                     </select>
-                                    <button type="button" onclick="associateRelatedQuestion()" class="h-10 px-3 rounded-xl text-xs flex items-center justify-center space-x-1 shrink-0 bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold border border-brand-200 shadow-sm hover:shadow-sm transition-all active:scale-95" title="点击确认将选中的试题与当前试题绑定关联">
-                                        <i class="fa-solid fa-link text-brand-600"></i>
+                                    <button type="button" onclick="associateRelatedQuestion()" class="editor-action editor-tonal" title="关联试题">
+                                        <i class="fa-solid fa-link"></i>
                                         <span>关联</span>
                                     </button>
-                                    <button type="button" onclick="clearRelatedQuestion()" class="h-10 px-2.5 rounded-xl text-xs flex items-center justify-center shrink-0 text-rose-500 hover:text-rose-700 hover:bg-rose-50 border border-rose-200 transition-all active:scale-95" title="解除当前试题的关联关系">
+                                    <button type="button" aria-label="解除关联" onclick="clearRelatedQuestion()" class="editor-action" title="解除关联">
                                         <i class="fa-solid fa-link-slash"></i>
                                     </button>
                                 </div>
-                            </div>
-                            <details id="relatedQuestionSearchPanel" class="md:col-start-2 min-w-0 text-xs text-slate-500">
-                                <summary class="cursor-pointer w-fit focus-visible:outline-brand-500">搜索试题</summary>
-                                <div class="pt-2 space-y-2">
-                                    <input type="search" id="editRelatedQuestionSearch" placeholder="搜索题干或来源" aria-label="搜索关联试题" class="w-full h-9 px-3 rounded-xl text-xs border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-                                    <div class="flex items-center justify-between gap-2">
-                                        <button type="button" id="relatedQuestionPrevPage" class="px-2 py-1 rounded-lg border border-slate-200 disabled:opacity-40" disabled>上一页</button>
-                                        <span id="relatedQuestionPageStatus" role="status" class="min-w-0 truncate"></span>
-                                        <button type="button" id="relatedQuestionNextPage" class="px-2 py-1 rounded-lg border border-slate-200 disabled:opacity-40" disabled>下一页</button>
+                                <details id="relatedQuestionSearchPanel" class="min-w-0">
+                                    <summary class="cursor-pointer w-fit focus-visible:outline-brand-500">搜索试题</summary>
+                                    <div class="pt-2 space-y-2">
+                                        <input type="search" id="editRelatedQuestionSearch" placeholder="搜索题干或来源" aria-label="搜索关联试题" class="w-full h-9 px-3 rounded-xl text-xs border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <button type="button" id="relatedQuestionPrevPage" class="px-2 py-1 rounded-lg border border-slate-200 disabled:opacity-40" disabled>上一页</button>
+                                            <span id="relatedQuestionPageStatus" role="status" class="min-w-0 truncate"></span>
+                                            <button type="button" id="relatedQuestionNextPage" class="px-2 py-1 rounded-lg border border-slate-200 disabled:opacity-40" disabled>下一页</button>
+                                        </div>
                                     </div>
-                                </div>
-                            </details>
+                                </details>
+                            </div>
                         </div>
                     </div>
 
@@ -1199,7 +1102,7 @@
                     </div>
                     <div id="storageExportStatus" role="status"></div>
                 </section>
-                <section id="githubUpdates" class="storage-card" aria-labelledby="githubUpdateTitle">
+                <section id="githubUpdates" data-ui-version="4.0.1" class="storage-card" aria-labelledby="githubUpdateTitle">
                     <div class="storage-heading">
                         <h2 id="githubUpdateTitle"><i class="fa-brands fa-github" aria-hidden="true"></i> GitHub 更新</h2>
                         <button id="githubUpdateCheck" type="button" class="primary">检查更新</button>
@@ -1267,8 +1170,8 @@
                             <div><dt>待评估</dt><dd id="statsUnratedCount">—</dd></div>
                         </dl>
                         <div class="bio-actions">
-                            <button type="button" class="glass-btn" onclick="selectWorkspace('bank', '题库管理')">题库管理</button>
-                            <button type="button" class="glass-btn" onclick="selectWorkspace('originals', '原卷库')">原卷库</button>
+                            <button type="button" class="glass-btn" onclick="selectWorkspace('bank', '题目管理')">题目管理</button>
+                            <button type="button" class="glass-btn" onclick="selectWorkspace('originals', '试卷管理')">试卷管理</button>
                             <button type="button" class="glass-btn" onclick="selectWorkspace('analysis', '考点分析')">考点分析</button>
                         </div>
                     </section>
@@ -1411,7 +1314,7 @@
 
     <section id="originalsWorkspaceSection" aria-labelledby="originalsWorkspaceTitle" class="bio-workspace hidden">
         <header class="workspace-context-heading bio-workspace-heading">
-            <h1 id="originalsWorkspaceTitle">原卷库</h1>
+            <h1 id="originalsWorkspaceTitle">试卷管理</h1>
         </header>
         <div class="bio-workspace-content">
             <form id="bioPapersForm" aria-label="搜索原卷" class="glass-panel bio-box bio-paper-search">
@@ -1497,7 +1400,7 @@
                     <i class="fa-solid fa-code-compare" aria-hidden="true"></i>
                 </span>
                 <div class="min-w-0 flex-1">
-                    <h3 id="parsedDuplicateReviewTitle" tabindex="-1" data-modal-initial-focus="true" class="text-base font-bold text-slate-800 dark:text-slate-100">发现疑似已收录试题</h3>
+                    <h3 id="parsedDuplicateReviewTitle" tabindex="-1" data-modal-initial-focus="true" class="text-base font-bold text-slate-800 dark:text-slate-100">复核疑似重复的试题</h3>
                     <p id="parsedDuplicateReviewDescription" class="mt-1.5 text-xs leading-5 text-slate-600 dark:text-slate-300" hidden></p>
                 </div>
                 <button type="button" data-modal-close onclick="closeParsedDuplicateReviewModal('review')" aria-label="关闭查重审查弹窗并返回试题列表" class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">
@@ -1510,7 +1413,7 @@
             <div class="flex flex-col-reverse gap-2 border-t border-slate-200/70 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-900/70 sm:flex-row sm:items-center sm:justify-end sm:p-5">
                 <button id="duplicateReviewReturnBtn" type="button" onclick="closeParsedDuplicateReviewModal('review')" class="glass-btn min-h-11 rounded-xl px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-200">返回审查</button>
                 
-                <button id="duplicateReviewIndependentBtn" type="button" onclick="closeParsedDuplicateReviewModal('independent')" class="min-h-11 rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-brand-700">导入勾选试题及其余非重复题</button>
+                <button id="duplicateReviewIndependentBtn" type="button" onclick="closeParsedDuplicateReviewModal('independent')" class="min-h-11 rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-brand-700">导入所选题和其余新题</button>
             </div>
         </div>
     </div>
@@ -1533,15 +1436,15 @@
                     <i class="fa-solid fa-file-word" aria-hidden="true"></i>
                 </span>
                 <div class="min-w-0 flex-1">
-                    <h3 id="pandocInstallTitle" class="text-base font-bold text-slate-800 dark:text-slate-100">安装 Word 可编辑公式组件</h3>
+                    <h3 id="pandocInstallTitle" class="text-base font-bold text-slate-800 dark:text-slate-100">安装 Word 公式组件</h3>
                     <p id="pandocInstallDescription" class="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
-                        安装 Pandoc 后，导出的公式可在 Word/WPS 中直接编辑。组件安装在题库本地目录。
+                        安装 Pandoc 后，可在 Word 或 WPS 中直接编辑公式。
                     </p>
                 </div>
             </div>
 
             <div id="pandocInstallNotice" class="mt-5 rounded-2xl border border-blue-100 bg-blue-50/80 px-4 py-3 text-xs leading-5 text-blue-800 dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-blue-200">
-                首次安装需要联网下载约 25～42 MB，完成后可离线使用。不安装仍可兼容导出，但公式可能无法编辑，部分复杂公式需要人工核对。
+                首次安装需下载约 25～42 MB，之后可离线使用。
             </div>
 
             <div id="pandocInstallProgress" class="mt-5 hidden" aria-live="polite">
@@ -1588,7 +1491,7 @@
     <dialog id="bankDeleteDialog" role="alertdialog" aria-labelledby="bankDeleteTitle" aria-describedby="bankDeleteSummary">
         <header><i class="fa-solid fa-trash-can" aria-hidden="true"></i><h2 id="bankDeleteTitle">确认删除</h2></header>
         <div class="bank-delete-body">
-            <label id="bankDeleteArchiveOption" hidden><input type="checkbox" id="bankDeleteArchive">同时删除原卷库及其导入快照</label>
+            <label id="bankDeleteArchiveOption" hidden><input type="checkbox" id="bankDeleteArchive">同时删除关联原卷及其导入快照</label>
             <div id="bankDeleteSummary" aria-live="polite"></div>
             <button type="button" id="bankDeleteRetry" hidden>重新检查</button>
         </div>
@@ -1653,61 +1556,5 @@
     <script src="/static/js/live-sync.js"></script>
     <script src="/static/js/md-shell.js"></script>
 
-    <!-- Local TikZ workbench -->
-    <div id="answerTikzWorkbenchModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="answerTikzWorkbenchTitle" class="fixed inset-0 z-[80] hidden items-center justify-center bg-slate-950/65 p-2 opacity-0 backdrop-blur-sm transition-opacity duration-200 sm:p-4">
-        <div data-modal-surface class="tikz-workbench-modal glass-modal flex w-full max-w-6xl scale-95 flex-col overflow-hidden rounded-2xl border border-white/40 shadow-2xl transition-transform duration-200">
-            <div class="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200/70 bg-white/85 px-4 py-3.5 backdrop-blur-xl sm:px-6">
-                <div class="min-w-0">
-                    <h3 id="answerTikzWorkbenchTitle" class="flex items-center gap-2 text-sm font-bold text-slate-800 sm:text-base">
-                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"><i class="fa-solid fa-compass-drafting" aria-hidden="true"></i></span>
-                        <span id="answerTikzWorkbenchHeading">新增 TikZ 绘图</span>
-                    </h3>
-                </div>
-                <button type="button" data-modal-close onclick="closeTikzWorkbench()" aria-label="关闭 TikZ 绘图工作台" class="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
-                    <i class="fa-solid fa-xmark text-lg" aria-hidden="true"></i>
-                </button>
-            </div>
-
-            <div class="tikz-workbench-content grid min-h-0 flex-1 grid-cols-1 overflow-y-auto bg-slate-50/80 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:overflow-hidden">
-                <section class="space-y-4 border-b border-slate-200/70 p-4 sm:p-5 lg:overflow-y-auto lg:border-b-0 lg:border-r">
-                    <details open id="answerTikzSourceDetails" class="mt-3 rounded-xl border border-slate-200 bg-white">
-                        <summary class="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 px-3 py-2 text-xs font-bold text-slate-600 outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500/25"><span class="flex items-center gap-1.5"><i class="fa-solid fa-code text-indigo-500" aria-hidden="true"></i>TikZ 源码</span></summary>
-                        <div class="border-t border-slate-100 p-3"><textarea id="answerTikzWorkbenchCode" rows="11" aria-label="TikZ 源码" spellcheck="false" placeholder="\begin{tikzpicture} ... \end{tikzpicture}" class="w-full resize-y rounded-xl border border-slate-200 bg-slate-950 p-3 font-mono text-xs leading-5 text-slate-100 outline-none selection:bg-indigo-600 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20"></textarea></div>
-                    </details>
-                    <div>
-                        <label for="answerTikzInstruction" class="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold text-slate-700"><span>绘图备注</span></label>
-                        <textarea id="answerTikzInstruction" rows="2" maxlength="4000" placeholder="输入备注" class="w-full resize-y rounded-xl border border-slate-200 bg-white p-3 text-sm leading-6 text-slate-800 outline-none transition-colors focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15"></textarea>
-                    </div>
-
-                    <label class="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-                        <span class="min-w-0"><span class="block text-xs font-bold text-slate-700">参考当前试题上下文</span></span>
-                        <input type="checkbox" id="answerTikzUseContext" checked class="h-5 w-5 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500/30">
-                    </label>
-
-                    <div id="answerTikzReferencePreviewWrap" class="hidden flex-col gap-2">
-                        <strong>参考图片</strong>
-                        <img id="answerTikzReferencePreview" alt="绘图参考图片" class="max-w-full object-contain" data-safe-image-open role="button" tabindex="0" aria-haspopup="dialog">
-                    </div>
-                </section>
-
-                <section class="flex min-h-[520px] flex-col p-4 sm:p-5 lg:min-h-0 lg:overflow-y-auto">
-                    <div class="mb-2 flex items-center justify-between gap-3"><h4 class="text-xs font-bold text-slate-700">编译预览</h4><span id="answerTikzWorkbenchStatus" role="status" aria-live="polite" class="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-500">等待输入</span></div>
-                    <div id="answerTikzWorkbenchPreview" class="relative flex min-h-[280px] flex-1 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 sm:min-h-[340px]">
-                        <div id="answerTikzWorkbenchPlaceholder" class="max-w-sm text-center text-slate-400"><i class="fa-regular fa-image mb-3 text-4xl text-slate-200" aria-hidden="true"></i></div>
-                        <img id="answerTikzWorkbenchPreviewImage" src="" alt="TikZ 绘图编译预览" class="hidden max-h-[390px] max-w-full cursor-zoom-in rounded-xl object-contain" data-safe-image-open role="button" tabindex="0" aria-haspopup="dialog" title="点击放大查看">
-                        <div id="answerTikzWorkbenchLoading" class="absolute inset-0 hidden items-center justify-center bg-white/85 backdrop-blur-sm"><div class="text-center"><i class="fa-solid fa-spinner animate-spin text-2xl text-indigo-600" aria-hidden="true"></i><p id="answerTikzWorkbenchLoadingText" class="mt-3 text-xs font-semibold text-slate-600">正在编译图示…</p></div></div>
-                    </div>
-
-
-                    <div class="mt-4 flex shrink-0 flex-col-reverse gap-2 border-t border-slate-200/70 pt-4 sm:flex-row sm:justify-end">
-                        <button type="button" onclick="closeTikzWorkbench()" class="min-h-[44px] cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400/25">取消</button>
-                        <button type="button" id="compileTikzWorkbenchBtn" onclick="compileTikzWorkbench()" class="min-h-[44px] cursor-pointer rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700 transition-colors hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 disabled:cursor-not-allowed disabled:opacity-60"><i class="fa-solid fa-play mr-1" aria-hidden="true"></i>编译预览</button>
-                        <button type="button" id="insertAnswerTikzWorkbenchBtn" onclick="applyTikzWorkbench()" disabled class="min-h-[44px] cursor-pointer rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 disabled:cursor-not-allowed disabled:opacity-45"><i class="fa-solid fa-arrow-turn-down mr-1" aria-hidden="true"></i><span id="insertAnswerTikzWorkbenchLabel">新增到当前光标位置</span></button>
-                    </div>
-                </section>
-            </div>
-        </div>
-    </div>
-    
 </body>
 </html>

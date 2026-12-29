@@ -114,7 +114,10 @@ const executablePath = process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsof
         await click('#appNavDashboard');
         await click('.camp-home-actions button');
         await page.waitForSelector('#paperImportGrid');
-        await click('.studio-cart');
+        assert.equal(await page.locator('#headerUtilityActions .studio-cart,#headerUtilityActions .ex-header').count(),0);
+        await page.keyboard.press('Control+k');
+        await page.fill('#mdQuery','试题篮');
+        await page.keyboard.press('Enter');
         await page.waitForSelector('#paperQuestionStreamTop [aria-pressed=true]');
         const hasItems = await page.evaluate(()=>Boolean(PaperStore.cart.length));
         const isSelected = await page.locator('#paperQuestionStreamTop [aria-pressed=true]').innerText();

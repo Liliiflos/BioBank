@@ -942,9 +942,7 @@
                 make('span', [difficulties[question.difficulty], types[question.question_type], question.visual ? '图表题' : '', tags].filter(Boolean).join(' · ')));
             row.append(action('查看试题', () => {
                 dialog.close();
-                window.selectWorkspace('bank', '题库管理');
-                if (typeof switchSidebarTab === 'function') switchSidebarTab('bank');
-                selectQuestion({id: question.id});
+                window.Campus.question(question.id);
             }));
             dialog.append(row);
           }

@@ -1238,12 +1238,12 @@
     }
 
     // Render Full Paper Workspace (Part 2, Part 3, Part 4)
-    window.renderPaperWorkspace = async function () {
+    window.renderPaperWorkspace = async function (getRestoreTop) {
         window.PrintProof?.enterWorkspace();
         renderPart2FilterSection();
         await fetchBankQuestions();
         await ensureCartQuestionsLoaded({ revalidateAll: true });
-        renderPart3QuestionStream();
+        renderPart3QuestionStream(typeof getRestoreTop === 'function' ? getRestoreTop() : null);
         window.renderPaperCanvas();
     };
 
@@ -1959,13 +1959,14 @@
     let paperStreamLayoutFrame = null;
 
     // Render Part 3: Full-Width Question Stream
-    function renderPart3QuestionStream() {
+    function renderPart3QuestionStream(restoreTop = null) {
         const container = document.getElementById('paperQuestionStream');
         if (!container) return;
         const layoutRevision = ++paperStreamLayoutRevision;
         if (paperStreamLayoutFrame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(paperStreamLayoutFrame);
         paperStreamLayoutFrame = null;
-        const savedScrollTop = container.scrollTop;
+        // Restored lists need the fully measured cards before assigning scrollTop.
+        const savedScrollTop = restoreTop ?? container.scrollTop;
         const activeWorkspace = window.PaperStore.activeWorkspace;
 
         const cart = window.PaperStore.cart;
@@ -2011,14 +2012,12 @@
         let html = `
             <!-- Part 3 Stream Header Bar -->
             <div id="paperQuestionStreamTop" class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-200/60 dark:border-slate-700/60">
-                <div class="flex items-center space-x-1.5 bg-slate-200/60 p-1 rounded-xl dark:bg-slate-800">
-                    <button type="button" onclick="switchPaperStreamTab('all')" aria-pressed="${currentTab === 'all'}"
-                        class="px-3 py-1 rounded-lg text-xs font-bold transition-all ${currentTab === 'all' ? 'bg-white text-brand-600 shadow-sm dark:bg-slate-700 dark:text-brand-200' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'}">
-                        ${candidateLabel} (${Number.isInteger(pagination.all.total) ? pagination.all.total : '—'})
+                <div class="md-segments" role="group" aria-label="试题范围">
+                    <button type="button" onclick="switchPaperStreamTab('all')" aria-pressed="${currentTab === 'all'}">
+                        ${candidateLabel} <span>${Number.isInteger(pagination.all.total) ? pagination.all.total.toLocaleString('zh-Hans') : '—'}</span>
                     </button>
-                    <button type="button" onclick="switchPaperStreamTab('selected')" aria-pressed="${currentTab === 'selected'}"
-                        class="px-3 py-1 rounded-lg text-xs font-bold transition-all ${currentTab === 'selected' ? 'bg-white text-brand-600 shadow-sm dark:bg-slate-700 dark:text-brand-200' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'}">
-                        已选试题 (${cart.length})
+                    <button type="button" onclick="switchPaperStreamTab('selected')" aria-pressed="${currentTab === 'selected'}">
+                        已选试题 <span>${cart.length.toLocaleString('zh-Hans')}</span>
                     </button>
                 </div>
 
@@ -2120,7 +2119,9 @@
                     <!-- Card Top Controls Bar -->
                     <div class="paper-resource-header">
                         <div class="paper-resource-heading">
-                            <span class="font-normal text-slate-800 dark:text-slate-100 text-sm">#${escapeHtml(q.seq_num !== undefined ? q.seq_num : q.id)}</span>
+                            <button type="button" class="paper-bank-jump" data-jump-id="${q.id}"
+                                onclick="window.Campus.question(${q.id})" title="在题目管理中查看"
+                                aria-label="在题目管理中查看试题 #${escapeHtml(q.seq_num ?? q.id)}">#${escapeHtml(q.seq_num ?? q.id)}<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></button>
                             <span class="paper-question-type">${escapeHtml(qTypeLabel)}</span>
                             ${diffTag}
                                 ${inCart && currentTab === 'selected' ? `

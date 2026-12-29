@@ -69,12 +69,18 @@ async function browserTest(port){
         const before=(await launch.boundingBox()).y;
         await launch.click();
         const check=async()=>{
-            await p.waitForSelector('.bank-question-card.active[data-id="'+id+'"]');
+            await p.waitForSelector('#questionsList:not([aria-busy]) .bank-question-card.active[data-id="'+id+'"]');
             await p.waitForSelector('.bank-detail-panel [data-usage-id="'+id+'"]',{state:'attached'});
             assert.equal(await p.inputValue('#filterDifficulty'),'');
+            assert.equal(await p.inputValue('#searchInput'),'');
+            assert.equal(await p.innerText('#questionResultSummary'),'共 '+total+' 道题');
+            assert.equal(await p.isVisible('#bankShowAll'),false);
+            const row=p.locator('.bank-question-card.active[data-id="'+id+'"]');
+            const box=await row.boundingBox(), list=await p.locator('#questionsList').boundingBox();
+            assert(box.y+box.height>list.y && box.y<list.y+list.height,'selected question should be in view');
         };
         await check();
-        const code=await p.inputValue('#searchInput');
+        const code=(await p.locator('.bank-question-card.active').getAttribute('aria-label')).match(/#\d+/)[0];
         assert.match(code,/^#\d+$/);
         await p.click('#campBack');
         await launch.waitFor();
@@ -84,6 +90,33 @@ async function browserTest(port){
         await p.waitForSelector('#mdMatches [aria-selected=true] span:text-is("试题 '+code+'")');
         await query.press('Enter');
         await check();
+        await p.fill('#searchInput',code);
+        await p.press('#searchInput','Enter');
+        await p.waitForFunction(()=>document.querySelector('#questionResultSummary').textContent==='共 1 道题');
+        await p.click('#bankShowAll');
+        await p.waitForFunction(n=>document.querySelector('#questionResultSummary').textContent==='共 '+n+' 道题',total);
+        await check();
+        await p.click('#appNavPaper');
+        await p.waitForSelector('#paperQuestionStream[aria-busy=false] .paper-bank-jump');
+        const jump=p.locator('.paper-bank-jump').nth(5);
+        await jump.scrollIntoViewIfNeeded();
+        const target=await jump.getAttribute('data-jump-id');
+        const top=await p.locator('#paperQuestionStream').evaluate(el=>el.scrollTop);
+        await jump.click();
+        await p.waitForSelector('#questionsList:not([aria-busy]) .bank-question-card.active[data-id="'+target+'"]');
+        assert.equal(await p.innerText('#questionResultSummary'),'共 '+total+' 道题');
+        await p.click('#campBack');
+        await jump.waitFor();
+        const restored=()=>p.waitForFunction(y=>{
+            const stream=document.querySelector('#paperQuestionStream');
+            return stream.getAttribute('aria-busy')==='false' && Math.abs(stream.scrollTop-y)<2;
+        },top);
+        await restored();
+        await p.locator('[data-paper-question-id="'+target+'"] button[onclick*="PaperChoices.edit"]').click();
+        await p.waitForSelector('#editorSection[data-from-paper="'+target+'"]');
+        await p.click('#editorSection .question-editor-close');
+        await jump.waitFor();
+        await restored();
         await p.click('#appNavDashboard');
         const recent=p.locator('#homeList article button:first-child').first();
         await recent.waitFor();
@@ -95,7 +128,7 @@ async function browserTest(port){
         await p.waitForSelector('#bioPaperDetail [data-archive-locate]');
         assert((await p.innerText('#bioPaperDetail')).includes(title));
         assert.deepEqual(errors,[]);
-        console.log('Rail, subject counts and percentages, keyboard, statistics, archive scroll restore, question and paper search passed');
+        console.log('Rail, statistics, question and paper search, full-list navigation, archive and paper scroll restoration passed');
     } finally {await browser.close();}
 }
 if (process.argv[2]) browserTest(Number(process.argv[2])).catch(err=>{console.error(err);process.exitCode=1;});

@@ -199,7 +199,8 @@
         checkAndSwitch(async () => {
             const selected = await selectQuestion({id}, {silent:true});
             if (selected?.id !== id || window.PaperStore.activeWorkspace !== 'paper') return;
-            window.selectWorkspace('bank', '题库管理');
+            window.selectWorkspace('bank', '题目管理');
+            window.clearBankFilters?.({}, '', '', id);
             const modal = document.getElementById('editorSection');
             modal.dataset.fromPaper = String(id);
             document.getElementById('editorTitle').textContent = `编辑试题 #${selected.seq_num ?? id}`;
@@ -219,7 +220,7 @@
         delete modal.dataset.fromPaper;
         document.getElementById('editorTitle').textContent = '编辑试题';
         updateQuestionSaveButtonState();
-        window.selectWorkspace('paper', '选题组卷');
+        if (!window.Campus?.back('paper')) window.selectWorkspace('paper', '选题组卷');
     }
 
     if (typeof document === 'undefined') { module.exports = {rankCandidates}; return; }

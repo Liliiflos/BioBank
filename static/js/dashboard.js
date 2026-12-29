@@ -97,7 +97,7 @@
         const items = originals.length ? originals : saved;
         el('homeListTitle').textContent = originals.length ? '近期原卷' : '我的试卷';
         el('homeListAction').onclick = () => !originals.length ? window.openSavedPapersModal() :
-            window.selectWorkspace('originals', '原卷库');
+            window.selectWorkspace('originals', '试卷管理');
         const list = el('homeList');
         list.replaceChildren(...items.slice(-3).reverse().map(item => {
             const line = make('article');
@@ -176,7 +176,7 @@
         }
     };
     window.startManualQuestion = function () {
-        window.selectWorkspace('bank', '题库管理');
+        window.selectWorkspace('bank', '题目管理');
         window.requestAnimationFrame(() => window.openNewQuestionEditor?.());
     };
     window.resumeSavedPaper = async function (id) {

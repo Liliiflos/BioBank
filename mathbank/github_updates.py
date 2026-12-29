@@ -357,13 +357,21 @@ def status():
             version = task["version"]
             task["version"] = display_version("program",version)
             task["message"] = task.get("message","").replace(version,task["version"])
+            if (task.get("status") == "applied" and re.fullmatch(VERSION["program"], task["version"])
+                    and numeric("program", task["version"]) < numeric("program", __version__)):
+                state["task"] = None
         for kind in KINDS:
             asset = catalog.get(kind)
             data = validate(asset["envelope"],kind) if asset else {}
             latest = display_version(kind,data.get("version",""))
+            # A manual upgrade can leave a signed catalog from an earlier session.
+            # Keep the independently versioned question catalog available.
+            stale = bool(kind == "program" and latest and numeric(kind, latest) < numeric(kind, __version__))
+            if stale:
+                data, latest = {}, ""
             tag=asset.get("tag","") if asset else ""
             page=RELEASES+"/tag/"+tag if re.fullmatch(_TAG,tag) else RELEASES
-            state[kind] = dict(current=current(kind),latest=latest,available=available(kind,latest),page=page,
+            state[kind] = dict(current=current(kind),latest=latest,stale=stale,available=available(kind,latest),page=page,
                                bytes=data.get("bytes",0),notes=data.get("notes",""))
         return state
 

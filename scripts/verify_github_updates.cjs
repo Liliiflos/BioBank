@@ -59,6 +59,8 @@ async function verify(context) {
     const settled = () => page.locator('#githubUpdates[aria-busy="false"]').waitFor({state:'visible'});
     const click = async id => { await get(id).click(); await settled(); };
     const fits = async () => assert(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    const version = await card.getAttribute('data-ui-version');
+    await card.evaluate(el => { el.dataset.uiVersion = '3.2.0'; });
     assert.equal(requests.length,0);
     await open();
     await settled();
@@ -123,6 +125,29 @@ async function verify(context) {
     assert(await update('program').isDisabled());
     assert.equal(requests.filter(r => r.src.endsWith('/check')).length,2);
     assert(requests.every(r => r.src === '/api/updates' ? r.method === 'GET' : r.method === 'POST' && r.csrf === 'fixture'));
+    // Overlay a newer build on a running 3.6.2 service with an old release cache.
+    await page.evaluate(() => window.selectWorkspace('dashboard','工作台'));
+    await card.evaluate((el, stamp) => { el.dataset.uiVersion = stamp; },version);
+    Object.assign(state.program,{current:'3.6.2',latest:'3.3.0',notes:'旧发布说明'});
+    await open();
+    await settled();
+    const program = card.locator('[data-kind="program"]');
+    assert.equal(await program.locator('.gh-current').textContent(),version);
+    assert.equal(await program.locator('dt').first().textContent(),'已安装版本');
+    assert.match(await get('Status').textContent(),/后台正在运行 3\.6\.2/);
+    assert.equal(await program.locator('.gh-latest').textContent(),'待检查');
+    assert(await program.locator('details').isHidden());
+    assert.equal(await update('program').textContent(),'待重启');
+    assert(await update('program').isDisabled() && await update('data').isDisabled());
+    await fits();
+    await page.evaluate(() => window.selectWorkspace('dashboard','工作台'));
+    state.program.current = version;
+    await open();
+    await settled();
+    assert.equal(await program.locator('dt').first().textContent(),'当前版本');
+    assert.equal(await program.locator('.gh-current').textContent(),version);
+    assert.equal(await get('Status').textContent(),'');
+    assert(await get('Check').isEnabled() && await update('data').isEnabled());
     assert.deepEqual(external,[]);
     assert.deepEqual(errors,[]);
     console.log('GitHub update UI passed: local status, explicit check, authorization, confirmation, retry, polling, safe shutdown, cancellation, applied state, narrow dark view.');

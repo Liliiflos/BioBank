@@ -32,7 +32,8 @@ const style=document.createElement('style');
 style.id='chartPalette';
 document.head.append(style);
 let currentTheme,day,active;
-const logo=new Image();
+const brandPath=document.getElementById('brandLeaf')?.getAttribute('d');
+const logo=brandPath&&new Path2D(brandPath);
 const swatches=document.getElementById('settingsThemes');
 for(const [id,base] of Object.entries(primary)){
     const label=document.getElementById('check-'+id)?.closest('button')?.textContent.trim();
@@ -46,15 +47,17 @@ for(const [id,base] of Object.entries(primary)){
     swatches.append(control);
 }
 function paintIcon(){
-    if(!logo.naturalWidth)return;
+    if(!logo)return;
     const canvas=document.createElement('canvas');
     canvas.width=canvas.height=180;
     const ctx=canvas.getContext('2d');
-    ctx.imageSmoothingQuality='high';
-    ctx.drawImage(logo,0,0,180,180);
-    ctx.globalCompositeOperation='source-in';
+    ctx.scale(canvas.width/64,canvas.height/64);
     ctx.fillStyle=active.accent;
-    ctx.fillRect(0,0,180,180);
+    ctx.beginPath();
+    ctx.roundRect(0,0,64,64,18);
+    ctx.fill();
+    ctx.fillStyle=getComputedStyle(root).getPropertyValue('--md-sys-color-on-primary').trim()||'#fff';
+    ctx.fill(logo,'evenodd');
     const url=canvas.toDataURL();
     document.querySelectorAll('link[rel=icon],link[rel=apple-touch-icon]').forEach(link=>{
         link.type='image/png';
@@ -116,8 +119,6 @@ function heatStyle(ratio){
 }
 window.VisualTheme={heatStyle,palette:mode=>mode===false?day:active,refresh};
 refresh();
-logo.onload=paintIcon;
-logo.src='/static/favicon.png';
 new MutationObserver(refresh).observe(root,{attributes:true,attributeFilter:['class']});
 
 // A single tooltip handles SVG marks, individual heatmap cells and HTML charts.

@@ -179,18 +179,19 @@
         }
 
         // Toast Helper
-        function clearEditor() {
+        async function clearEditor() {
             // This function is called directly from index.html, so the guard
             // must live here rather than relying on the button or caller.
             if (window.blockEditorSessionChangeWhileSaving && window.blockEditorSessionChangeWhileSaving()) {
                 return;
             }
-            if (confirm('确认清空当前所有的编辑草稿吗？此操作无法撤销。')) {
+            const session = EditorState.snapshot();
+            if (await confirmEditorAction('清空当前编辑内容？', '清空内容') && EditorState.isCurrent(session)) {
                 if (typeof window.invalidatePendingQuestionDetailLoad === 'function') {
                     window.invalidatePendingQuestionDetailLoad();
                 }
                 EditorState.reset();
-            window.BioBank.hydrateEditor();
+                window.BioBank.hydrateEditor();
                 document.getElementById('editorTitle').textContent = '新建试题';
                 
                 document.getElementById('editContent').value = '';
@@ -224,7 +225,7 @@
                 document.getElementById('editContent').dispatchEvent(new Event('input'));
                 document.getElementById('editAnswerMarkdown').dispatchEvent(new Event('input'));
                 
-                showToast('草稿已重置');
+                showToast('已清空编辑内容');
 
                 // Reset the original state directly from the DOM!
                 backupEditorState(null, null);
@@ -718,7 +719,7 @@
         // Jump to select another question by ID
         // The normal selector owns the single detail GET and the unsaved-edit guard.
         function selectQuestionById(id) {
-            checkAndSwitch(() => selectQuestion({id}));
+            return window.BioBank.locateQuestion({id});
         }
 
         let questionDetailController = null;
@@ -1609,7 +1610,7 @@
                 VISUAL_SIGNATURE_PENDING: '配图指纹尚未完整，需人工核对',
                 FIGURE_EXACT: '可见配图一致',
                 FIGURE_DIFF: '题干相似，但可见配图不同',
-                TIKZ_DIFF: '题干相似，但 TikZ 图形不同',
+                TIKZ_DIFF: '题干相似，配图有差异',
                 TYPE_DIFF: '题型不同',
                 OPTION_ORDER_CHANGED: '选项顺序已变化',
                 CRITICAL_MATH_DIFF: '数字、符号或公式条件有差异',
@@ -1827,7 +1828,7 @@
             if (returnBtn) returnBtn.textContent = mode === 'inspect' ? '关闭' : '返回审查';
             if (independentBtn) {
                 independentBtn.classList.toggle('hidden', mode === 'inspect');
-                independentBtn.textContent = mode === 'single' ? '另存为独立试题' : '导入勾选试题及其余非重复题';
+                independentBtn.textContent = mode === 'single' ? '另存为独立试题' : '导入所选题和其余新题';
             }
 
             modal.classList.remove('hidden');
@@ -1920,120 +1921,7 @@
         document.addEventListener('DOMContentLoaded', () => {
             setupRelatedQuestionPicker();
 
-            // ================== Shared on-demand multimodal TikZ workbench ==================
-            const tikzWorkbenchState = {
-                target: 'answer',
-                referenceFile: null,
-                referenceObjectUrl: '',
-                referencePath: '',
-                compiledPath: '',
-                compiledCode: '',
-                editingAssetId: null,
-                caretStart: 0,
-                caretEnd: 0,
-                busy: false,
-                editorSession: null
-            };
-
-            function setTikzWorkbenchStatus(text, tone = 'idle') {
-                const status = document.getElementById('answerTikzWorkbenchStatus');
-                if (!status) return;
-                status.textContent = text;
-                const tones = {
-                    idle: 'bg-slate-100 text-slate-500',
-                    busy: 'bg-indigo-50 text-indigo-700',
-                    success: 'bg-emerald-50 text-emerald-700',
-                    error: 'bg-red-50 text-red-700',
-                    warning: 'bg-amber-50 text-amber-700'
-                };
-                status.className = `rounded-md px-2 py-1 text-[10px] font-semibold ${tones[tone] || tones.idle}`;
-            }
-
-            function setTikzWorkbenchBusy(isBusy, message = '') {
-                tikzWorkbenchState.busy = isBusy;
-                const loading = document.getElementById('answerTikzWorkbenchLoading');
-                const loadingText = document.getElementById('answerTikzWorkbenchLoadingText');
-                const generateButton = document.getElementById('generateAnswerTikzBtn');
-                const compileButton = document.getElementById('compileTikzWorkbenchBtn');
-                const insertButton = document.getElementById('insertAnswerTikzWorkbenchBtn');
-                const source = document.getElementById('answerTikzWorkbenchCode');
-                if (loading) {
-                    loading.classList.toggle('hidden', !isBusy);
-                    loading.classList.toggle('flex', isBusy);
-                }
-                if (loadingText && message) loadingText.textContent = message;
-                for (const button of [generateButton, compileButton]) {
-                    if (!button) continue;
-                    button.disabled = isBusy;
-                    button.setAttribute('aria-busy', String(isBusy));
-                }
-                if (insertButton) {
-                    const compiledSourceIsCurrent = Boolean(
-                        tikzWorkbenchState.compiledPath
-                        && source
-                        && source.value.trim() === tikzWorkbenchState.compiledCode
-                    );
-                    insertButton.disabled = isBusy || !compiledSourceIsCurrent;
-                }
-                if (isBusy) setTikzWorkbenchStatus(message || '处理中…', 'busy');
-            }
-
-            function resetTikzWorkbenchPreview() {
-                tikzWorkbenchState.compiledPath = '';
-                tikzWorkbenchState.compiledCode = '';
-                const preview = document.getElementById('answerTikzWorkbenchPreviewImage');
-                const placeholder = document.getElementById('answerTikzWorkbenchPlaceholder');
-                const insertButton = document.getElementById('insertAnswerTikzWorkbenchBtn');
-                if (preview) {
-                    preview.src = '';
-                    preview.classList.add('hidden');
-                }
-                if (placeholder) placeholder.classList.remove('hidden');
-                if (insertButton) insertButton.disabled = true;
-            }
-
-            function clearTikzReference() {
-                if (tikzWorkbenchState.referenceObjectUrl) {
-                    URL.revokeObjectURL(tikzWorkbenchState.referenceObjectUrl);
-                }
-                tikzWorkbenchState.referenceFile = null;
-                tikzWorkbenchState.referenceObjectUrl = '';
-                tikzWorkbenchState.referencePath = '';
-                const preview = document.getElementById('answerTikzReferencePreview');
-                const previewWrap = document.getElementById('answerTikzReferencePreviewWrap');
-                if (preview) preview.removeAttribute('src');
-                if (previewWrap) {
-                    previewWrap.classList.add('hidden');
-                    previewWrap.classList.remove('flex');
-                }
-            }
-
-            function setTikzReferencePath(path, sourceLabel = '已载入试题参考图') {
-                const safePath = window.MathBankSafe.safeImageUrl(path);
-                if (!safePath) return;
-                clearTikzReference();
-                tikzWorkbenchState.referencePath = safePath;
-                const preview = document.getElementById('answerTikzReferencePreview');
-                const previewWrap = document.getElementById('answerTikzReferencePreviewWrap');
-                if (preview) preview.src = safePath;
-                if (previewWrap) {
-                    previewWrap.classList.remove('hidden');
-                    previewWrap.classList.add('flex');
-                }
-                setTikzWorkbenchStatus(sourceLabel, 'success');
-            }
-
-            function tikzContextText() {
-                const useContext = document.getElementById('answerTikzUseContext');
-                if (useContext && !useContext.checked) return '';
-                const content = document.getElementById('editContent').value.trim();
-                const answer = document.getElementById('editAnswerMarkdown').value.trim();
-                if (tikzWorkbenchState.target === 'content') {
-                    return `【题干】\n${content || '暂无'}`;
-                }
-                return `【题干】\n${content || '暂无'}\n\n【当前解答】\n${answer || '暂无'}`;
-            }
-
+            // Keep historical diagrams and their referenced files available.
             function normalizedTikzAssets(target) {
                 const assets = target === 'content'
                     ? TikzState.contentAssets
@@ -2055,44 +1943,6 @@
             function normalizedAnswerTikzAssets() {
                 return normalizedTikzAssets('answer');
             }
-
-            function registerAutoTikzAsset(target, { tikzCode, imagePath, referenceImagePath }) {
-                const safeImagePath = window.MathBankSafe.safeImageUrl(imagePath);
-                const safeReferencePath = window.MathBankSafe.safeImageUrl(referenceImagePath);
-                if (!tikzCode || !safeImagePath) return;
-                const assets = target === 'content'
-                    ? TikzState.contentAssets
-                    : TikzState.answerAssets;
-                const existingIndex = assets.findIndex(
-                    asset => asset.image_path === safeImagePath
-                );
-                const asset = {
-                    id: existingIndex >= 0
-                        ? assets[existingIndex].id
-                        : `tikz_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-                    image_path: safeImagePath,
-                    tikz_code: tikzCode,
-                    instruction: ''
-                };
-                if (safeReferencePath) asset.reference_image_path = safeReferencePath;
-                if (existingIndex >= 0) assets.splice(existingIndex, 1, asset);
-                else assets.push(asset);
-                const uploadedPaths = target === 'content' ? uploadedImages : uploadedAnswerImages;
-                if (!uploadedPaths.includes(safeImagePath)) {
-                    uploadedPaths.push(safeImagePath);
-                }
-                if (typeof renderIllustrationBadges === 'function') renderIllustrationBadges();
-                if (target === 'content') window.renderContentTikzAssets();
-                else window.renderAnswerTikzAssets();
-            }
-
-            window.registerAutoContentTikzAsset = function(payload) {
-                registerAutoTikzAsset('content', payload);
-            };
-
-            window.registerAutoAnswerTikzAsset = function(payload) {
-                registerAutoTikzAsset('answer', payload);
-            };
 
             function renderTikzAssetCollection(target) {
                 const isContent = target === 'content';
@@ -2120,7 +1970,7 @@
 
                     const image = document.createElement('img');
                     image.src = safePath;
-                    image.alt = `${isContent ? '题干' : '解答'} TikZ 插图 ${index + 1} 缩略图`;
+                    image.alt = `${isContent ? '题干' : '解答'} 插图 ${index + 1} 缩略图`;
                     image.dataset.safeImageOpen = 'true';
                     image.tabIndex = 0;
                     image.setAttribute('role', 'button');
@@ -2133,7 +1983,7 @@
                     label.className = 'min-w-0 max-w-[140px]';
                     const labelTitle = document.createElement('span');
                     labelTitle.className = 'block truncate text-[11px] font-semibold';
-                    labelTitle.textContent = `${isContent ? '题干' : '解答'} TikZ 绘图 ${index + 1}`;
+                    labelTitle.textContent = `${isContent ? '题干' : '解答'} 插图 ${index + 1}`;
                     const labelMeta = document.createElement('span');
                     labelMeta.className = 'mt-0.5 block truncate text-[9px] text-slate-500';
                     labelMeta.textContent = asset.reference_image_path
@@ -2141,27 +1991,17 @@
                         : '';
                     label.append(labelTitle, labelMeta);
 
-                    const editButton = document.createElement('button');
-                    editButton.type = 'button';
-                    editButton.className = 'flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center text-indigo-600 transition-colors hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/25';
-                    editButton.setAttribute('aria-label', `修改${isContent ? '题干' : '解答'} TikZ 绘图 ${index + 1}`);
-                    editButton.innerHTML = '<i class="fa-solid fa-pen" aria-hidden="true"></i>';
-                    editButton.addEventListener('click', () => {
-                        if (isContent) window.openContentTikzWorkbench(asset.id);
-                        else window.openAnswerTikzWorkbench(asset.id);
-                    });
-
                     const deleteButton = document.createElement('button');
                     deleteButton.type = 'button';
                     deleteButton.className = 'flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-500/25';
-                    deleteButton.setAttribute('aria-label', `删除${isContent ? '题干' : '解答'} TikZ 绘图 ${index + 1}`);
+                    deleteButton.setAttribute('aria-label', `删除${isContent ? '题干' : '解答'} 插图 ${index + 1}`);
                     deleteButton.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
                     deleteButton.addEventListener('click', () => {
                         if (isContent) window.deleteContentTikzAsset(asset.id);
                         else window.deleteAnswerTikzAsset(asset.id);
                     });
 
-                    card.append(image, label, editButton, deleteButton);
+                    card.append(image, label, deleteButton);
                     list.appendChild(card);
                 });
             }
@@ -2172,277 +2012,6 @@
 
             window.renderAnswerTikzAssets = function() {
                 renderTikzAssetCollection('answer');
-            };
-
-            window.openTikzWorkbench = function(target = 'answer', assetId = null) {
-                const modal = document.getElementById('answerTikzWorkbenchModal');
-                const surface = modal && modal.querySelector('[data-modal-surface]');
-                const normalizedTarget = target === 'content' ? 'content' : 'answer';
-                const targetInput = document.getElementById(
-                    normalizedTarget === 'content' ? 'editContent' : 'editAnswerMarkdown'
-                );
-                if (!modal || !surface || !targetInput) return;
-
-                const asset = assetId
-                    ? normalizedTikzAssets(normalizedTarget).find(item => item.id === assetId)
-                    : null;
-                tikzWorkbenchState.editorSession = EditorState.snapshot();
-                tikzWorkbenchState.target = normalizedTarget;
-                tikzWorkbenchState.editingAssetId = asset ? asset.id : null;
-                tikzWorkbenchState.caretStart = targetInput.selectionStart || 0;
-                tikzWorkbenchState.caretEnd = targetInput.selectionEnd || tikzWorkbenchState.caretStart;
-                clearTikzReference();
-                resetTikzWorkbenchPreview();
-
-                document.getElementById('answerTikzInstruction').value = asset ? (asset.instruction || '') : '';
-                document.getElementById('answerTikzWorkbenchCode').value = asset ? asset.tikz_code : '';
-                const targetLabel = normalizedTarget === 'content' ? '题干' : '解答';
-                document.getElementById('answerTikzWorkbenchHeading').textContent = asset
-                    ? `修改${targetLabel} TikZ 绘图`
-                    : `新增${targetLabel} TikZ 绘图`;
-                document.getElementById('insertAnswerTikzWorkbenchLabel').textContent = asset
-                    ? `更新${targetLabel}中的绘图`
-                    : `插入${targetLabel}`;
-                document.getElementById('answerTikzSourceDetails').open=true;
-                if (asset && asset.reference_image_path) {
-                    setTikzReferencePath(
-                        asset.reference_image_path,
-                        normalizedTarget === 'content' ? '已载入原题参考图' : '已载入参考图'
-                    );
-                }
-
-                if (asset) {
-                    const safePath = window.MathBankSafe.safeImageUrl(asset.image_path);
-                    if (safePath) {
-                        const preview = document.getElementById('answerTikzWorkbenchPreviewImage');
-                        document.getElementById('answerTikzWorkbenchPlaceholder').classList.add('hidden');
-                        preview.src = safePath;
-                        preview.classList.remove('hidden');
-                        tikzWorkbenchState.compiledPath = safePath;
-                        tikzWorkbenchState.compiledCode = asset.tikz_code;
-                        document.getElementById('insertAnswerTikzWorkbenchBtn').disabled = false;
-                        setTikzWorkbenchStatus(
-                            asset.reference_image_path ? '已载入源码与参考图' : '已载入可编辑源码',
-                            'success'
-                        );
-                    } else {
-                        setTikzWorkbenchStatus('已载入源码，请编译预览', 'warning');
-                    }
-                } else {
-                    setTikzWorkbenchStatus('等待输入', 'idle');
-                }
-
-                modal.classList.remove('hidden');
-                modal.classList.add('flex');
-                window.MathBankModal.open(modal, { onEscape: window.closeTikzWorkbench });
-                requestAnimationFrame(() => {
-                    modal.classList.remove('opacity-0');
-                    surface.classList.remove('scale-95');
-                    surface.classList.add('scale-100');
-                });
-            };
-
-            window.openContentTikzWorkbench = function(assetId = null) {
-                window.openTikzWorkbench('content', assetId);
-            };
-
-            window.openAnswerTikzWorkbench = function(assetId = null) {
-                window.openTikzWorkbench('answer', assetId);
-            };
-
-            window.closeTikzWorkbench = function() {
-                if (tikzWorkbenchState.busy) {
-                    showToast('正在编译 TikZ…', 'info');
-                    return;
-                }
-                const modal = document.getElementById('answerTikzWorkbenchModal');
-                const surface = modal && modal.querySelector('[data-modal-surface]');
-                if (!modal || modal.classList.contains('hidden')) return;
-                window.MathBankModal.close(modal);
-                modal.classList.add('opacity-0');
-                if (surface) {
-                    surface.classList.remove('scale-100');
-                    surface.classList.add('scale-95');
-                }
-                setTimeout(() => {
-                    if (!modal.classList.contains('opacity-0')) return;
-                    modal.classList.add('hidden');
-                    modal.classList.remove('flex');
-                    clearTikzReference();
-                }, 200);
-            };
-
-            async function renderTikzWorkbenchCode(tikzCode, { adjustLabels = false } = {}) {
-                const formData = new FormData();
-                formData.append('tikz_code', tikzCode);
-                formData.append('context', tikzContextText());
-                formData.append('review_labels', 'true');
-                if (adjustLabels) formData.append('adjust_labels', 'true');
-                const response = await fetch('/api/render_tikz', { method: 'POST', body: formData });
-                const data = await response.json().catch(() => ({}));
-                if (!response.ok || data.status !== 'success') {
-                    throw new Error(data.detail || data.message || 'TikZ 编译失败');
-                }
-                if (!EditorState.isCurrent(tikzWorkbenchState.editorSession)) {
-                    throw new Error('当前编辑试题已变更，本次绘图结果已丢弃。');
-                }
-                const source = document.getElementById('answerTikzWorkbenchCode');
-                if (source.value.trim() !== tikzCode.trim()) {
-                    throw new Error('源码在编译期间已修改，请重新预览。');
-                }
-                const safePath = window.MathBankSafe.safeImageUrl(data.image_path);
-                if (!safePath) throw new Error('服务器返回了无效的预览图路径。');
-                const compiledCode = data.tikz_code || tikzCode;
-                if (data.tikz_code) source.value = compiledCode;
-
-                const preview = document.getElementById('answerTikzWorkbenchPreviewImage');
-                document.getElementById('answerTikzWorkbenchPlaceholder').classList.add('hidden');
-                preview.src = `${safePath}?t=${Date.now()}`;
-                preview.classList.remove('hidden');
-                tikzWorkbenchState.compiledPath = safePath;
-                tikzWorkbenchState.compiledCode = compiledCode.trim();
-                document.getElementById('insertAnswerTikzWorkbenchBtn').disabled = false;
-                if (data.label_collisions?.length) {
-                    setTikzWorkbenchStatus(`${data.label_collisions.join('、')} 标注与线条重叠，请调整`, 'warning');
-                } else if (data.circle_review?.status === 'unverified') {
-                    setTikzWorkbenchStatus('编译成功，圆的几何条件待核对', 'warning');
-                } else {
-                    setTikzWorkbenchStatus(
-                        tikzWorkbenchState.editingAssetId ? '编译成功，可更新' : '编译成功，可新增',
-                        'success'
-                    );
-                }
-                return safePath;
-            }
-
-            window.compileTikzWorkbench = async function() {
-                const tikzCode = document.getElementById('answerTikzWorkbenchCode').value.trim();
-                if (!tikzCode) {
-                    showToast('请输入 TikZ 源码。', 'error');
-                    return;
-                }
-                setTikzWorkbenchBusy(true, '正在安全编译 TikZ…');
-                try {
-                    await renderTikzWorkbenchCode(tikzCode);
-                } catch (error) {
-                    setTikzWorkbenchStatus('编译失败', 'error');
-                    document.getElementById('answerTikzSourceDetails').open = true;
-                    showToast(error.message || 'TikZ 编译失败', 'error');
-                } finally {
-                    setTikzWorkbenchBusy(false);
-                }
-            };
-
-            function insertMarkdownAtSavedCursor(textarea, markdown) {
-                const start = Math.min(tikzWorkbenchState.caretStart, textarea.value.length);
-                const end = Math.min(tikzWorkbenchState.caretEnd, textarea.value.length);
-                const before = textarea.value.slice(0, start);
-                const after = textarea.value.slice(end);
-                const prefix = before && !before.endsWith('\n\n') ? (before.endsWith('\n') ? '\n' : '\n\n') : '';
-                const suffix = after && !after.startsWith('\n\n') ? (after.startsWith('\n') ? '\n' : '\n\n') : '';
-                const insertion = `${prefix}${markdown}${suffix}`;
-                textarea.value = before + insertion + after;
-                const nextPosition = before.length + insertion.length;
-                textarea.setSelectionRange(nextPosition, nextPosition);
-            }
-
-            window.applyTikzWorkbench = function() {
-                const tikzCode = document.getElementById('answerTikzWorkbenchCode').value.trim();
-                const imagePath = window.MathBankSafe.safeImageUrl(tikzWorkbenchState.compiledPath);
-                if (!imagePath || !tikzCode || tikzCode !== tikzWorkbenchState.compiledCode) {
-                    showToast('源码已改动或尚未编译，请先点击“编译预览”。', 'error');
-                    return;
-                }
-                if (!EditorState.isCurrent(tikzWorkbenchState.editorSession)) {
-                    showToast('当前编辑试题已变更，请重新打开绘图工作台。', 'error');
-                    return;
-                }
-
-                const instruction = document.getElementById('answerTikzInstruction').value.trim();
-                const referencePath = window.MathBankSafe.safeImageUrl(
-                    tikzWorkbenchState.referencePath
-                );
-                if (tikzWorkbenchState.target === 'content') {
-                    const contentInput = document.getElementById('editContent');
-                    if (!contentInput) return;
-                    const editingIndex = TikzState.contentAssets.findIndex(
-                        asset => asset.id === tikzWorkbenchState.editingAssetId
-                    );
-                    const assetId = editingIndex >= 0
-                        ? TikzState.contentAssets[editingIndex].id
-                        : `tikz_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-                    const nextAsset = {
-                        id: assetId,
-                        image_path: imagePath,
-                        tikz_code: tikzCode,
-                        instruction: instruction
-                    };
-                    if (referencePath) nextAsset.reference_image_path = referencePath;
-
-                    let oldPath = '';
-                    if (editingIndex >= 0) {
-                        oldPath = TikzState.contentAssets[editingIndex].image_path;
-                        if (oldPath && contentInput.value.includes(oldPath)) {
-                            contentInput.value = contentInput.value.split(oldPath).join(imagePath);
-                        } else if (!contentInput.value.includes(imagePath)) {
-                            insertMarkdownAtSavedCursor(contentInput, `![TikZ 图示](${imagePath})`);
-                        }
-                        TikzState.contentAssets.splice(editingIndex, 1, nextAsset);
-                    } else {
-                        insertMarkdownAtSavedCursor(contentInput, `![TikZ 图示](${imagePath})`);
-                        TikzState.contentAssets.push(nextAsset);
-                    }
-                    if (!uploadedImages.includes(imagePath)) uploadedImages.push(imagePath);
-                    contentInput.dispatchEvent(new Event('input'));
-                    if (oldPath && oldPath !== imagePath) {
-                        removeUploadedPathIfUnused(oldPath);
-                    }
-                    renderIllustrationBadges();
-                    window.renderContentTikzAssets();
-                    window.closeTikzWorkbench();
-                    contentInput.focus({ preventScroll: true });
-                    showToast(editingIndex >= 0
-                        ? 'TikZ 绘图已更新，请保存试题。'
-                        : '已新增一幅 TikZ 绘图到题干。');
-                    return;
-                }
-
-                const answerInput = document.getElementById('editAnswerMarkdown');
-                const editingIndex = TikzState.answerAssets.findIndex(
-                    asset => asset.id === tikzWorkbenchState.editingAssetId
-                );
-                const assetId = editingIndex >= 0
-                    ? TikzState.answerAssets[editingIndex].id
-                    : `tikz_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-                const nextAsset = {
-                    id: assetId,
-                    image_path: imagePath,
-                    tikz_code: tikzCode,
-                    instruction: instruction
-                };
-                if (referencePath) nextAsset.reference_image_path = referencePath;
-
-                if (editingIndex >= 0) {
-                    const oldPath = TikzState.answerAssets[editingIndex].image_path;
-                    if (answerInput.value.includes(oldPath)) {
-                        answerInput.value = answerInput.value.split(oldPath).join(imagePath);
-                    } else {
-                        insertMarkdownAtSavedCursor(answerInput, `![TikZ 图示](${imagePath})`);
-                    }
-                    TikzState.answerAssets.splice(editingIndex, 1, nextAsset);
-                } else {
-                    insertMarkdownAtSavedCursor(answerInput, `![TikZ 图示](${imagePath})`);
-                    TikzState.answerAssets.push(nextAsset);
-                }
-
-                answerInput.dispatchEvent(new Event('input'));
-                if (typeof window.syncAnswerImagesFromMarkdown === 'function') {
-                    window.syncAnswerImagesFromMarkdown();
-                }
-                window.renderAnswerTikzAssets();
-                window.closeTikzWorkbench();
-                answerInput.focus({ preventScroll: true });
-                showToast(editingIndex >= 0 ? 'TikZ 绘图已更新，请保存试题。' : '已新增一幅 TikZ 绘图到解答。');
             };
 
             function removeUploadedPathIfUnused(path, excludedAsset = null) {
@@ -2464,12 +2033,13 @@
                 uploadedImages = uploadedImages.filter(item => item !== safePath);
             }
 
-            window.deleteContentTikzAsset = function(assetId) {
+            window.deleteContentTikzAsset = async function(assetId) {
                 const asset = normalizedContentTikzAssets().find(item => item.id === assetId);
-                if (!asset || !confirm('确定从题干中删除这幅 TikZ 绘图吗？')) return;
+                const session = EditorState.snapshot();
+                if (!asset || !await confirmEditorAction('移除这张题干插图？', '移除插图') || !EditorState.isCurrent(session)) return;
                 const contentInput = document.getElementById('editContent');
                 if (asset.image_path) {
-                    const escapedPath = asset.image_path.replace(/[.*+?^${}()|[\]\\]/g, '\$&');
+                    const escapedPath = asset.image_path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
                     contentInput.value = contentInput.value
                         .replace(new RegExp(`!\\[[^\\]]*\\]\\(${escapedPath}\\)`, 'g'), '')
                         .replace(/\n{3,}/g, '\n\n');
@@ -2481,14 +2051,15 @@
                 removeUploadedPathIfUnused(referencePath, { target: 'content', id: assetId });
                 renderIllustrationBadges();
                 window.renderContentTikzAssets();
-                showToast('TikZ 绘图已从题干中移除。', 'info');
+                showToast('插图已从题干中移除。', 'info');
             };
 
-            window.deleteAnswerTikzAsset = function(assetId) {
+            window.deleteAnswerTikzAsset = async function(assetId) {
                 const asset = normalizedAnswerTikzAssets().find(item => item.id === assetId);
-                if (!asset || !confirm('确定从解答中删除这幅 TikZ 绘图吗？')) return;
+                const session = EditorState.snapshot();
+                if (!asset || !await confirmEditorAction('移除这张解答插图？', '移除插图') || !EditorState.isCurrent(session)) return;
                 const answerInput = document.getElementById('editAnswerMarkdown');
-                const escapedPath = asset.image_path.replace(/[.*+?^${}()|[\]\\]/g, '\$&');
+                const escapedPath = asset.image_path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
                 answerInput.value = answerInput.value
                     .replace(new RegExp(`!\\[[^\\]]*\\]\\(${escapedPath}\\)`, 'g'), '')
                     .replace(/\n{3,}/g, '\n\n');
@@ -2499,48 +2070,10 @@
                 removeUploadedPathIfUnused(asset.reference_image_path, { target: 'answer', id: assetId });
                 renderIllustrationBadges();
                 window.renderAnswerTikzAssets();
-                showToast('TikZ 绘图已从解答中移除。', 'info');
+                showToast('插图已从解答中移除。', 'info');
             };
 
-            document.getElementById('answerTikzWorkbenchCode').addEventListener('input', event => {
-                if (event.target.value.trim() !== tikzWorkbenchState.compiledCode) {
-                    document.getElementById('insertAnswerTikzWorkbenchBtn').disabled = true;
-                    setTikzWorkbenchStatus('源码已修改，请重新编译', 'warning');
-                }
-            });
             window.renderAnswerTikzAssets();
-
-            window.extractTikzCodeFromTextarea = function(textareaId) {
-                const textarea = document.getElementById(textareaId);
-                if (!textarea) return;
-                
-                let text = textarea.value;
-                const tikzRegex = /(\\begin\s*\{\s*tikzpicture\s*\}[\s\S]*?\\end\s*\{\s*tikzpicture\s*\})/i;
-                const match = text.match(tikzRegex);
-                
-                if (match) {
-                    const tikzBlock = match[1].trim();
-                    const isContent = (textareaId === 'editContent');
-
-                    // Clear from textarea
-                    text = text.replace(tikzRegex, '').trim();
-                    textarea.value = text;
-                    textarea.dispatchEvent(new Event('input'));
-                    
-                    if (typeof window.openTikzWorkbench === 'function') {
-                        const editorSession = EditorState.snapshot();
-                        const targetName = isContent ? '题干' : '解答';
-                        showToast(`正在编译${targetName}中的 TikZ 图形`, 'info');
-                        setTimeout(() => {
-                            if (!EditorState.isCurrent(editorSession)) return;
-                            window.openTikzWorkbench(isContent ? 'content' : 'answer');
-                            const workbenchCode = document.getElementById('answerTikzWorkbenchCode');
-                            if (workbenchCode) workbenchCode.value = tikzBlock;
-                            window.compileTikzWorkbench();
-                        }, 200);
-                    }
-                }
-            };
         });
 
         window.closeParsedDuplicateReviewModal = closeParsedDuplicateReviewModal;

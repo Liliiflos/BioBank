@@ -5,7 +5,7 @@ html #appNavigation .app-nav-item, html #appNavigation .app-nav-item[aria-curren
  font-weight:500;color:var(--study-muted);border:0
 }
 html #appNavigation .app-nav-item>i {font-size:22px;line-height:1;animation:none;width:24px;text-align:center}
-html #appNavigation .app-nav-item:hover,#appContentShell :is(.camp-return,#darkModeBtn,#themeDropdownBtn,.ex-header):hover,#mdRail:hover,#mdSearch button:hover {background:var(--md-hover)!important}
+html #appNavigation .app-nav-item:hover,#appContentShell :is(.camp-return,#darkModeBtn,#themeDropdownBtn):hover,#mdRail:hover,#mdSearch button:hover {background:var(--md-hover)!important}
 html #appNavigation .app-nav-item[aria-current=page] {background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container);--symbol-fill:1;font-weight:600}
 #appNavigation #appNavInsights>i::before{content:'school'}
 #appNavigation #appNavPaper>i::before{content:'edit_document'}
@@ -14,12 +14,12 @@ html #appNavigation .app-nav-item[aria-current=page] {background:var(--md-sys-co
 #appNavigation #appNavExport>i::before{content:'download'}
 #appNavigation #appNavDashboard>i::before{content:'grid_view'}
 html body #appNavigation .app-nav-item.app-nav-danger:hover{color:var(--md-sys-color-error);background:var(--md-sys-color-error-container)!important}
-#appNavigation #appNavPaper .app-nav-badge,#appContentShell .studio-cart b {font:600 12px/20px var(--md-font);background:var(--study-accent);color:var(--md-sys-color-on-primary);padding:0 6px;border-radius:20px}
+#appNavigation #appNavPaper .app-nav-badge {font:600 12px/20px var(--md-font);background:var(--study-accent);color:var(--md-sys-color-on-primary);padding:0 6px;border-radius:20px}
 @media(min-width:769px){
  html #appNavigation {--rail-width:224px;flex:0 0 var(--rail-width);width:var(--rail-width);padding:0 12px 16px;gap:0;scrollbar-width:none;overflow:auto}
  html #appNavigation .app-nav-brand {flex:0 0 var(--md-bar);align-items:center;padding:0 4px;gap:8px;min-height:var(--md-bar);margin:0;position:sticky;top:0;background:var(--study-canvas);z-index:2}
  html #appNavigation .app-nav-brand strong {font:650 23px/28px var(--md-font);color:var(--study-ink);letter-spacing:-.7px}
- html #appNavigation .app-nav-logo {width:32px;height:36px;flex:0 0 32px;background-color:var(--study-accent)}
+ html #appNavigation .app-nav-logo {width:36px;height:36px;flex:0 0 36px;background-color:var(--study-accent);border-radius:28.125%}
  html #appNavigation :is(.app-nav-primary,.app-nav-utilities){display:flex;flex:none;flex-direction:column;gap:2px;padding:0;margin:0;border:0}
  html #appNavigation .app-nav-section-label {padding:0 18px;line-height:32px;font:500 12px/32px var(--md-font);margin:8px 0 0;color:var(--study-muted);letter-spacing:.03em}
  html #appNavigation .app-nav-item {border-radius:32px;min-height:clamp(40px,5.1vh,52px);padding:0 18px;gap:16px;font-size:15px}
@@ -40,18 +40,16 @@ html body #appNavigation .app-nav-item.app-nav-danger:hover{color:var(--md-sys-c
 #appContentShell>header>div:first-child>*{margin:0}
 #appContentShell #studioPageTitle {font:550 22px/28px var(--md-font);color:var(--study-ink);letter-spacing:0;white-space:nowrap;padding-right:8px}
 #appContentShell .camp-return:not([hidden]),#mdRail,#mdSearch .md-find-line button,
-#appContentShell #headerUtilityActions .ex-header, #appContentShell #headerUtilityActions :is(#themeDropdownBtn,#darkModeBtn) {
+#appContentShell #headerUtilityActions :is(#themeDropdownBtn,#darkModeBtn) {
  width:40px!important;height:40px!important;min-width:40px;flex-shrink:0;display:inline-flex!important;padding:0!important;border:0!important;border-radius:50%!important;
  color:var(--study-muted)!important;background:transparent;box-shadow:none!important;align-items:center;justify-content:center;transform:none;transition:background-color .16s
 }
 #appContentShell #headerUtilityActions {gap:8px}
 #appContentShell #headerUtilityActions>div {display:flex;gap:4px;margin:0;padding:0;background:transparent;border:0}
 #appContentShell #headerUtilityActions>div>* {margin:0}
-#appContentShell #headerUtilityActions :is(.ex-header span,#themeDropdownBtn span,#themeDropdownArrow) {display:none!important}
-#appContentShell #headerUtilityActions :is(#themeDropdownBtn,#darkModeBtn,.ex-header,.studio-cart)>i,
+#appContentShell #headerUtilityActions :is(#themeDropdownBtn span,#themeDropdownArrow) {display:none!important}
+#appContentShell #headerUtilityActions :is(#themeDropdownBtn,#darkModeBtn)>i,
 #appContentShell .camp-return i,#mdRail i {font-size:23px;color:inherit;margin:0}
-#appContentShell #headerUtilityActions>.studio-cart {min-height:40px;font-weight:550;font-size:14px;padding:0 16px;border-radius:40px;background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}
-#appContentShell #headerUtilityActions>.studio-cart:hover{background:color-mix(in srgb,var(--md-sys-color-on-secondary-container) 8%,var(--md-sys-color-secondary-container))}
 #appContentShell #mdFind {display:flex;align-items:center;justify-content:flex-start;gap:12px;background:var(--md-sys-color-surface-container-high);border-radius:50px;color:var(--study-muted);height:48px;min-width:0;width:clamp(290px,36vw,560px);margin-inline:auto;font-size:15px;white-space:nowrap;padding:0 16px;transition:background-color .15s}
 #appContentShell #mdFind:hover{background:var(--md-sys-color-surface-container-highest)}
 #mdFind span{overflow:hidden;text-overflow:ellipsis}
@@ -94,10 +92,7 @@ html body #appNavigation .app-nav-item.app-nav-danger:hover{color:var(--md-sys-c
  #appContentShell #workspaceDropdownBtn #currentWorkspaceName {font:550 16px/24px var(--md-font);white-space:nowrap;color:var(--study-ink)}
  #appContentShell #workspaceDropdownBtn #workspaceDropdownArrow {font-size:18px;color:var(--study-muted)}
  #appContentShell #workspaceDropdownBtn>div {margin:0}
- #appContentShell #headerUtilityActions>.studio-cart{min-width:40px;width:40px!important;font-size:0;gap:0;padding:0!important;position:relative}
- #appContentShell #headerUtilityActions>.studio-cart b:not(.hidden){position:absolute;top:0;right:0;font-size:10px;line-height:16px;padding:0 4px;min-width:16px}
  #appContentShell #headerUtilityActions,#appContentShell #headerUtilityActions>div {gap:0}
- #appContentShell #headerUtilityActions .ex-header{display:none!important}
  #appContentShell #workspaceDropdownMenu{position:fixed;top:52px;left:8px}
 }
 @media(max-width:510px){
@@ -108,7 +103,6 @@ html body #appNavigation .app-nav-item.app-nav-danger:hover{color:var(--md-sys-c
  #appContentShell #liveIndicator {max-width:56px;overflow:hidden;text-overflow:ellipsis}
 }
 @media(max-width:510px){
- #appContentShell #headerUtilityActions .ex-header[aria-label] {display:none!important}
  #appContentShell>header.glass-panel:first-of-type {padding:0 4px}
  #appContentShell #headerUtilityActions :is(#settingsOpenBtn,#headerMoreActions>summary) {width:36px!important;min-width:36px!important;height:40px!important;padding:0!important;background:transparent!important;color:var(--study-muted)!important;border:0}
  #appContentShell #headerUtilityActions :is(#settingsOpenBtn,#headerMoreActions>summary) i {font-size:22px}
@@ -124,7 +118,7 @@ html body #appNavigation .app-nav-item.app-nav-danger:hover{color:var(--md-sys-c
  #appContentShell>header .camp-return:not([hidden]) {width:28px!important;min-width:28px}
  #appContentShell #workspaceDropdownBtn #currentWorkspaceName {font-size:14px}
  #appContentShell #headerUtilityActions :is(#settingsOpenBtn,#headerMoreActions>summary) {width:32px!important;min-width:32px!important}
- #appContentShell #mdFind, #appContentShell #headerUtilityActions :is(#darkModeBtn,.studio-cart) {min-width:34px!important;width:34px!important}
+ #appContentShell #mdFind, #appContentShell #headerUtilityActions #darkModeBtn {min-width:34px!important;width:34px!important}
 }
 @media(max-width:339px) {
  #appContentShell #workspaceDropdownBtn::before {content:"menu";font:23px/1 "Material Symbols Outlined"}
@@ -138,10 +132,7 @@ body #toast #toastIconContainer {font-size:18px}
 @media(max-width:768px){body #toast {right:16px;bottom:88px}}
 
 @media(max-width:768px) {
- html body #appContentShell #headerUtilityActions > button.ex-header[aria-label]{display:none!important}
  #appContentShell #headerUtilityActions>#settingsOpenBtn {background:none!important;color:var(--study-muted)!important}
- #appContentShell #headerUtilityActions>.studio-cart{background:transparent}
- #appContentShell #headerUtilityActions>.studio-cart b:not(.hidden){top:-1px;right:-3px;line-height:15px;padding:0 3px}
 }
 
 @media(max-width:370px) {

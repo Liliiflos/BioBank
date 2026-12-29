@@ -51,6 +51,10 @@
         if(!current)return;
         current.scroll=el(current.id+'WorkspaceSection')?.scrollTop || 0;
         if(current.id==='bank') current.view={opened:el('bankWorkspaceSection').classList.contains('bank-detail-open'),selected:document.querySelector('.bank-detail-panel [data-usage-id]')?.dataset.usageId,top:el('questionsList').scrollTop};
+        if(current.id==='paper'){
+            const list=el('paperQuestionStream');
+            current.view={top:list.scrollTop,tab:window.PaperStore.filters.tab};
+        }
         if(current.id==='records')current.view={
             fields: ['savedPaperSearch','savedPaperType','savedPaperSort'].map(key=>[key,el(key).value]),
             top: el('savedPapersListContainer').scrollTop
@@ -106,7 +110,12 @@
     const modalOpen=()=>Array.from(document.querySelectorAll(
         'dialog[open],[aria-modal=true]:not([aria-hidden=true]),.modal-overlay:not(.hidden):not([hidden])'
     )).some(node=>node.getClientRects().length && getComputedStyle(node).visibility!=='hidden');
-    function back(){if(trail[cursor-1]&&!modalOpen())history.back();}
+    function back(expectedPage){
+        const previous=trail[cursor-1];
+        if(!previous || (expectedPage && previous.id!==expectedPage) || modalOpen())return false;
+        history.back();
+        return true;
+    }
     function forward(){if(trail[cursor+1]&&!modalOpen())history.forward();}
     window.addEventListener('popstate',event=>{
         const key=event.state;
@@ -255,15 +264,25 @@
             });
         }
         if(id==='import')showImport(entry.args.tab);
-        if(id==='paper')await window.renderPaperWorkspace?.();
+        if(id==='paper'){
+            await window.renderPaperWorkspace?.(()=>
+                entry.view && mayRestore() && entry.view.tab===window.PaperStore.filters.tab ? entry.view.top : null
+            );
+        }
         if(id==='stats')await window.refreshStatsWorkspace();
         if(id==='settings')await window.DataLocation.open();
         if(id==='results') await window.Gradebook.open(entry.args,entry.view);
         if(id==='bank'&&entry.view){
-            if(entry.view.selected&&entry.view.selected!==document.querySelector('.bank-detail-panel [data-usage-id]')?.dataset.usageId) await window.selectQuestion({id:Number(entry.view.selected)},{silent:true});
+            const selected=Number(entry.view.selected);
+            const changed=selected && selected!==Number(document.querySelector('.bank-detail-panel [data-usage-id]')?.dataset.usageId);
+            const locate=changed && !el('questionsList').querySelector('.bank-question-card[data-id="'+selected+'"]');
+            if(changed)await Promise.all([
+                window.selectQuestion({id:selected},{silent:true}),
+                locate && window.clearBankFilters({},'', '',selected)
+            ]);
             if(mayRestore()){
                 if(entry.view.opened) window.showBankDetail?.();
-                el('questionsList').scrollTop=entry.view.top;
+                if(!locate) el('questionsList').scrollTop=entry.view.top;
             }
         }
         if(id==='roster'){
@@ -296,9 +315,7 @@
         window.openSavedPapersModal();
     }
     function question(id){
-        window.selectWorkspace('bank','题库管理');
-        if(typeof switchSidebarTab==='function')switchSidebarTab('bank');
-        selectQuestion({id:Number(id)});
+        return window.BioBank.locateQuestion({id});
     }
     const examCode=e=>'C-'+(/^[0-9a-f]{32}$/.test(e.id)?e.id.slice(0,12):e.id);
     function analysisLinks(keys){

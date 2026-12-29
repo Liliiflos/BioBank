@@ -33,7 +33,6 @@ html,body,#appNavigation,#workspaceDropdownMenu,#appContentShell,#appContentShel
 #appContentShell :is(#exportWorkspaceSection,#settingsWorkspaceSection){padding:var(--study-padding);color:var(--camp-ink);background:var(--camp-bg)}
 #appContentShell #exportWorkspaceSection{padding-bottom:0;scroll-padding-bottom:84px}
 #exportView{padding-bottom:var(--study-padding)}
-body[data-workspace=export] #appContentShell header .ex-header{display:none}
 #exportView,#dataLocationView{max-width:1320px;min-width:0;margin:0 auto;display:flex;flex-direction:column;gap:18px;font-size:14px;line-height:1.5;color:var(--camp-ink);font-variant-numeric:tabular-nums}
 #exportView [hidden],#dataLocationView [hidden]{display:none!important}
 #exportView #otNav{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding-bottom:13px;border-bottom:1px solid var(--camp-edge)}
@@ -153,9 +152,6 @@ dialog.storage-handoff button:disabled{opacity:.48;cursor:default}
  #campForward{display:none}
 }
 @media(max-width:460px){
- #appContentShell #headerUtilityActions > .studio-cart{font-size:0;gap:0;padding-inline:7px}
- #appContentShell #headerUtilityActions > .studio-cart i{font-size:14px}
- #appContentShell #headerUtilityActions > .studio-cart b:not(.hidden){margin-left:4px}
  #appContentShell #headerUtilityActions{gap:5px}
  #appContentShell > header #workspaceDropdownContainer{white-space:nowrap}
 }
@@ -176,12 +172,9 @@ dialog.storage-handoff button:disabled{opacity:.48;cursor:default}
 #settingsThemes button::before{content:"";width:16px;height:16px;border-radius:50%;background:var(--swatch);outline:1px solid var(--camp-edge);outline-offset:2px}
 #dataLocationView button[aria-pressed=true]{color:var(--viz-accent);font-weight:650;border-color:var(--study-mark);background:var(--study-gentle)}
 @media(max-width:460px){
- #appContentShell #headerUtilityActions>.studio-cart{position:relative;min-width:44px}
- #appContentShell #headerUtilityActions>.studio-cart b:not(.hidden){position:absolute;top:-3px;right:-4px;font-size:10px;margin:0;padding:0 3px;line-height:15px}
  #exportView #bankTransfer .mb-transfer-question-excerpt{max-height:8.4em;mask-image:linear-gradient(black 81%,transparent);padding-bottom:1.4em}
 }
 @media(max-width:400px){
- #appContentShell header .ex-header{display:none}
  #appContentShell #headerUtilityActions{gap:3px}
  #appContentShell>header.glass-panel{gap:4px}
 }

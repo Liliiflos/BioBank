@@ -23,7 +23,15 @@
         return '<option value="'+h(val)+'" '+(String(selected)===String(val)?'selected':'')+'>'+h(label)+'</option>';
     }).join('');
     const filter = (key,title,values) => '<select aria-label="'+title+'" data-filter="'+key+'">'+options([['',title],...values],state[key])+'</select>';
-    const choose = (list, key, value) => '<div class="rp-switch">'+list.map(([v,t])=>button(t,key,v,v===value?'is-picked':'','','aria-pressed="'+(v===value)+'"')).join('')+'</div>';
+    const choiceNames = {
+        'grade-basis':'届别依据', 'award-mode':'获奖统计', metric:'分析指标', 'heat-text':'单元格内容',
+        'trend-mode':'趋势布局', tab:'学生档案视图', 'import-kind':'导入内容', mode:'对比范围', 'compare-view':'对比图表'
+    };
+    const choose = (list, key, value) => {
+        const classes = key === 'tab' ? 'rp-switch' : 'rp-switch md-segments';
+        return '<div role="group" aria-label="'+h(choiceNames[key]||'显示方式')+'" class="'+classes+'">'+
+            list.map(([v,t])=>button(t,key,v,v===value?'is-picked':'','','aria-pressed="'+(v===value)+'"')).join('')+'</div>';
+    };
     const empty = (label='暂无记录') => '<div class="rp-empty">'+icon('folder-open')+h(label)+'</div>';
     const current=s=>s.activeGrade||s.grade;
     const gradeNames = () => unique(state.people.map(current));
@@ -336,8 +344,10 @@
         state.heatPage=Math.min(state.heatPage,Math.max(0,Math.ceil(all.length/state.heatCount)-1));
         const shown=all.slice(state.heatPage*state.heatCount,(state.heatPage+1)*state.heatCount);
         const metric=state.metric;
-        const tools='<div class="rp-actions">'+choose(metrics,'metric',metric)+filter('heatSort','名册顺序',[['mean','平均值 ↓'],['last','最近成绩 ↓'],['std','波动 ↓']])+
-            choose([['value','数值'],['grade','原分'],['blank','色块']],'heat-text',state.heatText)+'<span>'+all.length+' 份成绩</span><div class="rp-spacer"></div>'+
+        const tools='<div class="rp-actions rp-views">'+choose(metrics,'metric',metric)+
+            choose([['value','数值'],['grade','原分'],['blank','色块']],'heat-text',state.heatText)+
+            filter('heatSort','名册顺序',[['mean','平均值 ↓'],['last','最近成绩 ↓'],['std','波动 ↓']])+
+            '<div class="rp-spacer"></div><span class="rp-exam-count">'+all.length+' 份成绩</span>'+
             button('较新','heat',state.heatPage-1,'','chevron-left',state.heatPage?'':'disabled')+
             button('较早','heat',state.heatPage+1,'','chevron-right',(state.heatPage+1)*state.heatCount>=all.length?'disabled':'')+'</div>';
         const heads=[sort('name','姓名'),sort('count','考试'),'变化',...shown.map(e=>button(h(e.date.slice(2)),'result',e.id,'rp-link','','data-viz="'+h(e.name)+'" data-note="'+h(e.date)+'"'))];
@@ -1144,7 +1154,7 @@
             const key=paperRef(exam), rec=codes.get(key)||{label:exam.paperKey?window.Campus.paperCode(exam.paperKey)+(exam.paperState==='current'?'':' · 历史版'):'旧卷号 '+exam.paperType,n:0};
             rec.n++;codes.set(key,rec);
         }
-        const controls='<div class="rp-actions">'+choose([['grades','跨届'],['groups','同届分班'],['people','个人']],'mode',mode)+
+        const controls='<div class="rp-actions rp-views">'+choose([['grades','跨届'],['groups','同届分班'],['people','个人']],'mode',mode)+
             choose(metrics,'metric',metric)+choose([['trend','分组趋势'],['density','山峦图'],['summary','统计量']],'compare-view',state.compareView)+filter('comparedPaper','全部试卷',[...codes].map(([k,r])=>[k,r.label+' · '+r.n+' 次']))+
             (compareIds.size?button('全体学生','compare-clear'):'')+'</div>';
         const ordered=comparisonEvents(people,s=>history(s.id).filter(e=>!state.comparedPaper||paperRef(e)===state.comparedPaper));

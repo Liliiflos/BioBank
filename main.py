@@ -149,7 +149,6 @@ from mathbank.library_transfer_tasks import (
 )
 from mathbank.library_transfer_upload import create_library_transfer_upload_router
 from mathbank.health import readiness_report
-from mathbank.fraction_style import normalize_fraction_style
 from mathbank.latex_diagnostics import build_local_latex_diagnostic
 from mathbank.curriculums import (
     build_default_metadata,
@@ -161,11 +160,6 @@ from mathbank.curriculums import (
 from mathbank.question_types import normalize_section_order
 from mathbank.paper_layout import MAX_PAPER_QUESTIONS, normalize_paper_layout, normalize_paper_score, normalize_solution_space_cm
 from mathbank.image_layout import normalize_image_layouts
-import shutil
-from mathbank.tikz_circle_review import (
-    add_anchor_probes, circumcircles, review_compiled_circles, wants_circle_review,
-)
-from mathbank.tikz_label_layout import LabelReview, TikzPreview, review_compiled_labels
 from mathbank.paths import (
     DATABASE_PATH,
     DATA_BACKUP_DIR,
@@ -762,13 +756,6 @@ def read_apple_touch_icon():
         status_code=404
     )
 
-@app.post("/api/format/fractions")
-def format_fraction_style(text: str = Form("", max_length=200000)):
-    """Format an editor snapshot without reading or writing stored questions."""
-    normalized = normalize_fraction_style(text)
-    return {"text": normalized, "changed": normalized != text}
-
-
 # ----------------- Upload API -----------------
 
 @app.post("/api/upload")
@@ -821,197 +808,6 @@ def get_version_info():
         "server_instance_id": SERVER_INSTANCE_ID,
         "project_instance_id": project_instance_id(),
     }
-
-def compile_tikz_to_png(tikz_code: str, *, context="", circle_review=None, label_review=None) -> str:
-    """
-    编译 TikZ 代码为 PNG 并存放在静态资源目录中。
-    如果编译成功，返回相对路径（如 /static/uploads/tikz_xxx.png）。
-    如果编译失败，抛出 Exception 详细说明原因。
-    """
-    import shutil
-    import uuid
-    import subprocess
-    import os
-    import platform
-
-    # 1. 检查 xelatex
-    # macOS 特有处理：如果系统是 macOS 且标准 MacTeX 路径存在，确保其在 PATH 中，防止 GUI/后台进程环境变量丢失
-    if platform.system() == "Darwin":
-        mactex_bin = "/Library/TeX/texbin"
-        if os.path.exists(mactex_bin) and mactex_bin not in os.environ.get("PATH", ""):
-            os.environ["PATH"] = os.environ.get("PATH", "") + os.path.pathsep + mactex_bin
-
-    if not shutil.which("xelatex"):
-        raise RuntimeError("系统未检测到 'xelatex' 编译器。请确保您的系统已安装 MacTeX/TeX Live 并将其加入 PATH。")
-
-    # 2. 检查 PyMuPDF
-    try:
-        import pymupdf as fitz
-    except ImportError:
-        raise RuntimeError("Python 环境中未安装 'pymupdf'，无法将 PDF 转换为图像，请运行 'pip install pymupdf' 安装。")
-
-    # 3. 创建临时文件夹
-    temp_dir = str(TRANSFER_STATE_DIR / "tikz_temp")
-    os.makedirs(temp_dir, exist_ok=True)
-
-    unique_id = uuid.uuid4().hex
-    tex_path = os.path.join(temp_dir, f"{unique_id}.tex")
-    pdf_path = os.path.join(temp_dir, f"{unique_id}.pdf")
-    png_path = os.path.join(temp_dir, f"{unique_id}.png")
-    aux_path = os.path.join(temp_dir, f"{unique_id}.aux")
-    log_path = os.path.join(temp_dir, f"{unique_id}.log")
-    requirements = circumcircles(context)
-    token = "MBA" + unique_id[:12]
-    instrumented = add_anchor_probes(tikz_code, requirements, token)
-
-    # 拼装完整的 TeX 模板
-    tex_content = f"""\\documentclass[tikz, border=2mm]{{standalone}}
-\\usepackage{{ctex}}
-\\usepackage{{amsmath}}
-\\usepackage{{amssymb}}
-\\usepackage{{tikz}}
-\\usepackage{{pgfplots}}
-\\pgfplotsset{{compat=1.16}}
-\\usetikzlibrary{{patterns}}
-\\usetikzlibrary{{calc,positioning,intersections,arrows}}
-\\usetikzlibrary{{shapes.geometric,through,decorations.pathmorphing,arrows.meta,quotes,mindmap,shapes.symbols,shapes.arrows,automata,angles,3d,trees,shadows,shapes.callouts,decorations.pathreplacing,decorations.markings}}
-\\begin{{document}}
-{instrumented or tikz_code}
-\\end{{document}}"""
-
-    try:
-        # 写入临时 tex 文件
-        with open(tex_path, "w", encoding="utf-8") as f:
-            f.write(tex_content)
-
-        # 调用 xelatex 编译
-        result = subprocess.run(
-            [
-                "xelatex",
-                "-no-shell-escape",
-                "-interaction=nonstopmode",
-                "-halt-on-error",
-                "-file-line-error",
-                "-output-directory=.",
-                os.path.basename(tex_path),
-            ],
-            cwd=temp_dir,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=TIKZ_COMPILE_TIMEOUT_SECONDS,
-            env=build_restricted_tex_environment(temp_dir),
-        )
-
-        if result.returncode != 0:
-            # 尝试提取编译错误原因
-            log_content = ""
-            if os.path.exists(log_path):
-                try:
-                    with open(log_path, "rb") as lf:
-                        raw_log = lf.read()
-                        try:
-                            log_text = raw_log.decode("utf-8")
-                        except UnicodeDecodeError:
-                            log_text = raw_log.decode("gbk", errors="replace")
-                        lines = log_text.splitlines()
-                        # 找到包含 ! 的报错行
-                        error_lines = [line.strip() for line in lines if line.startswith("!")]
-                        if error_lines:
-                            log_content = "\n".join(error_lines[:3])
-                except Exception:
-                    pass
-            error_msg = log_content if log_content else "LaTeX 语法错误，编译失败。"
-            raise RuntimeError(f"编译错误: {error_msg}")
-
-        if not os.path.exists(pdf_path):
-            raise RuntimeError("编译未生成 PDF 文件。")
-
-        # 使用 PyMuPDF 将 PDF 转换成 PNG，并确保异常路径也会关闭文档。
-        with fitz.open(pdf_path) as doc:
-            if len(doc) == 0:
-                raise RuntimeError("生成的 PDF 文件为空。")
-            page = doc.load_page(0)
-            if instrumented and len(doc) == 1:
-                audit = review_compiled_circles(page, result.stdout.decode(errors="replace"), token, requirements)
-                if circle_review is not None:
-                    circle_review.update(audit)
-            elif circle_review is not None and (requirements or wants_circle_review(tikz_code)):
-                circle_review.update(status="unverified", message="圆未能与题设中的已知点绑定，请核对预览。")
-            if label_review is not None and len(doc) == 1:
-                label_review["layout"] = review_compiled_labels(page, tikz_code, suggest=label_review["suggest"])
-            pix = page.get_pixmap(dpi=150)
-            pix.save(png_path)
-
-        if not os.path.exists(png_path):
-            raise RuntimeError("PDF 转换 PNG 失败。")
-
-        # 将最终生成的图片拷贝到 uploads 目录下
-        final_filename = f"tikz_{unique_id}.png"
-        final_dest = os.path.join(UPLOAD_DIR, final_filename)
-        shutil.copy2(png_path, final_dest)
-
-        # 返回相对路径
-        return f"/{UPLOAD_DIR_REL}/{final_filename}"
-
-    except subprocess.TimeoutExpired:
-        raise RuntimeError(f"编译等待超过 {TIKZ_COMPILE_TIMEOUT_SECONDS} 秒，请检查绘图复杂度、循环或本地 LaTeX 状态。")
-    except Exception as e:
-        raise RuntimeError(str(e))
-    finally:
-        # 清理临时文件
-        for temp_file in [tex_path, pdf_path, png_path, aux_path, log_path]:
-            if os.path.exists(temp_file):
-                try:
-                    os.remove(temp_file)
-                except Exception:
-                    pass
-
-def compile_tikz_with_label_review(code, *, context="", adjust=False, circle_review=None):
-    first = {"suggest": adjust}
-    image_path = compile_tikz_to_png(code, context=context, circle_review=circle_review, label_review=first)
-    layout = first.get("layout", LabelReview())
-    if layout.adjustment:
-        second = {"suggest": False}
-        updated_circles = {} if circle_review is not None else None
-        try:
-            updated_path = compile_tikz_to_png(layout.adjustment, context=context,
-                                               circle_review=updated_circles, label_review=second)
-        except RuntimeError:
-            return TikzPreview(image_path, code, layout.collisions)
-        verified = second.get("layout")
-        if verified is not None and not verified.collisions:
-            (Path(UPLOAD_DIR) / Path(image_path).name).unlink(missing_ok=True)
-            if circle_review is not None:
-                circle_review.clear()
-                circle_review.update(updated_circles)
-            return TikzPreview(updated_path, layout.adjustment)
-        (Path(UPLOAD_DIR) / Path(updated_path).name).unlink(missing_ok=True)
-    return TikzPreview(image_path, code, layout.collisions)
-
-
-@app.post("/api/render_tikz")
-def render_tikz_endpoint(tikz_code: str = Form(...), context: str = Form(""),
-                         review_labels: bool = Form(False), adjust_labels: bool = Form(False)):
-    """接收 TikZ 代码并编译成静态 PNG，返回其相对路径"""
-    try:
-        circle_review = {}
-        if review_labels or adjust_labels:
-            preview = compile_tikz_with_label_review(tikz_code, context=context, adjust=adjust_labels,
-                                                    circle_review=circle_review)
-            response = {"status": "success", "image_path": preview.image_path}
-            if preview.code != tikz_code:
-                response["tikz_code"] = preview.code
-            if preview.collisions:
-                response["label_collisions"] = preview.collisions
-        else:
-            image_path = (compile_tikz_to_png(tikz_code, context=context, circle_review=circle_review)
-                          if context or wants_circle_review(tikz_code) else compile_tikz_to_png(tikz_code))
-            response = {"status": "success", "image_path": image_path}
-        if circle_review:
-            response["circle_review"] = circle_review
-        return response
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
 
 def curriculum_filter_expression(
     compulsory=None, chapter=None, knowledge=None, *,
@@ -1492,7 +1288,8 @@ def list_questions(
     page: Optional[int] = None,
     page_size: int = 20,
     sort: str = "desc",
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    focus_id: Optional[int] = None,
 ):
     search_q = q or search
     comp_val = compulsory or category_compulsory
@@ -1600,7 +1397,7 @@ def list_questions(
             result = page_questions(
                 query, read_snapshot, page=page, page_size=page_size,
                 descending=descending, single_scan=bool(search_rule or str(search_q or "").strip()),
-                summary_query=summary_query,
+                summary_query=summary_query, focus_id=focus_id,
             )
             questions = result.items
         else:

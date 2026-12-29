@@ -90,7 +90,7 @@ function setupBankSearchControls() {
     }
 }
 
-function switchSidebarTab(tab) {
+function switchSidebarTab(tab, focusId = null) {
     activeSidebarTab = tab;
     window.BankDelete?.tab(tab);
     document.getElementById('bankBatchCart').hidden = tab !== 'bank';
@@ -102,7 +102,7 @@ function switchSidebarTab(tab) {
         bankBtn.classList.add('active');
         draftsBtn.classList.remove('active-green');
 
-        loadQuestions();
+        return loadQuestions(0, focusId);
     } else {
         draftsBtn.classList.add('active-green');
         bankBtn.classList.remove('active');
@@ -453,55 +453,6 @@ Object.assign(window, {normalizeSubKnowledge, subKnowledgeSignature, subKnowledg
     editorClassificationVersionSnapshot, draftClassification,
     searchSubKnowledgeOptions, addEditorSubKnowledge, loadSubKnowledgeCatalog, subKnowledgeForDraft,
     matchesQuestionCurriculumFilters, renderSubKnowledgeBadges});
-
-// Formatting operates on one editor snapshot; delayed replies cannot replace
-// newer typing or a different question/draft, and never advance the saved state.
-async function normalizeEditorFractions(target, button) {
-    if (!['editContent', 'editAnswerMarkdown'].includes(target)) return;
-    const input = document.getElementById(target);
-    if (!input || !button || button.disabled) return;
-    const source = input.value;
-    if (!source.trim()) {
-        showToast('请先输入需要规范分式的内容。', 'info');
-        return;
-    }
-    const session = EditorState.snapshot();
-    let edited = false;
-    const markEdited = () => { edited = true; };
-    input.addEventListener('input', markEdited);
-    button.disabled = true;
-    button.setAttribute('aria-busy', 'true');
-    try {
-        const form = new FormData();
-        form.append('text', source);
-        const response = await fetch('/api/format/fractions', { method: 'POST', body: form });
-        if (!response.ok) throw new Error('fraction formatting failed');
-        const result = await response.json();
-        if (!EditorState.isCurrent(session)) return;
-        if (edited || input.value !== source) {
-            showToast('内容已变化，请重新点击“规范分式”。', 'info');
-            return;
-        }
-        if (typeof result.text !== 'string') throw new Error('invalid formatting response');
-        if (result.text === source) {
-            showToast('未发现可调整的分式；仅处理公式环境中的标准分式。', 'info');
-            return;
-        }
-        input.value = result.text;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        if (typeof refreshEditorFeedback === 'function') refreshEditorFeedback();
-        showToast('分式已规范，请核对预览后保存。', 'success');
-    } catch (error) {
-        if (EditorState.isCurrent(session)) {
-            showToast('分式规范失败，原内容已保留，请稍后重试。', 'error');
-        }
-    } finally {
-        input.removeEventListener('input', markEdited);
-        button.disabled = false;
-        button.removeAttribute('aria-busy');
-    }
-}
-window.normalizeEditorFractions = normalizeEditorFractions;
 
 // Shared point directory and picker. Names, paths and evidence are text nodes;
 // selecting a point never changes the question's curriculum location or tags.
@@ -1391,128 +1342,71 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
         }
         window.isEditorModified = isEditorModified;
 
-        // Custom Premium Confirmation Modal for Unsaved Changes (3 Options)
-        function showUnsavedChangesModal() {
-            return new Promise((resolve) => {
-                const modalDiv = document.createElement('div');
-                modalDiv.className = "fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center select-none";
-                modalDiv.setAttribute('role', 'dialog');
-                modalDiv.setAttribute('aria-modal', 'true');
-                modalDiv.setAttribute('aria-labelledby', 'unsavedChangesModalTitle');
-                modalDiv.innerHTML = `
-                    <div class="bg-white rounded-2xl w-full max-w-sm shadow-2xl p-6 space-y-4 transform scale-100 transition-all border border-slate-100">
-                        <div class="flex items-center space-x-2 pb-2 border-b">
-                            <i class="fa-solid fa-circle-question text-brand-600 text-base animate-pulse"></i>
-                            <h3 id="unsavedChangesModalTitle" class="font-bold text-sm text-slate-800">保存当前修改？</h3>
-                        </div>
-                        <div class="flex flex-col space-y-2 pt-2">
-                            <button id="saveToBankBtn" type="button" class="w-full px-4 py-2 bg-brand-600/80 hover:bg-brand-600 text-white rounded-xl font-semibold transition-all text-xs flex items-center justify-center space-x-1.5 backdrop-blur-sm border border-brand-500/20 shadow-sm">
-                                <i class="fa-solid fa-cloud-arrow-up"></i>
-                                <span>保存</span>
-                            </button>
-                            <button id="saveToDraftsBtn" type="button" class="w-full px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-xl font-semibold transition-all text-xs flex items-center justify-center space-x-1.5 active:scale-[0.98]">
-                                <i class="fa-solid fa-box-archive"></i>
-                                <span>保存草稿</span>
-                            </button>
-                            <button id="discardBtn" type="button" class="w-full px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold transition-all text-xs flex items-center justify-center space-x-1.5 active:scale-[0.98]">
-                                <i class="fa-solid fa-trash-can"></i>
-                                <span>放弃修改</span>
-                            </button>
-                        </div>
-                        <div class="flex justify-end pt-2 border-t">
-                            <button id="cancelBtn" type="button" class="px-4 py-1.5 border border-slate-300 rounded-xl text-slate-600 hover:bg-slate-50 transition-all text-[10px] font-medium">
-                                返回编辑
-                            </button>
-                        </div>
-                    </div>
-                `;
-                document.body.appendChild(modalDiv);
 
-                const finish = (result) => {
-                    window.MathBankModal.close(modalDiv);
-                    if (modalDiv.isConnected) modalDiv.remove();
-                    resolve(result);
-                };
-                window.MathBankModal.open(modalDiv, { onEscape: () => finish('cancel') });
+        // Native modality keeps keyboard navigation inside the decision, even on top of the editor.
+        function editorDecision(title, actions, excerpt = '') {
+            if (document.getElementById('mdEditorDecision')) return Promise.resolve('cancel');
+            const dialog = document.createElement('dialog');
+            dialog.id = 'mdEditorDecision';
+            dialog.setAttribute('aria-labelledby', 'editorDecisionTitle');
+            const header = document.createElement('header');
+            const heading = document.createElement('h2');
+            heading.id = 'editorDecisionTitle';
+            heading.textContent = title;
+            header.append(heading);
+            dialog.append(header);
 
-                document.getElementById('saveToBankBtn').onclick = () => {
-                    finish('bank');
-                };
-
-                document.getElementById('saveToDraftsBtn').onclick = () => {
-                    finish('drafts');
-                };
-
-                document.getElementById('discardBtn').onclick = () => {
-                    finish('discard');
-                };
-
-                document.getElementById('cancelBtn').onclick = () => {
-                    finish('cancel');
-                };
+            function button(id, label, value, kind) {
+                const node = document.createElement('button');
+                node.type = 'button';
+                node.id = id;
+                node.className = 'editor-action ' + kind;
+                node.textContent = label;
+                node.addEventListener('click', () => dialog.close(value));
+                return node;
+            }
+            const close = button('cancelBtn', '', 'cancel', 'editor-close');
+            close.setAttribute('aria-label', '返回编辑');
+            close.title = '返回编辑';
+            close.innerHTML = '<i class="md-icon" aria-hidden="true">close</i>';
+            header.append(close);
+            if (excerpt) {
+                const content = document.createElement('p');
+                content.id = 'editorDecisionExcerpt';
+                content.textContent = excerpt.length > 100 ? excerpt.slice(0, 100) + '…' : excerpt;
+                dialog.setAttribute('aria-describedby', content.id);
+                dialog.append(content);
+            }
+            const footer = document.createElement('footer');
+            for (const args of actions) footer.append(button(...args));
+            dialog.append(footer);
+            return new Promise(resolve => {
+                dialog.addEventListener('close', () => {
+                    dialog.remove();
+                    resolve(dialog.returnValue || 'cancel');
+                }, {once: true});
+                document.body.append(dialog);
+                dialog.showModal();
             });
         }
 
-        // Custom Premium Confirmation Modal for Missing School Phase (Compulsory)
-        function showMissingCompulsoryModal() {
-            return new Promise((resolve) => {
-                const modalDiv = document.createElement('div');
-                modalDiv.className = "fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center select-none opacity-0 transition-opacity duration-300";
-                modalDiv.setAttribute('role', 'dialog');
-                modalDiv.setAttribute('aria-modal', 'true');
-                modalDiv.setAttribute('aria-labelledby', 'missingClassificationModalTitle');
-                modalDiv.innerHTML = `
-                    <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4 transform scale-95 transition-all duration-300 border border-slate-100/55">
-                        <div class="flex items-center space-x-2.5 pb-2.5 border-b border-slate-100">
-                            <div class="w-8 h-8 rounded-xl bg-brand-50 flex items-center justify-center">
-                                <i class="fa-solid fa-wand-magic-sparkles text-brand-600 text-sm animate-pulse"></i>
-                            </div>
-                            <div>
-                                <h3 id="missingClassificationModalTitle" class="font-bold text-sm text-slate-800">补充试题分类</h3>
-                            </div>
-                        </div>
-                        <div class="flex flex-col space-y-2 pt-1">
-                            <button id="manualCompulsoryBtn" type="button" class="w-full px-4 py-2.5 bg-slate-50 hover:bg-slate-100 active:scale-[0.99] text-slate-700 rounded-xl font-semibold transition-all text-xs flex items-center justify-center space-x-2 border border-slate-200/50">
-                                <i class="fa-solid fa-pen-to-square text-slate-500"></i>
-                                <span>手动选择教材位置</span>
-                            </button>
-                            <button id="autoSaveClassifyBtn" type="button" class="w-full px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white rounded-xl font-bold transition-all text-xs flex items-center justify-center space-x-2 shadow-sm">
-                                <i class="fa-solid fa-wand-magic-sparkles"></i>
-                                <span>自动匹配教材位置</span>
-                            </button>
-                        </div>
-                        <div class="flex justify-end pt-2 border-t border-slate-100">
-                            <button id="cancelCompulsoryBtn" type="button" class="px-4 py-2 border border-slate-200 rounded-xl text-slate-500 hover:bg-slate-50 transition-all text-[11px] font-medium active:scale-[0.98]">
-                                取消
-                            </button>
-                        </div>
-                    </div>
-                `;
-                document.body.appendChild(modalDiv);
+        function showUnsavedChangesModal() {
+            // Use the first line as context. Keep attachment paths and formula markup in the editor.
+            const stem = document.getElementById('editContent').value.trim().split('\n', 1)[0]
+                .replace(/!\[[^\]]*\]\([^)]+\)/g, '〔配图〕')
+                .replace(/\$\$?[^$]+\$\$?/g, '〔公式〕');
+            return editorDecision('保存当前修改？', [
+                ['discardBtn', '放弃修改', 'discard', 'editor-discard'],
+                ['saveToDraftsBtn', '保存草稿', 'drafts', 'editor-tonal'],
+                ['saveToBankBtn', '保存到题库', 'bank', 'editor-filled']
+            ], stem);
+        }
 
-                // Add fade-in transition
-                setTimeout(() => {
-                    modalDiv.classList.remove('opacity-0');
-                    modalDiv.querySelector('div').classList.remove('scale-95');
-                    modalDiv.querySelector('div').classList.add('scale-100');
-                }, 50);
-
-                const closeModal = (result) => {
-                    window.MathBankModal.close(modalDiv);
-                    modalDiv.classList.add('opacity-0');
-                    modalDiv.querySelector('div').classList.remove('scale-100');
-                    modalDiv.querySelector('div').classList.add('scale-95');
-                    setTimeout(() => {
-                        document.body.removeChild(modalDiv);
-                        resolve(result);
-                    }, 300);
-                };
-                window.MathBankModal.open(modalDiv, { onEscape: () => closeModal('cancel') });
-
-                document.getElementById('manualCompulsoryBtn').onclick = () => closeModal('manual');
-                document.getElementById('autoSaveClassifyBtn').onclick = () => closeModal('ai');
-                document.getElementById('cancelCompulsoryBtn').onclick = () => closeModal('cancel');
-            });
+        async function confirmEditorAction(title, label) {
+            return await editorDecision(title, [
+                ['keepEditorBtn', '取消', 'cancel', 'editor-tonal'],
+                ['confirmEditorBtn', label, 'confirm', 'editor-destructive']
+            ]) === 'confirm';
         }
 
         // Check if editor has unsaved changes, show modal if needed, then run callback
@@ -1532,8 +1426,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     }
                 } else if (choice === 'drafts') {
                     // Save to Drafts Box in LocalStorage
-                    saveCurrentToDrafts();
-                    actionCallback();
+                    if (saveCurrentToDrafts() !== false) actionCallback();
                 } else if (choice === 'discard') {
                     // Directly leave
                     actionCallback();
@@ -1623,12 +1516,14 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 document.getElementById('bankFilterFields').focus({preventScroll: true});
             }
             clear.hidden = count === 0 && !document.getElementById('searchInput')?.value.trim();
+            const restore = document.getElementById('bankShowAll');
+            if (restore) restore.hidden = activeSidebarTab !== 'bank' || clear.hidden;
             renderBankFilterConditions(selected, subdivisions, searchRules);
             renderBankKnowledgePointConditions();
             document.getElementById('bankWorkspaceSection')?.classList.toggle('bank-has-filter-summary', count > 0);
             fitBankFilterPopover();
         }
-        function clearBankFilters(initialBioFilters, query = '', difficulty = '') {
+        function clearBankFilters(initialBioFilters, query = '', difficulty = '', focusId = null) {
             document.getElementById('searchInput').value = query;
             window.BioBank.clearFilters('bank', initialBioFilters);
             window.BioBank.mountFilters('bank', document.getElementById('bankBioFilters'), window.refreshBankBioFilters);
@@ -1645,6 +1540,10 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             renderSubKnowledgeOptions('filter', []);
             const mode = document.getElementById('filterSubKnowledgeMode');
             if (mode) mode.value = 'any';
+            if (focusId) {
+                currentBankPage = currentDraftPage = 1;
+                return activeSidebarTab === 'bank' ? loadQuestions(0, focusId) : switchSidebarTab('bank', focusId);
+            }
             const reload = document.getElementById('filterCompulsory')?.onchange;
             if (typeof reload === 'function') reload();
             else {
@@ -1653,6 +1552,11 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             }
         }
         window.clearBankFilters = clearBankFilters;
+        window.showAllBankQuestions = function () {
+            const selected = document.querySelector('#questionsList .bank-question-card.active');
+            document.getElementById('searchInput').focus({preventScroll:true});
+            return clearBankFilters({}, '', '', Number(selected?.dataset.id) || null);
+        };
         function fitBankFilterPopover() {
             fitQuestionFilterPopover('bankFilterFields', 'bankWorkspaceSection', '#sidebarSection');
         }
@@ -1779,7 +1683,6 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             setQuestionEditorBackgroundInert(true);
 
             requestAnimationFrame(() => {
-                const activeStep = modal.querySelector('[data-editor-panel-target].active');
                 const title = document.getElementById('editorTitle');
                 if (title) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
             });
@@ -1862,7 +1765,20 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
 
         document.addEventListener('keydown', event => {
             const modal = document.getElementById('editorSection');
-            if (!modal || modal.classList.contains('hidden')) return;
+            if (!modal || modal.classList.contains('hidden') || event.defaultPrevented ||
+                event.isComposing || document.querySelector('dialog[open]')) return;
+            if (event.target.matches('[data-editor-panel-target]') &&
+                ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+                event.preventDefault();
+                const steps = Array.from(modal.querySelectorAll('[data-editor-panel-target]'));
+                const index = steps.indexOf(event.target);
+                const delta = event.key === 'ArrowLeft' ? -1 : 1;
+                const next = event.key === 'Home' ? steps[0] : event.key === 'End' ? steps.at(-1)
+                    : steps[(index + delta + steps.length) % steps.length];
+                switchQuestionEditorPanel(next.dataset.editorPanelTarget);
+                next.focus({preventScroll: true});
+                return;
+            }
             if (event.key === 'Escape') {
                 event.preventDefault();
                 closeQuestionEditorModal();
@@ -2326,11 +2242,11 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             renderSidebarPagination(totalItems, currentDraftPage, 'drafts');
         }
 
-        function deleteDraft(id) {
+        async function deleteDraft(id) {
             if (window.blockEditorSessionChangeWhileSaving && window.blockEditorSessionChangeWhileSaving()) {
                 return;
             }
-            if (confirm('确认要删除这篇草稿吗？')) {
+            if (await confirmEditorAction('删除这份草稿？', '删除草稿')) {
                 let drafts = getLocalStorageDrafts();
                 drafts = drafts.filter(d => d.id !== id);
                 setLocalStorageDrafts(drafts);
@@ -2394,7 +2310,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     drill.title='查看'+name+'试题';
                     drill.setAttribute('aria-label',drill.title+'，'+count+' 题');
                     drill.onclick=()=>{
-                        selectWorkspace('bank','题库管理');
+                        selectWorkspace('bank','题目管理');
                         clearBankFilters({},'',level);
                         if(activeSidebarTab!=='bank')switchSidebarTab('bank');
                     };
@@ -2633,7 +2549,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
         }
 
         // Load and List Saved Questions
-        function loadQuestions(retryCount = 0) {
+        function loadQuestions(retryCount = 0, focusId = null) {
             window.BankDelete?.suspend();
             // Explicit filters, paging and refreshes supersede a queued keyword.
             cancelPendingSidebarSearch();
@@ -2681,7 +2597,11 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             batch.disabled = true;
             const fetchOptions = requestController ? { signal: requestController.signal } : undefined;
             
-            fetch(`/api/questions?${params.toString()}`, fetchOptions)
+            // A jump selects a page, never a filter. Keep batch operations and
+            // subsequent pagination scoped to the actual criteria only.
+            const requestParams = new URLSearchParams(params);
+            if (focusId) requestParams.set('focus_id', String(focusId));
+            return fetch(`/api/questions?${requestParams.toString()}`, fetchOptions)
                 .then(r => {
                     if (!r.ok) {
                         throw new Error(`HTTP 状态码异常: ${r.status}`);
@@ -2695,6 +2615,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     }
 
                     const questions = payload.items;
+                    if (focusId) params.set('page', String(payload.page));
                     const parsedTotal = Number(payload.total);
                     const totalItems = Number.isFinite(parsedTotal) && parsedTotal >= 0 ? parsedTotal : 0;
                     batch.disabled = !totalItems;
@@ -2840,7 +2761,12 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     });
 
                     window.prepareQuestionPageImages?.(qListContainer);
-                    if (shouldAutoSelectFirstQuestion) {
+                    const target = focusId && qListContainer.querySelector('[data-id="' + focusId + '"]');
+                    if (target) {
+                        const outer = qListContainer.getBoundingClientRect();
+                        const row = target.getBoundingClientRect();
+                        qListContainer.scrollTop += row.top - outer.top - Math.max(8, (outer.height - row.height) / 2);
+                    } else if (shouldAutoSelectFirstQuestion) {
                         selectQuestion(questions[0], {silent:true, filterSequence:loadSequence});
                     }
                     
@@ -2855,7 +2781,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                         console.warn(`[Auto-Retry] 正在尝试第 ${retryCount + 1} 次自适应重新加载题库数据...`);
                         bankQuestionsRetryTimer = setTimeout(() => {
                             if (loadSequence === bankQuestionsLoadSequence) {
-                                loadQuestions(retryCount + 1);
+                                loadQuestions(retryCount + 1, focusId);
                             }
                         }, 1500);
                     } else {

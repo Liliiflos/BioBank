@@ -32,13 +32,13 @@ def verify(work):
                 session.add(db.Question(id=qid, content=text, created_at=datetime(2026, 1, 1)))
             session.commit()
 
-            def run(keyword="命中", number=1, size=2, desc=True, *, uncached=False):
+            def run(keyword="命中", number=1, size=2, desc=True, *, uncached=False, focus=None):
                 view = QuestionReadSnapshot(session)
                 try:
                     base = session.query(db.Question)
                     query = apply_question_search(base, keyword, order_plan=view.order_plan)
                     page = page_questions(query, view, page=number, page_size=size, descending=desc,
-                                          single_scan=True, summary_query=None if uncached else base)
+                                          single_scan=True, summary_query=None if uncached else base, focus_id=focus)
                     ids = [r.id for r in page.items]
                     return page.total, page.page, ids, view.sequences(ids)
                 finally:
@@ -54,6 +54,18 @@ def verify(work):
             test.assertEqual(run("从未出现"), (0, 1, [], {}))
             test.assertEqual(run("#4")[2], [11])
             test.assertEqual(run(size=20), run(size=20, uncached=True))
+            test.assertEqual(run(focus=1)[1:3], (2, [5, 1]))
+            test.assertEqual(run(focus=32, desc=False)[1:3], (2, [11, 32]))
+            test.assertEqual(run(focus=500), run())  # Outside current criteria.
+            test.assertEqual(run("", focus=11)[1:3], (3, [11, 5]))
+            test.assertEqual(run("", desc=False, focus=11)[1:3], (2, [5, 11]))
+            test.assertEqual(run("", focus=1 << 64), run(""))
+            session.query(db.Question).filter_by(id=1).update({"created_at": datetime(2026, 2, 1)})
+            session.commit()
+            test.assertEqual(run("", focus=1)[1:3], (1, [1, 500]))
+            test.assertEqual(run("", desc=False, focus=1)[1:3], (4, [500, 1]))
+            session.query(db.Question).filter_by(id=1).update({"created_at": datetime(2026, 1, 1)})
+            session.commit()
             # Another connection commits while the reader is idle.
             with sqlite3.connect(paths.DATABASE_FILE) as writer:
                 writer.execute("UPDATE questions SET content='测试' WHERE id=11")
@@ -66,6 +78,8 @@ def verify(work):
             session.query(db.Question).filter_by(id=1).update({"display_order": 900})
             session.commit()
             test.assertEqual(run(size=20), (3, 1, [1, 32, 5], {1: 8, 32: 6, 5: 2}))
+            test.assertEqual(run("", focus=1)[1:3], (1, [1, 500]))
+            test.assertEqual(run("", desc=False, focus=32)[1:3], (3, [30, 32]))
             test.assertEqual(run(size=20), run(size=20, uncached=True))
     finally:
         db.engine.dispose()

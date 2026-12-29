@@ -18,12 +18,37 @@
         status.textContent = message;
         status.classList.toggle('gh-error', error);
     }
+    function precedes(version, target) {
+        const parse = value => /^(\d+)\.(\d+)\.(\d+)(?:\+biobank\.\d+)?$/.exec(value)?.slice(1).map(Number);
+        const a = parse(version), b = parse(target);
+        if (!a || !b) return false;
+        const index = a.findIndex((part, i) => part !== b[i]);
+        return index >= 0 && a[index] < b[index];
+    }
+
+    // A previous service can read the new HTML from disk before its Python
+    // process restarts. Keep its reported runtime distinct from the UI build.
+    function reconcileVersions(result) {
+        const {program, task} = result;
+        const installed = root.dataset.uiVersion;
+        if (precedes(program.current, installed)) {
+            program.running = program.current;
+            program.current = installed;
+        }
+        if (precedes(program.latest, program.current)) {
+            Object.assign(program, {latest:'', available:false, notes:'', stale:true});
+        }
+        if (task?.kind === 'program' && task.status === 'applied' && precedes(task.version, program.current)) {
+            result.task = null;
+        }
+    }
+
     function controls() {
         const locked = busy || exporting || !!selection || ['downloading','ready'].includes(state?.task?.status);
-        check.disabled = locked;
+        check.disabled = locked || !!state?.program?.running;
         for (const row of rows) {
             const item = state?.[row.dataset.kind];
-            row.querySelector('button').disabled = locked || !item?.available || !item.latest;
+            row.querySelector('button').disabled = locked || !!state?.program?.running || !item?.available || !item.latest;
         }
         get('Export').disabled = confirm.disabled = back.disabled = shutdown.disabled = cancel.disabled = busy || exporting;
     }
@@ -66,8 +91,9 @@
     }
 
     function display(result, action) {
-        const {repo, auth, checkedAt, task} = result;
         if (!result.program || !result.data) throw new Error('请重新读取更新状态。');
+        reconcileVersions(result);
+        const {repo, auth, checkedAt, task} = result;
         state = result;
         get('Repo').textContent = repo;
         get('Auth').textContent = auth;
@@ -76,8 +102,9 @@
             : '';
         for (const row of rows) {
             const kind = row.dataset.kind, item = state[kind];
+            row.querySelector('.gh-current').previousElementSibling.textContent = item.running ? '已安装版本' : '当前版本';
             row.querySelector('.gh-current').textContent = item.current || (kind === 'data' ? '本地题库' : '本机软件');
-            row.querySelector('.gh-latest').textContent = item.latest || (checkedAt ? '待发布' : '待检查');
+            row.querySelector('.gh-latest').textContent = item.latest || (checkedAt && !item.stale ? '待发布' : '待检查');
             if (kind==='data' && item.page?.startsWith('https://github.com/Liliiflos/BioBank/releases/tag/')){
                 get('Catalog').href = item.page;
                 get('Catalog').title = item.latest;
@@ -85,10 +112,14 @@
             const notes = row.querySelector('details');
             notes.hidden = !item.notes;
             notes.querySelector('p').textContent = item.notes || '';
-            row.querySelector('button').textContent = !item.available && item.latest ? '已是最新' : '更新' + labels[kind];
+            row.querySelector('button').textContent = item.running ? '待重启' :
+                !item.available && item.latest ? '已是最新' : '更新' + labels[kind];
         }
         showPlan();
         if (task?.status === 'error') announce(task.message || '下载中断，请重新检查更新。',true);
+        else if (state.program.running) {
+            announce('后台正在运行 ' + state.program.running + '。请保存编辑，重新运行「启动题库系统.bat」切换至 ' + state.program.current + '。');
+        }
         else if (task?.status === 'applied') announce(task.message || labels[task.kind] + '已更新至 ' + task.version);
         else if (action === '/cancel') announce('已取消本次更新。');
         else if (action === '/check') {

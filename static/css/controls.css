@@ -3,7 +3,7 @@
 @media screen {
     body button:where(
         .glass-btn, .glass-btn-primary, .glass-btn-success, .glass-btn-danger,
-        .studio-button, .studio-link, .studio-cart, .camp-return,
+        .studio-button, .studio-link, .camp-return,
         .gb-btn, .rp-btn, .iv-button, .ot-btn, .cart-batch-button,
         .records-primary-action, .records-secondary-action,
         .paper-quick-preview, .paper-clear-action, .paper-panel-toggle,

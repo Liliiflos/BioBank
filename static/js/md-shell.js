@@ -102,7 +102,7 @@
                     const record=await fetch('/api/questions?q=%23'+id+'&page=1&page_size=20',{signal:request.signal});
                     if(record.ok) {
                         const q=(await record.json()).items.find(x=>String(x.seq_num)===id);
-                        if(q)items.push({label:'试题 #'+id,kind:'题库管理',icon:'article',run:()=>BioBank.locateQuestion(q)});
+                        if(q)items.push({label:'试题 #'+id,kind:'题目管理',icon:'article',run:()=>BioBank.locateQuestion(q)});
                     }
                 }
                 if(!papers){

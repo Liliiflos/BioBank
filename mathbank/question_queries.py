@@ -149,7 +149,7 @@ def _filtered_page(query, snapshot, columns, requested, size):
 
 
 def page_questions(query, snapshot, *, page, page_size=20, descending=True,
-                   single_scan=False, summary_query=None):
+                   single_scan=False, summary_query=None, focus_id=None):
     """Page an unjoined Question query with WHERE filters, preserving loaders.
 
     Relationship predicates remain EXISTS/IN subqueries, as used by the list
@@ -161,6 +161,16 @@ def page_questions(query, snapshot, *, page, page_size=20, descending=True,
     size = max(1, min(int(page_size), 100))
     requested = max(1, min(int(page), _MAX_SQLITE_INTEGER))
     columns = library_list_order(db, descending=descending, order_plan=snapshot.order_plan)
+
+    if focus_id is not None and 0 < focus_id <= _MAX_SQLITE_INTEGER:
+        # Rank inside the very same ordered snapshot as the page. Public
+        # sequence numbers can diverge from date ordering and stable row IDs.
+        positions = query.enable_eagerloads(False).order_by(None).with_entities(
+            Question.id.label("qid"), func.row_number().over(order_by=columns).label("pos")
+        ).subquery()
+        rank = db.scalar(select(positions.c.pos).where(positions.c.qid == focus_id))
+        if rank is not None:
+            requested = (rank - 1) // size + 1
 
     loader = summary_query if summary_query is not None else query
     if summary_query is not None and query.whereclause is not None and snapshot.fresh_read:

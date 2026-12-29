@@ -1,5 +1,7 @@
 """Regression checks for startup, repeated launches and directory handoff."""
 from contextlib import ExitStack
+from io import BytesIO
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -82,6 +84,70 @@ class LauncherTests(unittest.TestCase):
         self.open_browser.assert_called_once()
         self.start_server.assert_not_called()
         self.ensure_dependencies.assert_not_called()
+
+    def old_service(self, version="3.6.2"):
+        self.port_in_use.return_value = True
+        service = dict(repo=launcher.REPOSITORY, current_version=version,
+                       project_instance_id=launcher.project_instance_id(self.root),
+                       server_instance_id="aaa", ready=True)
+        self.read_json.side_effect = lambda route: service
+        return service
+
+    def test_upgrade_waits_for_owner_confirmation(self):
+        self.old_service()
+        with patch.object(launcher, "_stop_owned_session") as stop:
+            launcher.run_launcher(self.root)
+        stop.assert_not_called()
+        self.open_browser.assert_called_once()
+        self.start_server.assert_not_called()
+
+    def test_upgrade_gracefully_hands_off_only_confirmed_session(self):
+        self.old_service()
+        self._wait_for_close.side_effect = lambda root: setattr(self.port_in_use, "return_value", False)
+        with patch.object(launcher, "_confirm_upgrade_handoff", return_value=True) as confirm, \
+                patch.object(launcher, "_stop_owned_session") as stop:
+            launcher.run_launcher(self.root)
+        confirm.assert_called_once_with("3.6.2")
+        stop.assert_called_once_with(self.root, "aaa", upgrading=True)
+        self._wait_for_close.assert_called_once_with(self.root)
+        self.start_server.assert_called_once()
+
+    def test_upgrade_rechecks_session_and_token(self):
+        service = self.old_service()
+        launcher.ACTIVE_ROOT = self.root
+        with patch.object(launcher, "_legacy_service_matches", return_value=False) as authenticate, \
+                self.assertRaises(launcher.LauncherError):
+            launcher._stop_owned_session(self.root, "aaa", upgrading=True)
+        authenticate.assert_called_once_with(service)
+        with patch.object(launcher, "_legacy_service_matches", return_value=True) as authenticate, \
+                self.assertRaises(launcher.LauncherError):
+            launcher._stop_owned_session(self.root, "different", upgrading=True)
+        authenticate.assert_not_called()
+
+    def test_authentication_handles_large_drafts(self):
+        launcher.ACTIVE_ROOT = self.root
+        self.runtime_is_busy.return_value = True
+        self.state.mkdir()
+        session = "a" * 32
+        token = "b" * 48
+        (self.state / "server-state.json").write_text(json.dumps({"launch_id": session}))
+        (self.state / "local_token").write_text(token)
+        body = f'<head><script>window.__localToken = "{token}";</script>'.encode() + b"x" * 2**21
+        with patch.object(launcher.urllib.request, "build_opener") as opener:
+            opener.return_value.open.return_value = BytesIO(body)
+            self.assertTrue(launcher._legacy_service_matches(dict(server_instance_id=session)))
+            (self.state / "local_token").write_text("c" * 48)
+            opener.return_value.open.return_value = BytesIO(body)
+            self.assertFalse(launcher._legacy_service_matches(dict(server_instance_id=session)))
+
+    def test_upgrades_skip_current_newer_or_unrelated_servers(self):
+        launcher.ACTIVE_ROOT = self.root
+        for version in (launcher.__version__, "99.0.0", "test"):
+            self.assertFalse(launcher._older_service(self.old_service(version)))
+        service = self.old_service("3.6.2+biobank.1")
+        self.assertTrue(launcher._older_service(service))
+        self.assertFalse(launcher._older_service(dict(service, project_instance_id="other")))
+        self.assertFalse(launcher._older_service(dict(service, repo="other")))
 
     def test_legacy_ownership_requires_an_authenticated_service(self):
         self.port_in_use.return_value = True

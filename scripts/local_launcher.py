@@ -25,7 +25,7 @@ BASE_URL = f"http://127.0.0.1:{PORT}"
 ACTIVE_ROOT = PROJECT_ROOT
 MAX_PORT_ATTEMPTS = 20
 UNVERIFIED_PORTS: set[int] = set()
-from mathbank import GITHUB_REPO as REPOSITORY
+from mathbank import GITHUB_REPO as REPOSITORY, __version__
 IMPORT_CHECK = (
     "import fastapi,uvicorn,sqlalchemy,greenlet,colorama,multipart,dotenv,"
     "requests,PIL,docx,lxml,defusedxml,exceptiongroup,sniffio;"
@@ -119,9 +119,12 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def read_local(route: str, *, timeout: float = 2) -> bytes:
+def read_local(route: str, *, timeout: float = 2, head_only=False) -> bytes:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
     with opener.open(BASE_URL + route, timeout=timeout) as response:
+        if head_only:
+            # The token is the first script. The following draft data can exceed 1 MiB.
+            return response.read(65536)
         raw = response.read(1024 * 1024 + 1)
         if len(raw) > 1024 * 1024:
             raise ValueError("local response too large")
@@ -153,9 +156,8 @@ def _legacy_service_matches(version: dict) -> bool:
     if not runtime_is_busy(ACTIVE_ROOT):
         return False
     try:
-        # Optional positive evidence for pre-project-ID servers only. A copied
-        # local token plus a busy lock alone cannot locate the current library.
-        # Never read/use the PID, nor require this record for newer servers.
+        # Legacy reuse and an authenticated shutdown both require a local
+        # launch record. Reusing a modern server only requires its identity.
         with (ACTIVE_ROOT / ".system_generated" / "server-state.json").open(encoding="utf-8") as handle:
             raw = handle.read(8193)
         if len(raw) > 8192:
@@ -169,14 +171,47 @@ def _legacy_service_matches(version: dict) -> bool:
             expected = handle.read(4097).strip()
         if not 16 <= len(expected) <= 4096:
             return False
-        html = read_local("/").decode("utf-8")
-        match = re.search(r'window\.__localToken\s*=\s*("(?:[^"\\]|\\.)*")\s*;', html)
+        html = read_local("/", head_only=True)
+        match = re.search(rb'window\.__localToken\s*=\s*("(?:[^"\\]|\\.)*")\s*;', html)
         return bool(match and secrets.compare_digest(json.loads(match[1]).encode("utf-8"), expected.encode("utf-8")))
     except (OSError, ValueError):
         return False
 
 
-def existing_service_ready() -> bool:
+def _older_service(info: dict) -> bool:
+    """Only hand off an older BioBank server in this exact program directory."""
+    if info.get("repo") != REPOSITORY or info.get("project_instance_id") != project_instance_id(ACTIVE_ROOT):
+        return False
+    version = info.get("current_version")
+    if not isinstance(version, str) or len(version) > 64:
+        return False
+    pattern = r"[0-9]+\.[0-9]+\.[0-9]+(?:\+biobank\.[0-9]+)?"
+    if not re.fullmatch(pattern, version) or not re.fullmatch(pattern, __version__):
+        return False
+
+    def number(value):
+        return tuple(map(int, value.partition("+")[0].split(".")))
+
+    return number(version) < number(__version__)
+
+
+def _confirm_upgrade_handoff(version: str) -> bool:
+    """Allow active browser sessions to save work before restarting an old server."""
+    if os.environ.get("MATHBANK_NO_BROWSER") == "1":
+        return False
+    prompt = (f"当前运行版本 {version}，已安装版本 {__version__}。\n\n"
+              "请先保存所有页面的编辑内容。点击“确定”将关闭当前服务并启动新版，"
+              "点击“取消”继续使用当前服务。")
+    if os.name == "nt":
+        import ctypes
+        # OK / Cancel, information icon, Cancel selected by default, foreground.
+        return ctypes.windll.user32.MessageBoxW(None, prompt, "BioBank", 0x10141) == 1
+    if sys.stdin and sys.stdin.isatty():
+        return input(prompt + "\n切换至新版？[y/N] ").strip().lower() == "y"
+    return False
+
+
+def existing_service_ready(details=None) -> bool:
     # On Windows a failed TCP connect can wait two seconds for each of the
     # 20 fallback ports. An exclusive bind proves there is no listener.
     if os.name == "nt" and not port_in_use():
@@ -206,6 +241,8 @@ def existing_service_ready() -> bool:
         )
         if ready:
             UNVERIFIED_PORTS.discard(PORT)
+            if details is not None:
+                details.update(version)
         return ready
     except (OSError, ValueError):
         return False
@@ -446,11 +483,19 @@ def _finish_pending_session(root: Path, expected: str = "") -> bool:
     from mathbank.data_location import local_state
     if not local_state(root).get("pending"):
         return False
+    _stop_owned_session(root, expected)
+    print("已保存目标目录，正在安全关闭当前题库…",flush=True)
+    return True
+
+
+def _stop_owned_session(root: Path, expected: str, *, upgrading=False):
+    # A matching path alone does not authorize a stop. Require the same launch ID,
+    # the held lock, its state record and the token served by this instance.
     version=read_json("/api/version")
     launch=version.get("server_instance_id","")
     if ((expected and launch!=expected) or version.get("project_instance_id")!=project_instance_id(root)
-            or not _legacy_service_matches(version)):
-        raise LauncherError("请在当前 BioBank 窗口安全关闭题库后重新启动，已保存目标路径。")
+            or (upgrading and not _older_service(version)) or not _legacy_service_matches(version)):
+        raise LauncherError("请在当前 BioBank 窗口安全关闭题库后重新启动。")
     # Reuse the authenticated graceful stop so all commits reach the old folder first.
     token=(root/".system_generated"/"local_token").read_text("utf8").strip()
     request=urllib.request.Request(BASE_URL+"/api/shutdown",data=b"",headers={
@@ -458,8 +503,6 @@ def _finish_pending_session(root: Path, expected: str = "") -> bool:
     opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),_NoRedirect())
     with opener.open(request,timeout=15):
         pass
-    print("已保存目标目录，正在安全关闭当前题库…",flush=True)
-    return True
 
 
 def _wait_for_close(root):
@@ -479,8 +522,9 @@ def run_launcher(root: Path = PROJECT_ROOT, *, resume="") -> None:
     _set_port(preferred)
     from mathbank.data_location import local_state
     switching=bool(local_state(root).get("pending"))
-    if not switching and existing_service_ready():
-        print(f"题库已经在运行：{BASE_URL}，正在打开网页。如刚更新了程序，请先在网页关闭服务再启动。")
+    service = {}
+    if not switching and existing_service_ready(service) and not _older_service(service):
+        print(f"题库已经在运行：{BASE_URL}，正在打开网页。")
         open_browser()
         return
     with launcher_lock(root / ".system_generated"):
@@ -492,13 +536,22 @@ def run_launcher(root: Path = PROJECT_ROOT, *, resume="") -> None:
         # recovers a missing port cache without consulting old PID records.
         for port in ports:
             _set_port(port)
-            if existing_service_ready():
-                if switching and _finish_pending_session(root,resume):
+            service = {}
+            if existing_service_ready(service):
+                handoff = switching and _finish_pending_session(root,resume)
+                if (not handoff and _older_service(service)
+                        and _confirm_upgrade_handoff(service["current_version"])):
+                    # A manual overlay replaces the front end immediately. Restart the
+                    # previous back end under the launcher lock before opening the page.
+                    _stop_owned_session(root, service["server_instance_id"], upgrading=True)
+                    print(f"正在保存数据，从 {service['current_version']} 切换至 {__version__}…", flush=True)
+                    handoff = True
+                if handoff:
                     _wait_for_close(root)
                     preferred=port
                     break
                 remember_port(root, port)
-                print(f"题库已经在运行：{BASE_URL}。如刚更新程序，请先在原网页关闭服务再启动。")
+                print(f"题库已经在运行：{BASE_URL}，正在打开网页。")
                 open_browser()
                 return
         if switching and runtime_is_busy(root):

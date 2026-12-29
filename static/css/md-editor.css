@@ -1,0 +1,388 @@
+/* Question editor and follow-up dialogs use the same color roles in every scheme. */
+#appContentShell #editorSection.question-editor-dialog,
+body :is(#parsedDuplicateReviewModal,#pandocInstallModal),
+body #mdEditorDecision::backdrop {
+    background:rgb(0 0 0/.32)!important;
+    backdrop-filter:none!important;
+    -webkit-backdrop-filter:none!important;
+}
+#appContentShell #editorSection .question-editor-modal-surface {
+    --edit-pad:24px;
+    width:min(1120px,calc(100vw - 48px));
+    height:min(760px,calc(100dvh - 48px));
+    max-height:calc(100dvh - 48px);
+    border:none;
+    border-radius:28px;
+    background:var(--study-panel);
+    color:var(--study-ink);
+    box-shadow:none;
+}
+#appContentShell #editorSection .question-editor-modal-header,
+#appContentShell #editorSection .question-editor-steps,
+#appContentShell #editorSection .question-editor-modal-body,
+#appContentShell #editorSection .bank-editor-panel {
+    background:transparent!important;
+    border:none!important;
+    box-shadow:none!important;
+    backdrop-filter:none!important;
+    color:inherit;
+}
+#appContentShell #editorSection .question-editor-modal-header {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    padding:20px var(--edit-pad) 16px!important;
+    gap:12px;
+}
+#editorSection .bank-editor-heading,
+#editorSection .md-editor-actions,
+#mdEditorDecision :is(header,footer) {
+    display:flex;
+    align-items:center;
+    gap:8px;
+}
+#editorSection .bank-editor-heading {min-width:0;gap:12px}
+#appContentShell #editorSection #editorTitle,
+body #mdEditorDecision #editorDecisionTitle,
+body :is(#parsedDuplicateReviewTitle,#pandocInstallTitle) {
+    font:500 22px/28px var(--md-font)!important;
+    letter-spacing:normal;
+    margin:0;
+    color:var(--study-ink)!important;
+    outline:0!important;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+}
+#appContentShell #editorSection #editorSaveStatus {
+    color:var(--study-muted);
+    font:400 14px/20px var(--md-font);
+    white-space:nowrap;
+}
+#editorSection .md-editor-actions {flex:none}
+body :is(#editorSection,#mdEditorDecision) .editor-action,
+body :is(#parsedDuplicateReviewModal,#pandocInstallModal) [data-modal-surface] > div:last-child button:not(.hidden,[hidden]) {
+    display:inline-flex;
+    justify-content:center;
+    align-items:center;
+    min-height:40px;
+    padding:8px 20px;
+    gap:8px;
+    background:transparent;
+    color:var(--study-muted);
+    border:0;
+    border-radius:999px;
+    font:550 14px/20px var(--md-font);
+    white-space:nowrap;
+    box-shadow:none!important;
+    transition:background-color .16s var(--md-motion),border-radius .16s var(--md-motion);
+}
+body :is(#editorSection,#mdEditorDecision) .editor-action i {font-size:20px}
+body :is(#editorSection,#mdEditorDecision) .editor-action.editor-close {
+    width:40px;
+    padding:0;
+}
+body :is(#editorSection,#mdEditorDecision) .editor-close i {font-size:24px}
+body :is(#editorSection,#mdEditorDecision) .editor-action.editor-clear {padding-inline:12px}
+body :is(#editorSection,#mdEditorDecision) .editor-action:is(.editor-close,.editor-clear,.editor-discard):hover,
+body #pandocInstallModal #pandocCancelBtn:hover {background:var(--md-hover)}
+body :is(#editorSection,#mdEditorDecision) .editor-action.editor-filled,
+body :is(#parsedDuplicateReviewModal,#pandocInstallModal) :is(#duplicateReviewIndependentBtn,#pandocInstallBtn) {
+    background:var(--md-sys-color-primary)!important;
+    color:var(--md-sys-color-on-primary)!important;
+}
+body :is(#editorSection,#mdEditorDecision) .editor-action.editor-tonal,
+body :is(#parsedDuplicateReviewModal,#pandocInstallModal) :is(#duplicateReviewReturnBtn,#pandocCompatibilityBtn) {
+    background:var(--md-sys-color-secondary-container);
+    color:var(--md-sys-color-on-secondary-container);
+}
+body :is(#editorSection,#mdEditorDecision) .editor-action:is(.editor-filled,.editor-tonal,.editor-destructive):enabled:hover {
+    filter:brightness(.94);
+}
+body :is(#editorSection,#mdEditorDecision) .editor-action:enabled:active {border-radius:12px}
+body #mdEditorDecision .editor-action.editor-discard {margin-right:auto;color:var(--md-sys-color-error);padding-inline:12px}
+body #mdEditorDecision .editor-action.editor-destructive {background:var(--md-sys-color-error);color:var(--md-sys-color-on-error)}
+body #mdEditorDecision {
+    width:456px;
+    max-width:calc(100vw - 32px);
+    max-height:calc(100dvh - 32px);
+    margin:auto;
+    padding:24px;
+    border:0;
+    border-radius:28px;
+    background:var(--md-sys-color-surface-container-high);
+    color:var(--study-ink);
+    box-shadow:none;
+}
+body #mdEditorDecision:has(.editor-destructive) {width:384px}
+body #mdEditorDecision header {justify-content:space-between;margin:-6px -8px 0 0}
+body #mdEditorDecision footer {justify-content:flex-end;margin-top:24px}
+body #mdEditorDecision #editorDecisionExcerpt {
+    display:-webkit-box;
+    overflow:hidden;
+    -webkit-box-orient:vertical;
+    -webkit-line-clamp:2;
+    overflow-wrap:anywhere;
+    color:var(--study-muted);
+    font:400 15px/24px var(--md-font);
+    margin:12px 0 0;
+}
+
+/* Segments keep a fixed position as the reader moves between panels. */
+#appContentShell #editorSection .question-editor-steps {gap:4px;padding:0 var(--edit-pad)}
+#appContentShell #editorSection .question-editor-step {
+    display:flex;
+    justify-content:center;
+    min-height:44px;
+    align-items:center;
+    gap:8px;
+    border-radius:8px;
+    border:none;
+    padding:8px;
+    color:var(--study-muted);
+    background:var(--md-sys-color-surface-container-high);
+    box-shadow:none;
+    transition:background-color .16s var(--md-motion),border-radius .18s var(--md-motion);
+}
+#appContentShell #editorSection .question-editor-step:first-child {border-radius:24px 8px 8px 24px}
+#appContentShell #editorSection .question-editor-step:last-child {border-radius:8px 24px 24px 8px}
+#appContentShell #editorSection .question-editor-step:hover {background:var(--md-sys-color-surface-container-highest)}
+#appContentShell #editorSection .question-editor-step.active {
+    color:var(--md-sys-color-on-primary)!important;
+    background:var(--md-sys-color-primary)!important;
+    border-radius:24px;
+}
+#appContentShell #editorSection .question-editor-step strong {font:550 15px/20px var(--md-font);color:inherit}
+#appContentShell #editorSection .question-editor-step span {
+    width:22px;
+    height:22px;
+    border-radius:50%;
+    color:inherit;
+    background:color-mix(in srgb,currentColor 12%,transparent);
+    font:500 14px/20px var(--md-font);
+}
+#appContentShell #editorSection .question-editor-step.active span {
+    font-size:0;
+    background:transparent;
+}
+#appContentShell #editorSection .question-editor-step.active span::before {content:"check";font:20px/1 "Material Symbols Outlined"}
+#appContentShell #editorSection .question-editor-modal-body {
+    flex:1;
+    padding:var(--edit-pad)!important;
+    scrollbar-gutter:auto;
+}
+#appContentShell #editorSection .bank-editor-panel {
+    padding:0!important;
+    min-height:0;
+    border-radius:0;
+    margin:0;
+}
+#appContentShell #editorSection #editorValidationHint {
+    background:var(--md-sys-color-error-container);
+    color:var(--md-sys-color-on-error-container);
+    font:500 14px/22px var(--md-font);
+    margin:0 0 16px;
+}
+#editorSection #editorValidationHint:empty {display:none}
+#appContentShell #editorSection :is(label,.md-live h3) {font:550 14px/20px var(--md-font);color:var(--study-ink)!important}
+#appContentShell #editorSection label[for=editContent]::after {color:var(--md-sys-color-error)}
+#appContentShell #editorSection :is(input:not([type=radio],[type=checkbox],[type=file]),textarea,select) {
+    border:1px solid var(--md-sys-color-outline)!important;
+    background:var(--study-panel)!important;
+    color:var(--study-ink)!important;
+    border-radius:10px;
+    padding:8px 12px;
+    min-height:44px;
+    font-family:var(--md-font);
+    box-shadow:none;
+}
+#appContentShell #editorSection :is(input,textarea)::placeholder {color:var(--study-muted);opacity:.8}
+#appContentShell #editorSection :is(input,textarea,select)[aria-invalid=true] {border-color:var(--md-sys-color-error)!important}
+#appContentShell #editorSection :is(input,textarea,select):focus {border-color:var(--study-accent)!important}
+#appContentShell #editorSection .md-compose {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-rows:auto minmax(240px,auto);
+    gap:8px 24px;
+}
+#editorSection :is(.md-source,.md-live) {
+    min-width:0;
+    display:grid;
+    grid-row:span 2;
+    grid-template-rows:subgrid;
+}
+#editorSection :is(.md-source-heading,.md-live h3) {
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:8px;
+    min-height:36px;
+    margin:0;
+}
+#editorSection #contentSourceTools {display:flex;gap:4px;padding:0;margin-left:auto}
+#appContentShell #editorSection #contentSourceTools button {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-height:32px;
+    background:transparent;
+    padding:4px 10px;
+    border:none;
+    color:var(--study-accent);
+    font:550 14px/20px var(--md-font);
+    border-radius:16px;
+}
+#appContentShell #editorSection #contentSourceTools button:hover {background:var(--md-hover)}
+#appContentShell #editorSection .md-compose textarea,
+#appContentShell #editorSection .md-compose .preview-box {
+    box-sizing:border-box;
+    min-width:0;
+    width:100%;
+    min-height:260px;
+    padding:16px;
+    border-radius:12px;
+    font:400 16px/1.7 var(--md-font);
+    overflow:auto;
+    word-break:break-word;
+    overscroll-behavior:auto;
+}
+#appContentShell #editorSection .md-compose textarea {height:clamp(260px,calc(100dvh - 352px),464px);resize:vertical}
+#appContentShell #editorSection #editAnswerMarkdown {height:clamp(260px,calc(100dvh - 492px),324px)}
+#appContentShell #editorSection .md-compose .preview-box {
+    contain:size;
+    border:none;
+    background:var(--md-sys-color-surface-container-low)!important;
+    color:var(--study-ink)!important;
+}
+#editorSection .md-attachments {margin-top:16px}
+#appContentShell #editorSection .md-upload {
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    gap:8px;
+    min-height:48px;
+    width:100%;
+    color:var(--md-sys-color-on-secondary-container)!important;
+    background:var(--md-sys-color-secondary-container)!important;
+    border:none;
+    border-radius:16px;
+    box-shadow:none;
+    font:550 14px/20px var(--md-font);
+}
+#appContentShell #editorSection .md-upload:is(:hover,.border-brand-500) {
+    background:var(--md-sys-color-primary)!important;
+    color:var(--md-sys-color-on-primary)!important;
+}
+#editorSection .md-attachment-list {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#editorSection .md-attachment-list:not(:empty), #editorSection .md-legacy-images {margin-top:12px}
+#editorSection #noImageAnswerPlaceholder,#editorSection .md-attachment-list:has(>#noImageAnswerPlaceholder:only-child){display:none}
+#editorSection .md-editor-extra {margin-top:24px}
+#appContentShell #editorSection .md-editor-extra .grid {gap:24px}
+#editorSection .bank-meta-panel > :not([hidden],:first-child):not(:empty) {margin-top:20px}
+#appContentShell #editorSection .bio-origin-presets {grid-column:1/-1;margin-top:2px;gap:8px}
+#appContentShell #editorSection .bio-origin-presets::before {content:"常用来源";color:var(--study-muted);font:500 14px/36px var(--md-font);margin-right:4px}
+#appContentShell #editorSection .bio-origin-preset {
+    border:0;
+    border-radius:12px;
+    min-height:36px;
+    color:var(--study-ink);
+    background:var(--md-sys-color-surface-container-high);
+    box-shadow:none;
+}
+#appContentShell #editorSection .bio-origin-preset[aria-pressed=true] {
+    color:var(--md-sys-color-on-primary);
+    background:var(--md-sys-color-primary);
+}
+body :is(#parsedDuplicateReviewModal,#pandocInstallModal) [data-modal-surface] {
+    padding:24px;
+    border:0;
+    border-radius:28px;
+    background:var(--md-sys-color-surface-container-high);
+    color:var(--study-ink);
+    box-shadow:none;
+    backdrop-filter:none;
+    max-height:calc(100dvh - 32px);
+    overflow:auto;
+}
+body :is(#parsedDuplicateReviewModal,#pandocInstallModal) [data-modal-surface] > div:first-child > span {
+    color:var(--study-accent);
+    background:transparent;
+    box-shadow:none;
+    width:28px;
+}
+body #pandocInstallModal :is(#pandocInstallDescription,#pandocInstallNotice,#pandocInstallProgress) {
+    color:var(--study-muted);
+    border:none;
+    font:400 15px/23px var(--md-font);
+}
+body #pandocInstallModal #pandocInstallNotice {background:var(--study-panel);border-radius:12px}
+#pandocInstallModal #pandocInstallProgressBar {background:var(--study-accent)}
+#pandocInstallModal #pandocInstallError {background:var(--md-sys-color-error-container);color:var(--md-sys-color-on-error-container);border:0}
+
+#appContentShell #editorSection .md-related-controls {display:grid;grid-template-columns:96px minmax(0,1fr) auto 44px;gap:8px}
+#appContentShell #editorSection .md-related-controls button {padding-inline:12px;gap:4px}
+#appContentShell #editorSection #relatedQuestionSearchPanel {margin-top:12px;color:var(--study-accent);font:500 14px/24px var(--md-font)}
+#appContentShell #editorSection #relatedQuestionSearchPanel button {padding:8px 16px;border-radius:24px;color:var(--study-ink);background:var(--md-sys-color-surface-container-high);border:0}
+#editorSection .md-attachment-list .answer-tikz-asset-card {display:flex;align-items:center;gap:8px;padding:4px 8px;background:var(--md-sys-color-surface-container-low);border-radius:12px}
+#editorSection .md-attachment-list .answer-tikz-asset-card img {height:48px;width:60px;object-fit:contain;border-radius:8px;background:#fff}
+#editorSection .md-attachment-list .answer-tikz-asset-card :is(button,span) {font-size:14px;color:var(--study-ink)}
+#editorSection .md-attachment-list .answer-tikz-asset-card button {border-radius:50%}
+#editorSection .md-attachment-list .answer-tikz-asset-card button:hover {color:var(--md-sys-color-error);background:var(--md-sys-color-error-container)}
+#editorSection #bioTopicEditor > h4, #editorSection #bioEditorTopicCounts {display:inline-block;margin:0 16px 0 0}
+#editorSection #bioEditorTopicCounts {font:400 14px/22px var(--md-font);color:var(--study-muted)}
+#editorSection #bioEditorTags:empty {display:none}
+#editorSection #bioTopicEditor :is(input,select) {font-weight:400}
+#editorSection #bioTopicEditor .bio-filter-fields {gap:12px}
+#editorSection #bioDifficultyDetail > details {background:var(--md-sys-color-surface-container-low)}
+body #parsedDuplicateReviewModal [data-modal-surface] > div {border:0;padding:0;background:transparent}
+body #parsedDuplicateReviewModal [data-modal-surface] > div:first-child {align-items:center}
+body #parsedDuplicateReviewModal #parsedDuplicateReviewList {margin:20px 0}
+#parsedDuplicateReviewList section {border:0;background:transparent;padding:0}
+#parsedDuplicateReviewList section h4 {font:550 16px/24px var(--md-font);color:var(--study-ink)}
+#parsedDuplicateReviewList section p {font:400 14px/20px var(--md-font);color:var(--study-muted);margin-top:4px}
+#parsedDuplicateReviewList section > div {border:0;background:var(--study-panel);padding:16px;margin-top:8px}
+#parsedDuplicateReviewList section > div > div:first-child {font:500 14px/20px var(--md-font);color:var(--study-accent)}
+#parsedDuplicateReviewList section .break-words, #parsedDuplicateReviewList section summary {color:var(--study-ink);font:400 16px/26px var(--md-font)}
+@media (min-width:960px) {
+    #editorSection #bioTopicEditor .bio-filter-fields {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:959px) {
+    #appContentShell #editorSection .md-related-controls {grid-template-columns:78px minmax(0,1fr) auto 44px;gap:6px}
+    #appContentShell #editorSection .md-related-controls button {padding-inline:8px}
+}
+@media (max-width:840px) {
+    #appContentShell #editorSection.question-editor-dialog {padding:0!important}
+    #appContentShell #editorSection .question-editor-modal-surface {
+        --edit-pad:16px;
+        width:100%;
+        height:100dvh;
+        max-height:100dvh;
+        border-radius:0;
+    }
+    #appContentShell #editorSection .md-compose {display:flex;flex-direction:column;gap:16px}
+    #editorSection :is(.md-source,.md-live) {grid-template-rows:auto auto;gap:8px}
+    #appContentShell #editorSection .md-compose textarea,#appContentShell #editorSection #editAnswerMarkdown {height:28dvh;min-height:180px}
+    #appContentShell #editorSection .md-compose .preview-box {contain:none;min-height:128px;max-height:40dvh}
+}
+@media (max-width:599px) {
+    #appContentShell #editorSection .bio-origin-presets::before {display:none}
+    #appContentShell #editorSection .md-related-controls {grid-template-columns:72px minmax(0,1fr) auto 44px;gap:4px}
+    #appContentShell #editorSection .md-related-controls [onclick="associateRelatedQuestion()"] i {display:none}
+    #appContentShell #editorSection #editRelatedQuestionNum {padding-inline:6px}
+    #appContentShell #editorSection .question-editor-modal-header {padding-block:12px!important;gap:4px}
+    #appContentShell #editorSection #editorTitle {font-size:18px!important}
+    #appContentShell #editorSection #editorSaveStatus,
+    #appContentShell #editorSection .editor-clear span,
+    #appContentShell #editorSection .question-editor-step span {display:none}
+    #appContentShell #editorSection .question-editor-step {padding:4px;min-height:40px}
+    #appContentShell #editorSection .question-editor-step strong {font-size:14px}
+    #appContentShell #editorSection .editor-clear {width:40px;padding:0}
+    #appContentShell #editorSection #saveQuestionBtn {padding:8px 12px}
+    #appContentShell #editorSection .md-editor-actions {gap:2px}
+    #appContentShell #editorSection #contentSourceTools button {padding-inline:6px}
+    body :is(#parsedDuplicateReviewTitle,#pandocInstallTitle) {font-size:18px!important;white-space:normal}
+    body #mdEditorDecision {padding:20px}
+    body #mdEditorDecision footer:has(.editor-discard) {display:grid;grid-template-columns:1fr 1fr}
+    body #mdEditorDecision footer .editor-action {padding-inline:12px}
+    body #mdEditorDecision .editor-action.editor-discard {grid-column:span 2;grid-row:2;justify-self:center;margin:0}
+}
