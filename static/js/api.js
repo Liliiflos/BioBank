@@ -2326,25 +2326,24 @@
 
         // Global Theme Color and Dark Mode Management
         window.changeTheme = function(themeName, save = true) {
-            const themes = ['theme-obsidian', 'theme-violet', 'theme-emerald', 'theme-ocean', 'theme-amber', 'theme-crimson'];
-            
-            if (!themes.includes('theme-' + themeName)) themeName = 'emerald';
-            // One palette on the root keeps inherited controls and dialogs in sync.
-            document.documentElement.classList.remove(...themes);
-            document.documentElement.classList.add('theme-' + themeName);
+            themeName = window.BioColor.apply(themeName);
 
             // Update dropdown UI (Dot, Text, Checkmarks)
             const nameSpan = document.getElementById('currentThemeName');
             if (nameSpan) nameSpan.textContent = getThemeChineseName(themeName);
             
             // Update check marks
-            const themesOnly = themes.map(key => key.slice(6));
+            const themesOnly = [...BioColor.presets, "custom"];
             themesOnly.forEach(t => {
                 const check = document.getElementById(`check-${t}`);
                 if (check) {
-                    check.closest('button')?.setAttribute('aria-pressed', String(t === themeName));
+                    const option = check.closest('button');
+                    const selected = t === themeName || (t === 'custom' && BioColor.isSeed(themeName));
+                    option?.setAttribute('role','menuitemradio');
+                    option?.setAttribute('aria-checked',String(selected));
+                    option?.setAttribute('aria-pressed',String(selected));
                     check.setAttribute('aria-hidden','true');
-                    if (t === themeName) {
+                    if (selected) {
                         check.classList.remove('hidden');
                     } else {
                         check.classList.add('hidden');
@@ -2380,6 +2379,7 @@
                 
                 // Add click listener to close when clicking outside
                 document.addEventListener('click', closeThemeDropdownOnce);
+                if (event.detail === 0) menu.querySelector('[aria-checked=true]')?.focus();
             }
         };
         
@@ -2402,15 +2402,25 @@
         }
 
         document.getElementById('themeDropdownContainer')?.addEventListener('keydown', event => {
-            if (event.key === 'Escape' && !document.getElementById('themeDropdownMenu').inert) {
+            const list = document.getElementById('themeDropdownMenu');
+            if (!list.inert && ['ArrowUp','ArrowDown','Home','End'].includes(event.key)) {
+                event.preventDefault();
+                const items = Array.from(list.querySelectorAll('button'));
+                const index = items.indexOf(document.activeElement);
+                const i = event.key === 'Home' ? 0 : event.key === 'End' ? items.length-1 :
+                    (index+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;
+                items[i]?.focus();
+            }
+            if (event.key === 'Escape' && !list.inert) {
                 event.preventDefault();
                 closeThemeDropdown();
             }
         });
 
         window.selectTheme = function(themeName) {
-            window.changeTheme(themeName);
             closeThemeDropdown();
+            if (themeName === 'custom') window.BioPalette.open();
+            else window.changeTheme(themeName);
         };
 
         window.toggleDarkMode = function() {
@@ -2434,7 +2444,7 @@
                 'amber': '琥珀橙',
                 'crimson': '玫瑰红'
             };
-            return names[themeName] || themeName;
+            return names[themeName] || '自定义';
         }
 
         function updateDarkModeIcon(isDark) {
@@ -2444,6 +2454,7 @@
                     ? '<i class="fa-solid fa-sun text-xs text-amber-500"></i>' 
                     : '<i class="fa-solid fa-moon text-xs"></i>';
                 btn.title = isDark ? '切换亮色模式' : '切换夜间模式';
+                btn.setAttribute('aria-label',btn.title);
             }
         }
 

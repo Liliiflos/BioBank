@@ -62,43 +62,46 @@
   #appContentShell #paperQuestionStreamTop .md-segments>button span {
     font:500 14px/20px var(--md-font);color:inherit;font-variant-numeric:tabular-nums
   }
-  /* One continuous outline and a solid selected surface, including in dark schemes.
-     Mode tabs with their own page-level indicator keep that indicator. */
-  #appContentShell :is(#bankWorkspaceSection,#paperWorkspaceSection,#analysisWorkspaceSection,#rosterView,#recordsWorkspaceSection,#dashboardWorkspaceSection,#originalsWorkspaceSection)
-    :is(.md-segments,.paper-pane-layout,.print-switch [role=group],.record-view,.md-options,.ph-tabs,.an-tabs,.bank-sidebar-tabs .glass-tab) {
-    padding:0!important;margin-block:0;border:0!important;
-    box-shadow:none!important;background:none!important;
-    max-width:100%;gap:0!important;align-items:stretch;border-radius:40px;
+  /* The whole state owns both colors. Only shape changes interpolate, so
+     selected text retains its contrast through a click and through hover. */
+  #appContentShell :is(#bankWorkspaceSection,#paperWorkspaceSection,#analysisWorkspaceSection,#rosterView,#recordsWorkspaceSection,#dashboardWorkspaceSection,#originalsWorkspaceSection,#insightsView,#resultsView,#exportWorkspaceSection)
+    :is(.md-segments,.paper-pane-layout,.print-switch [role=group],.record-view,.md-options,.ph-tabs,.an-tabs,.bank-sidebar-tabs .glass-tab,.iv-chips,.rp-switch,.gb-tabs,.mb-transfer-view-tabs,:where(#gbMode)) {
+    padding:0!important;border:0!important;box-shadow:none!important;background:none!important;
+    max-width:100%;min-width:0;gap:3px!important;align-items:stretch;border-radius:0;
     flex-wrap:nowrap;isolation:isolate;
     & > button:not([hidden]) {
       min-height:var(--control-height);height:auto;min-width:0;box-sizing:border-box;
       white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;
-      margin:0!important;padding:6px 16px;gap:6px;
+      margin:0!important;padding:6px 16px;gap:6px;position:relative;
       font:500 14px/20px var(--md-font)!important;letter-spacing:0;
-      color:var(--study-ink)!important;background:var(--study-panel)!important;
-      border:1px solid var(--control-edge)!important;border-radius:0!important;
+      border:0!important;border-radius:6px!important;
       box-shadow:none!important;transform:none!important;
-      transition:background-color .15s var(--md-motion),color .15s var(--md-motion);
-    }
-    & > button:not(:first-child) {
-      margin-inline-start:-1px!important
-    }
-    & > button:first-child {
-      border-start-start-radius:24px!important;border-end-start-radius:24px!important
-    }
-    & > button:last-child {
-      border-start-end-radius:24px!important;border-end-end-radius:24px!important
-    }
-    & > button:hover:enabled {
-      background:var(--control-hover)!important
-    }
-    & > button:is([aria-pressed=true],[aria-selected=true],[aria-current=true],.is-picked,.active,.active-green) {
-      background:var(--md-sys-color-primary)!important;border-color:var(--md-sys-color-primary)!important;
-      color:var(--md-sys-color-on-primary)!important;font-weight:600!important;z-index:1;position:relative;
-      --symbol-fill:1;
+      --group-bg:var(--md-sys-color-surface-container-high);
+      --group-fg:var(--study-ink);
+      background:var(--group-bg)!important;color:var(--group-fg)!important;
+      transition:border-radius .26s var(--md-motion),scale .18s var(--md-motion);
+      & > :is(i,span) {color:inherit!important}
+      &:nth-child(1 of button:not([hidden])) {
+        border-start-start-radius:24px!important;border-end-start-radius:24px!important
+      }
+      &:nth-last-child(1 of button:not([hidden])) {
+        border-start-end-radius:24px!important;border-end-end-radius:24px!important
+      }
+      &:is([aria-pressed=true],[aria-selected=true],[aria-current=true],.is-picked,.active,.active-green,.chosen) {
+        --group-bg:var(--md-sys-color-primary);
+        --group-fg:var(--md-sys-color-on-primary);
+        --symbol-fill:1;z-index:1;
+        border-radius:24px!important;
+      }
+      &:hover:enabled {
+        background:color-mix(in srgb,var(--group-bg) 92%,var(--group-fg))!important;
+        color:var(--group-fg)!important;
+      }
+      &:active:enabled {border-radius:12px!important}
+      &:focus-visible {outline-offset:-3px;outline-color:currentColor!important;z-index:3}
     }
   }
-  #appContentShell :is(.md-segments,.paper-pane-layout,.print-switch [role=group],.record-view,.md-options,.ph-tabs,.an-tabs,.bank-sidebar-tabs .glass-tab)>button i {color:inherit!important}
+  #appContentShell :is(#rosterView .rp-heading>.rp-switch,#insightsView .iv-tabs .iv-chips,#resultsView .gb-tabs,#retRecordTabs)>button {flex:none}
   #appContentShell :is(.md-segments,.md-options)>button::before {
     content:"check";display:inline-block;font:18px/1 "Material Symbols Outlined";
     position:absolute;left:7px;visibility:hidden;
@@ -110,9 +113,10 @@
   #appContentShell :is(#paperWorkspaceSection,#recordsWorkspaceSection) :is(.paper-pane-layout,.record-view)>button:enabled {
     padding:6px 11px;min-width:40px
   }
-  #appContentShell :is(.md-segments,.paper-pane-layout,.print-switch [role=group],.record-view,.md-options,.ph-tabs,.an-tabs,.bank-sidebar-tabs .glass-tab)>button:focus-visible {
-    outline-offset:3px;z-index:3
-  }
+  #appContentShell #resultsView #gbMode {flex-wrap:wrap}
+  #appContentShell #resultsView #gbMode button {padding-inline:12px}
+  #appContentShell #resultsView #gbMode [aria-pressed=true]::before {display:none}
+  #appContentShell #resultsView #gbMode button>span {font-variant-numeric:tabular-nums}
   #appContentShell #paperQuestionStreamTop {gap:12px;align-items:center}
   #appContentShell #paperQuestionStreamTop>.md-segments {flex:none;max-width:100%}
   #appContentShell #originalsWorkspaceSection #phScope {width:max-content;display:flex}
@@ -140,7 +144,9 @@
 @media screen and (max-width:760px) {
   #appContentShell :is(#rosterView,#paperWorkspaceSection,#dashboardWorkspaceSection,#originalsWorkspaceSection,#analysisWorkspaceSection)
      :is(.md-segments,.md-options,.ph-tabs,.an-tabs)>button:not([hidden]) {padding-inline:10px}
-  #appContentShell #rosterView .rp-actions.rp-views .rp-switch {max-width:100%}
+  #appContentShell :is(#resultsView,#insightsView,#rosterView,#recordsWorkspaceSection)
+     :is(.rp-switch,.iv-chips,.gb-tabs,.md-segments)>button:not([hidden]) {padding-inline:10px}
+  #appContentShell #rosterView .rp-actions.rp-views .rp-switch {max-width:100%;overflow-x:auto}
   #appContentShell #rosterView .rp-actions.rp-views .rp-switch button {flex:1 1 auto}
   #appContentShell #rosterView .rp-actions.rp-views>select {max-width:100%}
 }
@@ -156,10 +162,10 @@
 @media screen and (min-width:461px) {
   #appContentShell :is(#paperWorkspaceSection,#rosterView,#dashboardWorkspaceSection)
     :is(.md-segments,.md-options)>button[aria-pressed]:not([hidden]) {
-    position:relative;padding-inline:22px;
+    position:relative;padding-inline:22px!important;
   }
   #appContentShell :is(#paperWorkspaceSection,#rosterView,#dashboardWorkspaceSection)
     :is(.md-segments,.md-options)>button[aria-pressed=true]:not([hidden]) {
-    padding-inline:29px 15px;
+    padding-inline:30px 14px!important;
   }
 }

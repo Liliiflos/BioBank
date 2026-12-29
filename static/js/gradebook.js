@@ -110,7 +110,7 @@ function selectionBar(rows,key){
     el.hidden=!count;
     if(!count)return;
     const keys=key==='id'?gradePapers(selected(rows)):[];
-    el.innerHTML='<strong>已选 '+count+(key==='id'?' 份成绩':' 人')+'</strong>'+tag('cancelSelection','取消全选','','link')+
+    el.innerHTML='<strong>已选 '+count+(key==='id'?' 份成绩':' 人')+'</strong>'+tag('cancelSelection','取消选择','','link')+
         (state.trash?tag('batch','恢复','restore'):
             tag('insights','学情分析')+(keys.length?tag('paperCompare','考点分析 · '+keys.length+' 卷'):'')+exportButton()+
             (key==='id'?tag('editMeta','批量编辑')+primary('reviewExams','组错题卷'):
@@ -216,23 +216,28 @@ function distribution(rows,total,binCount=10){
         q1:quantile(values,.25),median:quantile(values,.5),q3:quantile(values,.75),
         excellent:threshold(x=>x>=.85),pass:threshold(x=>x>=.6),low:threshold(x=>x<.45),bins};
 }
+const scoreX=(v,total)=>24+520*v/total;
+function scoreAxis(total,base){
+    const ticks=total>10000?4:5;
+    return `<path class="gb-axis" d="M24 ${base}H544"/>`+Array.from({length:ticks+1},(_,i)=>{
+        const v=i*total/ticks,at=scoreX(v,total);
+        return `<path class="gb-axis" d="M${at} ${base}v5"/><text class="gb-tick" x="${at}" y="${base+23}">${H(N(v))}</text>`;
+    }).join('');
+}
 function histogram(st,total){
     const n=st.bins.length,w=520/n,maximum=Math.max(1,...st.bins.map(t=>t.n));
-    const x=v=>24+520*v/total;
-    let marks='';
-    for(let i=0;i<=5;i++){
-        const at=x(i*total/5);
-        marks+='<line x1="'+at+'" x2="'+at+'" y1="12" y2="142" stroke="var(--camp-edge)" stroke-dasharray="3 4"/>'+
-            '<text x="'+at+'" y="161">'+H(N(i*total/5))+'</text>';
-    }
-    return '<svg class="gb-plot" id="gbHistogram" data-chart="成绩直方图" viewBox="0 0 568 170" aria-label="分数段直方图">'+marks+
-        st.bins.map(({lo,hi,n:count},i)=>{
-            const h=112*count/maximum,mid=x(lo)+w/2,label=N(lo)+' 至 '+N(hi)+' 分 · '+count+' 人';
-            return '<g tabindex="0" role="button" aria-label="'+H(label)+'" data-bin="'+i+'" data-viz="'+H(N(lo)+' – '+N(hi)+' 分')+'" data-stat="'+count+' 人">'+
-                '<rect x="'+x(lo)+'" y="12" width="'+w+'" height="130" fill="transparent"/>'+
-                '<rect class="gb-column" x="'+(x(lo)+2)+'" width="'+(w-4)+'" height="'+Math.max(1,h)+'" y="'+(142-h)+'" rx="3"/>'+
-                (count?'<text x="'+mid+'" y="'+(135-h)+'">'+count+'</text>':'')+'</g>';
-        }).join('')+'<rect id="gbBrush" y="6" height="137" rx="4" width="0" pointer-events="none"/></svg>';
+    const marks=[.5,1].map(t=>`<path class="gb-guide" d="M24 ${168-132*t}H544"/>`).join('');
+    const columns=st.bins.map(({lo,hi,n:count},i)=>{
+        const h=132*count/maximum,x=scoreX(lo,total),mid=x+w/2;
+        const interval=H(N(lo)+' – '+N(hi)+' 分'),size=count+' 人'+(st.count?' · '+rate(count*100/st.count):'');
+        const left=x+2,right=x+w-2,y=168-h,r=Math.min(6,h,w/4);
+        const bar=`M${left} 168V${y+r}Q${left} ${y} ${left+r} ${y}H${right-r}Q${right} ${y} ${right} ${y+r}V168Z`;
+        return `<g tabindex="${i?-1:0}" role="button" aria-label="${interval} · ${size}" data-bin="${i}" data-viz="${interval}" data-stat="${size}">
+            <rect class="gb-column-hit" x="${x}" y="6" width="${w}" height="162" rx="7" fill="transparent"/>
+            ${count?`<path class="gb-column" d="${bar}"/><text class="gb-frequency" x="${mid}" y="${y-9}">${count}</text>`:''}</g>`;
+    }).join('');
+    return `<svg class="gb-plot" id="gbHistogram" data-chart="成绩直方图" viewBox="0 0 568 202" role="group" aria-label="分数段直方图，左右方向键切换，回车筛选">
+        ${marks}${scoreAxis(total,168)}${columns}<rect id="gbBrush" y="6" height="162" rx="6" width="0" pointer-events="none"/></svg>`;
 }
 function densityChart(st,total){
     if(!st.count)return blank('暂无成绩');
@@ -241,24 +246,78 @@ function densityChart(st,total){
         const x=i*total/120;
         return st.values.reduce((s,v)=>s+Math.exp(-.5*((x-v)/bandwidth)**2),0)/(st.count*bandwidth*Math.sqrt(2*Math.PI));
     });
-    const top=Math.max(...smooth),pts=smooth.map((v,i)=>[24+i*520/120,142-115*v/top].join(',')).join(' ');
-    return '<svg class="gb-plot" data-chart="概率密度" viewBox="0 0 568 170" role="img" tabindex="0" aria-label="概率密度" data-viz="概率密度" data-stat="均分 '+H(N(st.mean))+' · 标准差 '+H(N(st.sd))+'">'+
-        '<polygon points="24,142 '+pts+' 544,142" fill="var(--camp-accent)" opacity=".13"/>'+
-        '<polyline points="'+pts+'" stroke="var(--camp-accent)" fill="none" stroke-width="2.6"/>'+
-        '<path d="M24 142 H544" stroke="var(--camp-muted)" stroke-opacity=".4"/>'+
-        Array.from({length:6},(_,i)=>'<text x="'+(24+i*104)+'" y="161">'+H(N(i*total/5))+'</text>').join('')+
-        '<path d="M'+(24+520*st.mean/total)+' 23V142" stroke="var(--camp-muted)" stroke-dasharray="4 3"/>'+
-        '<text x="'+Math.max(63,Math.min(505,24+520*st.mean/total))+'" y="16">均分 '+H(N(st.mean))+'</text></svg>';
+    const top=Math.max(...smooth),xs=smooth.map((v,i)=>[scoreX(i,120),168-122*v/top]);
+    const pts=xs.map(([x,y])=>x.toFixed(2)+','+y.toFixed(2)).join(' ');
+    const avg=scoreX(st.mean,total);
+    return `<svg class="gb-plot" data-chart="概率密度" viewBox="0 0 568 202" role="group" aria-label="概率密度">
+        <g class="gb-probability">
+            <polygon points="24,168 ${pts} 544,168" fill="var(--camp-accent)" fill-opacity=".13"/>
+            <polyline points="${pts}" class="gb-density-line" stroke="var(--camp-accent)" fill="none" stroke-width="2.8"/>
+        </g>${scoreAxis(total,168)}
+        <path class="gb-average" d="M${avg} 29V168" stroke-dasharray="4 4"/>
+        <text class="gb-average-label" x="${Math.max(70,Math.min(498,avg))}" y="20">均分 ${H(N(st.mean))}</text>
+        <g class="gb-cursor" pointer-events="none" visibility="hidden"><path class="gb-axis" d="M0 30V168"/><circle r="5" fill="var(--camp-accent)"/></g>
+        <rect class="gb-query" role="slider" tabindex="0" aria-label="查询分数对应的累计人数" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${st.mean}"
+            data-viz="概率密度" data-stat="均分 ${H(N(st.mean))} · 标准差 ${H(N(st.sd))}" x="24" y="5" width="520" height="163" fill="transparent"/>
+    </svg>`;
+}
+function connectDensity(st,total){
+    const query=$('gbBands').querySelector('.gb-query');
+    if(!query)return;
+    const svg=query.ownerSVGElement,cursor=svg.querySelector('.gb-cursor'),samples=svg.querySelector('polyline').points;
+    const readout=$('gbBands').querySelector('.gb-readout');
+    function read(number){
+        const v=Math.min(total,Math.max(0,number)),x=scoreX(v,total);
+        const position=120*v/total,i=Math.min(119,Math.floor(position));
+        const y=samples[i].y+(samples[i+1].y-samples[i].y)*(position-i);
+        // Upper bound on ascending scores includes every student tied at v.
+        let lo=0,hi=st.count;
+        while(lo<hi){
+            const m=(lo+hi)>>1;
+            if(st.values[m]<=v)lo=m+1;else hi=m;
+        }
+        const value=N(v)+' 分及以下 · '+lo+' 人';
+        cursor.setAttribute('transform','translate('+x+' 0)');
+        cursor.querySelector('circle').setAttribute('cy',String(y));
+        cursor.setAttribute('visibility','visible');
+        query.setAttribute('aria-valuenow',String(v));
+        query.setAttribute('aria-valuetext',value);
+        readout.textContent=value;
+    }
+    query.onpointermove=ev=>{
+        const dx=new DOMPoint(ev.clientX,ev.clientY).matrixTransform(svg.getScreenCTM().inverse()).x-24;
+        read(Math.round(dx*total*10/520)/10);
+    };
+    query.onpointerleave=query.onblur=()=>{
+        cursor.setAttribute('visibility','hidden');
+        readout.textContent='';
+    };
+    query.onfocus=()=>read(+query.getAttribute('aria-valuenow'));
+    query.onkeydown=ev=>{
+        const v=+query.getAttribute('aria-valuenow'),step=total<=10?.1:1;
+        const dest={ArrowLeft:v-step,ArrowRight:v+step,ArrowUp:v+step,ArrowDown:v-step,Home:0,End:total}[ev.key];
+        if(!Number.isFinite(dest))return;
+        ev.preventDefault();read(Math.round(dest*10)/10);
+    };
 }
 function boxChart(st,rows,total){
     if(!st.count)return blank('暂无成绩');
-    const x=v=>24+520*v/total;
-    const dots=rows.map((s,i)=>'<circle data-dot="'+H(s.studentId)+'" data-viz="'+H(s.name)+'" data-stat="'+H(points(s.rawScore))+' 分" tabindex="0" role="button" aria-label="'+H(s.name+' · '+points(s.rawScore)+' 分')+'" cx="'+x(s.rawScore)+'" cy="'+(34+((i*103)%38))+'" r="4" fill="var(--camp-accent)" opacity=".68"/>').join('');
-    return '<svg class="gb-plot" data-chart="散点箱线图" viewBox="0 0 568 170" aria-label="成绩箱线图">'+dots+
-        '<path d="M'+x(st.min)+' 107H'+x(st.max)+'M'+x(st.min)+' 93v28 M'+x(st.max)+' 93v28" stroke="var(--camp-muted)" stroke-width="2"/>'+
-        '<rect data-viz="中位数 '+H(N(st.median))+'" data-stat="Q1 '+H(N(st.q1))+' · Q3 '+H(N(st.q3))+'" tabindex="0" x="'+x(st.q1)+'" width="'+Math.max(1,x(st.q3)-x(st.q1))+'" y="88" height="38" rx="5" fill="var(--camp-soft)" stroke="var(--camp-accent)" stroke-width="2"/>'+
-        '<path d="M'+x(st.median)+' 87v40" stroke="var(--camp-accent)" stroke-width="3"/>'+
-        ['最低','Q1','中位数','Q3','最高'].map((t,i)=>'<text x="'+(55+i*114)+'" y="157">'+t+' '+N([st.min,st.q1,st.median,st.q3,st.max][i])+'</text>').join('')+'</svg>';
+    const x=v=>scoreX(v,total);
+    // Stack nearby scores in symmetric lanes while retaining each exact x value.
+    const sorted=rows.slice().sort((a,b)=>a.rawScore-b.rawScore),lanes=Array(9).fill(-Infinity);
+    const dots=sorted.map((s,i)=>{
+        const X=x(s.rawScore);
+        let lane=lanes.findIndex(end=>X-end>=10);
+        if(lane<0)lane=lanes.indexOf(Math.min(...lanes));
+        lanes[lane]=X;
+        const Y=55+Math.ceil(lane/2)*(lane%2?-10:10);
+        return `<circle class="gb-student-dot" data-dot="${H(s.studentId)}" data-viz="${H(s.name)}" data-stat="${H(points(s.rawScore))} 分" tabindex="${i?-1:0}" role="button" aria-label="${H(s.name+' · '+points(s.rawScore)+' 分')}" cx="${X}" cy="${Y}" r="4.4" fill="var(--camp-accent)"/>`;
+    }).join('');
+    const box=`<path class="gb-whisker" d="M${x(st.min)} 133H${x(st.max)}M${x(st.min)} 122v22 M${x(st.max)} 122v22"/>
+        <rect data-viz="中位数 ${H(N(st.median))}" data-stat="Q1 ${H(N(st.q1))} · Q3 ${H(N(st.q3))}" tabindex="0" x="${x(st.q1)}" width="${Math.max(1,x(st.q3)-x(st.q1))}" y="115" height="36" rx="6" fill="var(--camp-soft)" stroke="var(--camp-accent)" stroke-width="2"/>
+        <path d="M${x(st.median)} 114v38" stroke="var(--camp-accent)" stroke-width="3" pointer-events="none"/>`;
+    return `<svg class="gb-plot" data-chart="散点箱线图" viewBox="0 0 568 202" role="group" aria-label="成绩箱线图">
+        ${scoreAxis(total,168)}${dots}${box}</svg>`;
 }
 function inBand(s){
     const r=state.range;
@@ -289,9 +348,11 @@ function drawDistribution(){
     const chart=(t,html,option='')=>'<article><div class="gb-block"><h3>'+t+'</h3>'+option+'</div>'+html+'</article>';
     const pair=(a,b)=>'<div><dt>'+a+'</dt><dd>'+b+'</dd></div>';
     $('gbBands').innerHTML='<div class="gb-plots">'+chart('成绩直方图',histogram(st,total),select('gbBins',[[6,'6 段'],[10,'10 段'],[15,'15 段'],[20,'20 段']],state.binCount||10))+
-        chart('概率密度',densityChart(st,total))+chart('散点箱线',boxChart(st,rows,total))+
+        chart('概率密度',densityChart(st,total),'<span class="gb-readout"></span>')+
+        chart('散点箱线图',boxChart(st,rows,total),st.count?'<span class="gb-quartiles">Q1 '+N(st.q1)+'　·　中位数 '+N(st.median)+'　·　Q3 '+N(st.q3)+'</span>':'')+
         chart('分布指标','<dl class="gb-measures">'+pair('样本数',st.count)+pair('平均分',N(st.mean))+pair('中位数',N(st.median))+pair('标准差',N(st.sd))+
           pair('变异系数',rate(st.cv))+pair('优秀 ≥85%',rate(st.excellent))+pair('及格 ≥60%',rate(st.pass))+pair('低分 ＜45%',rate(st.low))+'</dl>')+'</div>';
+    connectDensity(st,total);
     const svg=$('gbHistogram'),brush=$('gbBrush');
     const pos=ev=>{
         const point=new DOMPoint(ev.clientX,ev.clientY).matrixTransform(svg.getScreenCTM().inverse());
@@ -337,6 +398,11 @@ function drawDistribution(){
         start=null;
     };
     svg.onpointercancel=()=>{start=null;show(state.range);rankTable();};
+    svg.addEventListener('focusin',ev=>{
+        if(!ev.target.hasAttribute('data-bin'))return;
+        svg.querySelector('[tabindex="0"]')?.setAttribute('tabindex','-1');
+        ev.target.setAttribute('tabindex','0');
+    });
     svg.onkeydown=ev=>{
         const bin=ev.target.dataset.bin;
         if(bin===undefined)return;
@@ -621,11 +687,14 @@ function exportContext(scope='current'){
     const charts=[...box.querySelectorAll('svg')].map(node=>{
         node.removeAttribute('id');
         node.querySelector('#gbBrush')?.remove();
+        node.querySelector('.gb-query')?.remove();
+        node.querySelector('.gb-cursor')?.remove();
         node.querySelectorAll('[data-dot]').forEach(dot=>dot.removeAttribute('data-dot'));
         node.querySelectorAll('[data-bin]').forEach(group=>{
             group.removeAttribute('role');group.removeAttribute('tabindex');group.removeAttribute('data-bin');
         });
-        return {node,name:node.dataset.chart,subtitle:e.name+' · '+scores.length+' 人'};
+        const quantiles=node.dataset.chart==='散点箱线图'?' · Q1 '+N(st.q1)+' · 中位数 '+N(st.median)+' · Q3 '+N(st.q3):'';
+        return {node,name:node.dataset.chart,subtitle:e.name+' · '+scores.length+' 人'+quantiles};
     });
     return {title:e.name,examId:e.id,examIds:[e.id],tab:state.tab,tables,charts,studentIds:scores.map(s=>s.studentId),
         filteredCount:filtered.length,selectedCount:selected(filtered,'studentId').length};

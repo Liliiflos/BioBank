@@ -275,7 +275,7 @@
         }
         const actions='<div class="rp-actions rp-student-actions"><b role="status" data-selected-count></b>'+
             button('成长对比','compare-picked','','rp-main','chart-line')+button('学情分析','insights')+button('修改届别与班组','group')+button('设为在读','activate')+button('设为退赛','deactivate')+
-            button('删除','delete','','rp-danger')+button('取消全选','clear')+'</div>';
+            button('删除','delete','','rp-danger')+button('取消选择','clear')+'</div>';
         const bar='<div class="rp-selection-strip">'+stats+actions+'</div>';
         const check='<input aria-label="全选筛选结果" type="checkbox" data-check-all="'+students.length+'">';
         const columns=allCols.filter(([k])=>visibleCols.has(k));
@@ -298,7 +298,7 @@
         const cards=levels.map(([level,n])=>button(h(level||'其他')+' <b>'+n+'</b>','award-level',level,'rp-medal','medal')).join('');
         const groups=state.awardMode==='people'?[...grouped.values()]:items.map(a=>[a]);
         const tools=choose([['events','逐条记录'],['people','按学生汇总']],'award-mode',state.awardMode)+
-            '<div class="rp-award-actions">'+button('<span data-selected-count></span>','delete-awards','','rp-danger','trash')+button('取消全选','clear-awards')+'</div>';
+            '<div class="rp-award-actions">'+button('<span data-selected-count></span>','delete-awards','','rp-danger','trash')+button('取消选择','clear-awards')+'</div>';
         const field=group=>{
             const a=group[0];
             return ({student:a.student.name,grade:a.grade,group:a.student.competitionClass,year:Math.max(...group.map(v=>v.year||0)),event:a.name,level:a.level,count:group.length})[state.awardSort];
@@ -419,15 +419,15 @@
         const {date,name,rank,count,values}=info;
         return '<div class="rp-trend-exam"><time>'+h(date)+'</time><b title="'+h(name)+'">'+h(name)+'</b>'+
             (rank?window.Campus.rankBadge(info,count):'')+'</div><div class="rp-series">'+
-            values.map(([label,value,color])=>'<span style="--color:'+color+'">'+h(label)+' <strong>'+h(value)+'</strong></span>').join('')+'</div>';
+            values.map(([label,value,color],j)=>'<span data-trace="'+j+'" style="--color:'+color+'">'+h(label)+' <strong>'+h(value)+'</strong></span>').join('')+'</div>';
     }
     function spark(rows,active=null,title='个人成长'){
         if(!rows.length)return empty('暂无成绩');
         const series=active||trendLines.filter(([key])=>state.lines.has(key));
         const n=rows.length, split=series.length>1&&(state.trendMode?state.trendMode==='split':n>20||series.length>3);
         const tracks=split?series.length:1, height=split?80:196, gap=26, top=15;
-        const left=split?134:48, W=state.fit?780:Math.max(780,left+40+48*(n-1)), H=top+(height+gap)*tracks+13;
-        const right=W-39, dx=n===1?right-left:(right-left)/(n-1);
+        const left=split?158:48,W=state.fit?780:Math.max(780,left+40+48*(n-1)),H=top+(height+gap)*tracks+13;
+        const right=W-44, dx=n===1?right-left:(right-left)/(n-1);
         const x=i=>n===1?(left+right)/2:left+i*dx;
         const vals=rows.flatMap(r=>series.map(([k])=>r[k])).filter(Number.isFinite);
         const lo=25*Math.floor(Math.min(0,...vals)/25),hi=25*Math.ceil(Math.max(100,...vals)/25);
@@ -452,19 +452,20 @@
                 const start=!Number.isFinite(rows[i-1]?.[key]),end=!Number.isFinite(rows[i+1]?.[key]);
                 const point=x(i)+' '+y(row[key],j);
                 path+=(start?'M':'L')+point;
-                if(split)area+=(start?'M'+x(i)+' '+y(lo,j):'')+'L'+point+(end?'V'+y(lo,j)+'Z':'');
+                if(split||series.length===1)area+=(start?'M'+x(i)+' '+y(lo,j):'')+'L'+point+(end?'V'+y(lo,j)+'Z':'');
                 if(dx>=28||start||end)dots+=dot(i,j,row[key],color,dx>=28?3.6:3);
             });
             if(split){
                 const lines=name.split(' · ').slice(0,2),center=y(hi,j)+height/2;
                 scale+='<rect x="1" y="'+(center-9*lines.length)+'" width="4" height="'+(18*lines.length)+'" rx="2" fill="'+color+'"/>'+
                     '<text class="rp-trace-name">'+lines.map((label,k)=>'<tspan x="12" y="'+(center+5+18*k-9*(lines.length-1))+'">'+
-                        h(label.length>5?label.slice(0,4)+'…':label)+'</tspan>').join('')+'</text>';
+                        h(label.length>7?label.slice(0,6)+'…':label)+'</tspan>').join('')+'</text>';
             }
             const primary=split||j===0;
-            return (area?'<path d="'+area+'" fill="'+color+'" fill-opacity=".08"/>':'')+
-                '<path class="rp-trace" d="'+path+'" stroke="'+color+'" stroke-width="'+(primary?2.3:1.7)+'" stroke-opacity="'+(primary?1:.82)+'" '+
-                (key==='avgRate'&&!split?'stroke-dasharray="6 4"':'')+' fill="none" stroke-linejoin="round" stroke-linecap="round"/>'+dots;
+            const pattern=split?'':key==='avgRate'?'6 4':['','8 4','2 5','10 4 2 4'][j%4];
+            return '<g class="rp-trace-group" data-curve="'+j+'">'+(area?'<path d="'+area+'" fill="'+color+'" fill-opacity=".10"/>':'')+
+                '<path class="rp-trace" d="'+path+'" stroke="'+color+'" stroke-width="'+(primary?2.6:1.9)+'" stroke-opacity="'+(primary?1:.9)+'" '+
+                (pattern?'stroke-dasharray="'+pattern+'"':'')+' fill="none" stroke-linejoin="round" stroke-linecap="round"/>'+dots+'</g>';
         }).reverse().join('');
         // One hit area per exam supports dense histories and opens the original result.
         let latest;
@@ -476,7 +477,7 @@
             const aria=[r.date,r.name,...values.map(([name,v])=>name+' '+v)].join('，');
             const start=i===0?left-6:x(i)-dx/2,end=i===n-1?right+6:x(i)+dx/2;
             const points=series.map(([key,,color],j)=>Number.isFinite(r[key])?dot(i,j,r[key],color,4.8):'').join('');
-            return '<g class="rp-exam-hit" data-r="result" data-id="'+h(r.id)+'" data-info="'+h(JSON.stringify(info))+
+            return '<g class="rp-exam-hit'+(i===n-1?' is-current':'')+'" data-r="result" data-id="'+h(r.id)+'" data-info="'+h(JSON.stringify(info))+
                 '" role="button" tabindex="'+(i===n-1?0:-1)+'" aria-label="'+h(aria)+'">'+
                 '<rect x="'+start+'" y="0" width="'+(end-start)+'" height="'+(H-24)+'" fill="transparent"/>'+
                 '<g opacity="0" pointer-events="none"><path stroke="var(--camp-muted)" stroke-dasharray="3 3" d="M'+x(i)+' 3V'+(H-27)+'"/>'+points+'</g></g>';
@@ -494,6 +495,14 @@
         const svg=box.querySelector('svg');
         // A horizontal scroll moves the curves, while labels and tick marks stay in view.
         if(svg.clientWidth)box.style.setProperty('--rp-shift',box.scrollLeft*svg.viewBox.baseVal.width/svg.clientWidth+'px');
+    }
+    function highlightTrace(event){
+        const legend=event.target.closest('.rp-series [data-trace]');
+        if(!legend||event.relatedTarget instanceof Node&&legend.contains(event.relatedTarget))return;
+        const graph=legend.closest('.rp-trend');
+        for(const curve of graph.querySelectorAll('.rp-trace-group')){
+            curve.classList.toggle('is-muted',event.type==='pointerover'&&curve.dataset.curve!==legend.dataset.trace);
+        }
     }
     function readTrend(event){
         const hit=event.target.closest('.rp-exam-hit');
@@ -646,6 +655,8 @@
             root().addEventListener('click',handleClick);
             root().addEventListener('scroll',pinTrendAxis,true);
             root().addEventListener('pointerover',readTrend);
+            root().addEventListener('pointerover',highlightTrace);
+            root().addEventListener('pointerout',highlightTrace);
             root().addEventListener('focusin',readTrend);
             root().addEventListener('keydown',trendKey);
             root().addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('g[data-r]')){e.preventDefault();handleClick(e);}});
@@ -1110,28 +1121,13 @@
     }
     function density(events,metric){
         if(!events.length)return '';
-        const data=events.map(e=>{
-            const values=[...e.buckets.values()].flatMap(g=>g.map(x=>x.value));
-            return {exam:e.exam,v:values,mean:mean(values),dev:std(values)};
-        });
-        const low=Math.min(0,...data.map(e=>Math.min(...e.v))),high=Math.max(100,...data.map(e=>Math.max(...e.v)));
-        const width=960,height=63*data.length+58,x=v=>273+(v-low)*520/(high-low);
-        const guides=[0,25,50,75,100].map(v=>'<path class="rp-grid" d="M'+x(v)+' 29V'+(height-23)+'"/><text text-anchor="middle" x="'+x(v)+'" y="17">'+v+'</text>').join('');
-        const lines=data.map(({exam,v,mean:avg,dev},i)=>{
-            const base=61+i*63, bandwidth=Math.max(2,1.06*dev*Math.pow(v.length,-0.2));
-            const seq=Array.from({length:101},(_,j)=>{
-                const point=low+j*(high-low)/100;
-                return [x(point),v.reduce((sum,value)=>sum+Math.exp(-0.5*((point-value)/bandwidth)**2),0)/v.length/bandwidth];
-            });
-            const scale=Math.max(...seq.map(p=>p[1]));
-            const pts=seq.map(([pos,y])=>pos.toFixed(2)+','+(base-32*y/scale).toFixed(2)).join(' ');
-            const label=exam.name.length>16?exam.name.slice(0,15)+'…':exam.name;
-            return '<g tabindex="0" role="button" data-r="result" data-id="'+h(exam.id)+'" data-viz="'+h(exam.name)+'" data-note="'+h(exam.date+' · '+v.length+' 人')+'" data-stat="均值 '+num(avg)+' · 中位数 '+num(quantile(v,.5))+'">'+
-                '<text x="7" y="'+(base-15)+'">'+h(label)+'</text><text x="7" y="'+(base+3)+'">'+h(exam.date)+' · '+v.length+' 人</text>'+
-                '<polygon points="'+x(low)+','+base+' '+pts+' '+x(high)+','+base+'"/><path d="M'+x(avg)+' '+(base-35)+'V'+base+'" class="rp-mean"/>'+
-                '<text x="812" y="'+(base-10)+'">均值 '+num(avg)+'</text><text x="812" y="'+(base+6)+'">中位 '+num(quantile(v,.5))+'</text></g>';
-        }).join('');
-        return '<div class="rp-chart rp-density"><svg role="img" aria-label="'+metricName(metric)+'分布" viewBox="0 0 '+width+' '+height+'">'+guides+lines+'</svg></div>';
+        const columns=events.map(({exam:e,buckets})=>{
+            const vals=[...buckets.values()].flatMap(g=>g.map(x=>x.value)).filter(Number.isFinite);
+            return {e,vals,mean:mean(vals),median:quantile(vals,.5),std:std(vals)};
+        }).filter(c=>c.vals.length);
+        const lo=Math.min(0,...columns.map(c=>Math.floor(Math.min(...c.vals)/10)*10));
+        const hi=Math.max(100,...columns.map(c=>Math.ceil(Math.max(...c.vals)/10)*10));
+        return '<div class="rp-chart rp-density">'+StudentCharts.ridge(columns,lo,hi,metricName(metric)+'分布','roster')+'</div>';
     }
     function summaryChart(events){
         const specs=[['max','最高','var(--viz-3)'],['median','中位','var(--viz-2)'],['mean','均值','var(--camp-accent)'],['min','最低','var(--viz-1)']];

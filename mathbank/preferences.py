@@ -1,5 +1,6 @@
 """Per-library UI settings. Browser storage is read once when upgrading an installation."""
 import json
+import re
 from pathlib import Path
 from threading import RLock
 
@@ -20,7 +21,7 @@ def validate(key, value):
     if value is None:
         return
     if isinstance(value, str):
-        if key == "theme-color" and value in THEMES:
+        if key == "theme-color" and (value in THEMES or re.fullmatch(r"#[0-9a-fA-F]{6}", value)):
             return
         if key == "dark-mode" and value in {"true", "false"}:
             return

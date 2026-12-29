@@ -169,7 +169,7 @@ async function checkStudyActions(p){
     await p.evaluate(()=>ExportCenter.open('people'));
     await p.waitForSelector('#otName');
     const toggle=p.locator('#otMain [data-ot=toggle][data-key=table]');
-    assert.equal(await toggle.innerText(),'取消全选');
+    assert.equal(await toggle.innerText(),'取消选择');
     await toggle.click();
     assert(await p.locator('#otActions [data-ot=save]').isDisabled());
     assert.equal(await toggle.innerText(),'全选');

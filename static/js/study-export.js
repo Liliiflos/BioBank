@@ -79,6 +79,7 @@ async function chartImage(chart,ctx){
     const holder=document.createElement('div');
     holder.className='ot-stage';holder.setAttribute('aria-hidden','true');
     const parent=ctx.module==='insights'?'insightsView':ctx.module==='results'?'resultsView':'rosterView';
+    if (ctx.module==='analysis') holder.classList.add('ot-analysis','analysis-shell');
     const container=node.isConnected?node.parentElement:document.getElementById(parent);
     (container?.getClientRects().length?container:document.body).append(holder);
     const svg=node.tagName.toLowerCase()==='svg', table=node.tagName.toLowerCase()==='table';
@@ -92,7 +93,7 @@ async function chartImage(chart,ctx){
             const w=Math.max(720,Math.min(3500,box.width||parseInt(node.getAttribute('width'))||1050));
             clone.style.cssText+=';display:block;width:'+w+'px!important;height:'+(box.height?w*box.height/box.width:440)+'px!important;max-width:none!important;max-height:none!important';
         }
-        if(!svg&&node.isConnected&&node.offsetWidth)clone.style.width=node.offsetWidth+'px';
+        if(!svg&&node.isConnected&&node.offsetWidth&&ctx.module!=='analysis')clone.style.width=node.offsetWidth+'px';
         // Browsers paint each SVG subtree separately inside the exported foreignObject.
         const shapes='text,tspan,path,polyline,polygon,line,rect,circle,ellipse,stop,g';
         const original=(node.isConnected?node:clone).querySelectorAll(shapes);
@@ -314,15 +315,16 @@ function draw(){
     const activeFiles=['file','zip'].includes(format)&&ctx.paperKeys.length;
     const documentKinds=Object.keys(paperNames).filter(k=>k==='mtf'||(Object.hasOwn(paperPaths,k)?original:saved));
     const attr=(kind,i)=>!model.skip.has(kind+':'+i);
+    const selectTools = kind=>btn('toggle','全选','plain',kind)+btn('unpick','取消选择','plain',kind);
     let blocks=[];
     if(format==='individual')blocks.push('<div class="ot-block"><div><b>个人总结 · '+ctx.studentIds.length+' 份</b>'+summary('HTML · ZIP')+'</div><div class="ot-cards">'+['成绩与年度摘要','年级轨迹','获奖记录','成长曲线与信号'].map(t=>'<span class="ot-check">'+icon('circle-check')+t+'</span>').join('')+'</div>');
-    if(activeTables&&ctx.tables.length)blocks.push(`<div class="ot-block"><div><b>数据表</b>${btn('toggle','全选','plain','table')}</div>
+    if(activeTables&&ctx.tables.length)blocks.push(`<div class="ot-block"><div><b>数据表</b>${selectTools('table')}</div>
         <div class="ot-cards">${ctx.tables.map((t,i)=>check('table',i,t.name,Math.max(0,t.rows.length-1)+' 行',attr('table',i))).join('')}
         ${ctx.paperKeys.length?check('addon','topics','卷面与考点',ctx.paperKeys.length+' 卷',model.types.includes('topics')):''}
         ${ctx.studentIds?.length&&['people','roster'].includes(area)?check('addon','private','联系资料与证件号','敏感信息',model.types.includes('private')):''}
         ${paperMode&&ctx.paperKeys.some(k=>Campus.usage(k).count)?check('addon','linked','关联成绩与矩阵','含姓名',model.types.includes('linked')):''}</div></div>`);
-    if(activeCharts&&ctx.charts.length)blocks.push('<div class="ot-block"><div><b>图表</b>'+btn('toggle','全选','plain','chart')+'</div><div class="ot-cards">'+ctx.charts.map((t,i)=>check('chart',i,t.name,'',attr('chart',i))).join('')+'</div></div>');
-    if(activeFiles)blocks.push('<div class="ot-block"><div><b>试卷文件</b>'+summary(ctx.paperKeys.length+' 份')+'</div><div class="ot-cards">'+documentKinds.map(k=>check('file',k,paperNames[k],k==='mtf'?'MTF · Excel':original&&saved?(Object.hasOwn(paperPaths,k)?'原卷':'我的试卷'):'',model.types.includes(k)||(format==='file'&&!model.fileSelection&&['word','docx'].includes(k)))).join('')+'</div></div>');
+    if(activeCharts&&ctx.charts.length)blocks.push('<div class="ot-block"><div><b>图表</b>'+selectTools('chart')+'</div><div class="ot-cards">'+ctx.charts.map((t,i)=>check('chart',i,t.name,'',attr('chart',i))).join('')+'</div></div>');
+    if(activeFiles)blocks.push('<div class="ot-block"><div><b>试卷文件</b>'+summary(ctx.paperKeys.length+' 份')+selectTools('file')+'</div><div class="ot-cards">'+documentKinds.map(k=>check('file',k,paperNames[k],k==='mtf'?'MTF · Excel':original&&saved?(Object.hasOwn(paperPaths,k)?'原卷':'我的试卷'):'',model.types.includes(k)||(format==='file'&&!model.fileSelection&&['word','docx'].includes(k)))).join('')+'</div></div>');
     $('otMain').innerHTML=`<div class="ot-lead"><div><h3>${h(ctx.title)}</h3>${summary(ctx.info)}</div>${links}</div>
        <div class="ot-options">${types.map(([k,[t,i]])=>btn('format',icon(i)+t,k===format?'active':'',k)).join('')}</div>
        ${blocks.join('')}<div class="ot-file"><span>文件名</span><input id="otName" maxlength="95" value="${h(model.fileName||nice(ctx.title)+'_'+dateText())}"></div>`;
@@ -342,8 +344,12 @@ function selected(kind){
 }
 function totals(){
     for(const button of view.querySelectorAll('[data-ot=toggle]')){
-        const unchecked=view.querySelector('[data-box="'+button.dataset.key+'"]:not(:checked)');
-        button.textContent=unchecked?'全选':'取消全选';
+        const key=button.dataset.key;
+        const boxes=view.querySelectorAll('[data-box="'+key+'"]');
+        const picked=selected(key).length;
+        button.textContent=picked && picked===boxes.length?'取消选择':'全选';
+        const unpick=view.querySelector('[data-ot=unpick][data-key="'+key+'"]');
+        unpick.hidden=!picked||picked===boxes.length;
     }
     if(model.format==='individual'){warn(model.ctx.studentIds.length+' 份独立报告');return;}
     const t=selected('table').length+selected('addon').length,c=selected('chart').length,f=selected('file').length;
@@ -509,12 +515,16 @@ view.addEventListener('click',async e=>{
         view.querySelector('[data-ot="format"][aria-pressed="true"]')?.focus({preventScroll:true});
         return;
     }
-    if(ot==='toggle'){
-        const boxes=[...view.querySelectorAll('[data-box="'+key+'"]')],val=boxes.some(x=>!x.checked);
+    if(ot==='toggle'||ot==='unpick'){
+        const boxes=[...view.querySelectorAll('[data-box="'+key+'"]')],val=ot==='toggle'&&boxes.some(x=>!x.checked);
         for(const box of boxes){
             box.checked=val;
             const id=key+':'+box.value;
             if(val)model.skip.delete(id);else model.skip.add(id);
+        }
+        if(key==='file'){
+            model.fileSelection=true;
+            model.types=model.types.filter(x=>!Object.hasOwn(paperNames,x)).concat(selected('file'));
         }
         totals();
         return;

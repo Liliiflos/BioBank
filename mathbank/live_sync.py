@@ -223,6 +223,10 @@ def _merge(name, base, here, there):
         return there, []
     if not all((base,here,there)):
         return here, ["记录"]
+    # A retest score belongs to a specific sheet. Concurrent grading and
+    # sheet removal must resolve together, even when they touch separate columns.
+    if name == "review_batches" and here["papers"] != there["papers"] and here["results"] != there["results"]:
+        return here, ["记录"]
     merged, overlap = dict(here), []
     for f,v in there.items():
         if v==base[f] or v==here[f]:
@@ -540,6 +544,14 @@ class LiveSync:
             obj=json.loads(value)
             if obj is None:
                 return "已删除"
+            if "papers" in obj and "results" in obj and ("记录" in cols or "papers" in cols):
+                # A conflict dialog should identify the affected group, not render
+                # several megabytes of encoded sheet content.
+                text = f'{obj.get("title","")} · 第 {obj.get("version","")} 版'
+                try:
+                    return text + f' · {len(json.loads(obj["results"]))} 份复测成绩'
+                except (TypeError, ValueError):
+                    return text
             if "记录" in cols:
                 cols=[c for c in obj if c not in ("version","id","updated_at")]
             return " · ".join(str(obj.get(c,""))[:160] for c in cols)[:320]

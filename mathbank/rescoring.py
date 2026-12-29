@@ -127,6 +127,56 @@ def review_groups():
         return scores._json(groups=_groups(db))
 
 
+@router.post("/reviews/delete")
+def delete_reviews(payload: dict):
+    """Delete only the checked snapshots and their own retest scores, atomically."""
+    groups = payload.get("groups")
+    if (not isinstance(groups, list) or not groups
+            or any(not isinstance(g, dict) or not isinstance(g.get("id"), str)
+                   or not g["id"] or type(g.get("version")) is not int for g in groups)
+            or len({g["id"] for g in groups}) != len(groups)):
+        raise HTTPException(422, "请重新选择要删除的错题卷组合")
+    with scores._connect(True) as db:
+        for group in groups:
+            result = db.execute("DELETE FROM review_batches WHERE id=? AND version=?",
+                                (group["id"], group["version"]))
+            if result.rowcount != 1:
+                raise HTTPException(409, "错题卷组合已有变更，请刷新列表后重新选择")
+    return dict(deleted=len(groups))
+
+
+@router.post("/reviews/{bid}/delete-papers")
+def delete_personal_papers(bid: str, payload: dict):
+    """Retain the other students' original sheet codes, keys and graded results."""
+    students = payload.get("studentIds")
+    if (not isinstance(students, list) or not students
+            or any(not isinstance(sid, str) or not sid for sid in students)
+            or len(set(students)) != len(students)):
+        raise HTTPException(422, "请重新选择要删除的个人错题卷")
+    with scores._connect(True) as db:
+        info, batch = _batch(db, bid)
+        scores._check_version(info, payload.get("version"))
+        selected = set(students)
+        papers = [p for p in batch["papers"] if p["studentId"] not in selected]
+        if len(papers) + len(selected) != len(batch["papers"]):
+            raise HTTPException(409, "个人错题卷已有变更，请重新选择")
+        if not papers:
+            if payload.get("deleteGroup") is not True:
+                raise HTTPException(409, "已选全部个人卷，请确认删除整个组合")
+            db.execute("DELETE FROM review_batches WHERE id=?", (bid,))
+            return dict(deleted=len(selected), groupRemoved=True)
+        for sid in selected:
+            info["results"].pop(sid, None)
+        batch["papers"] = papers
+        keys = {str(q.get("snapshot", q["position"])) for paper in papers for q in paper["items"]}
+        batch["questions"] = {key: batch["questions"][key] for key in keys}
+        info["version"] += 1
+        db.execute("UPDATE review_batches SET version=?,papers=?,results=? WHERE id=?",
+                   (info["version"], zlib.compress(scores._dump(batch).encode(), 3),
+                    scores._dump(info["results"]), bid))
+        return dict(deleted=len(selected), groupRemoved=False, group=_view(info, batch))
+
+
 @router.get("/exam/{eid}/reviews")
 def list_reviews(eid: str):
     with scores._connect() as db:

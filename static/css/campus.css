@@ -6,7 +6,7 @@
     --camp-shadow:0 2px 4px #18354604,0 6px 24px #18354604;
 }
 :root.dark { --camp-alert:#ffb395; --camp-shadow:none; --camp-cta:rgb(var(--brand-600-rgb)) }
-:root.dark.theme-obsidian {--camp-cta:#445673}
+:root.dark.theme-obsidian {--camp-cta:#494949}
 :root.theme-amber {--camp-cta:#95500a}
 #appContentShell .camp-return {border-radius:9px;border:1px solid var(--camp-edge);padding:4px 10px;color:var(--camp-muted);font-size:13px}
 #appContentShell .camp-return:hover {background:var(--camp-soft);color:var(--camp-accent)}

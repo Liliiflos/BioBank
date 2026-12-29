@@ -1,0 +1,173 @@
+/* Charts use a common number grid. Axis text and values stay at reading size
+   independently of the plotted geometry, including on narrow displays. */
+#homeSubjects,#statsWorkspaceSection,#anGraphs,#anTable,body #chartDetail {
+    font-variant-numeric:tabular-nums;
+}
+body #chartDetail {
+    padding:12px 16px;border-radius:14px;box-shadow:none;
+    max-width:min(360px,calc(100vw - 16px));text-wrap:pretty;
+}
+body #chartDetail strong {color:inherit;font:500 15px/21px var(--md-font)}
+body #chartDetail span {color:inherit;opacity:.86;font:400 14px/20px var(--md-font)}
+body #chartDetail b {color:inherit;font:600 18px/24px var(--md-font);margin-top:2px}
+body #chartDetail :empty {display:none}
+#homeSubjects .md-subject-axis {
+    display:grid;grid-template-columns:6em 1fr 4em;gap:12px;font-size:15px;align-content:center;
+}
+#homeSubjects .md-subject-axis div {
+    grid-column:2;display:grid;grid-template-columns:repeat(3,1fr);
+    font:400 13px/20px var(--md-font);color:var(--study-muted)
+}
+#appContentShell #homeSubjects .md-subject-axis div span:nth-child(n) {height:auto;background:none;overflow:visible}
+#appContentShell #homeSubjects .md-subject-axis div span:nth-child(n)::before {display:none}
+#appContentShell #homeSubjects button span:nth-child(2) {
+    height:14px;border-radius:4px;background:transparent;overflow:visible;position:relative;
+}
+#appContentShell #homeSubjects button span:nth-child(2)::before {
+    border-radius:3px 6px 6px 3px;transform-origin:left;
+}
+#homeSubjects .md-subject-axis span:nth-child(2) {text-align:center}
+#homeSubjects .md-subject-axis span:last-child {text-align:right}
+#homeSubjects button:is(:hover,:focus-visible) strong {color:var(--study-accent)}
+@container dashboard (max-width:870px) {
+    #homeSubjects .md-subject-axis {display:none}
+}
+#appContentShell #statsWorkspaceSection .md-calendar {container:month / inline-size}
+#appContentShell #statsWorkspaceSection .md-calendar > div:nth-child(2) {flex:1;min-height:0}
+#appContentShell #statsWorkspaceSection .md-calendar #statsCalendarGrid {flex:auto;min-height:302px}
+#appContentShell #statsWorkspaceSection .md-calendar #statsCalendarGrid>div {
+    min-width:0;align-items:center;justify-content:center;padding:6px 0;border-radius:12px
+}
+#appContentShell #statsWorkspaceSection .md-calendar #statsCalendarGrid>div[data-viz] span {color:inherit;font-weight:600}
+#appContentShell #statsWorkspaceSection .md-calendar #statsCalendarGrid>div[data-viz] span:last-child {font-size:13px}
+#appContentShell #statsWorkspaceSection .calendar-legend {gap:4px;flex-wrap:wrap}
+#appContentShell #statsWorkspaceSection .md-calendar #mdLatest {padding-inline:8px}
+@container month (max-width:470px) {
+    #appContentShell #statsWorkspaceSection .md-calendar #statsCalendarGrid {min-height:230px;gap:4px}
+    #appContentShell #statsWorkspaceSection .md-calendar #statsCalendarGrid>div[data-viz] span:last-child {display:none}
+}
+#statsWorkspaceSection .bio-stat-breakdown>div::after {
+    background:var(--level-color,var(--study-accent));
+    border-radius:4px;transform-origin:left;
+}
+#statsWorkspaceSection .bio-stat-breakdown>div::before {border-radius:4px}
+#statsWorkspaceSection .bio-stat-breakdown>div:focus-within {background:var(--md-hover)}
+#statsWorkspaceSection .bio-stat-breakdown>div:focus-within button {text-decoration:underline}
+#appContentShell #analysisWorkspaceSection .an-summary :is(#anClear,#anExpandSelection) {
+    margin:0;padding:6px 12px;color:var(--study-accent);font-size:14px;border-radius:20px
+}
+#analysisWorkspaceSection .an-summary :is(#anClear,#anExpandSelection):hover {background:var(--pw-hover)}
+#analysisWorkspaceSection #anModes {margin-bottom:0}
+#analysisWorkspaceSection .an-toolbar label {font-size:14px}
+#analysisWorkspaceSection #anKpis .an-kpi span:first-child {font-size:14px}
+#analysisWorkspaceSection #anGraphs>section {min-width:0;container:chart / inline-size}
+#analysisWorkspaceSection :is(#anGraphs,.ot-analysis) .an-scope {min-height:40px;margin-bottom:16px}
+:is(#anGraphs,.ot-analysis) .an-scope h2,#anTableTitle {font:600 18px/26px var(--md-font)}
+#anRanking,#anFocusGraph {height:288px}
+#anRanking .an-rank {
+    grid-template-columns:minmax(0,1fr) minmax(48px,1.45fr) minmax(70px,auto) 60px;
+    gap:12px;min-height:41px;padding:6px 10px;
+}
+#anRanking .an-rank span:nth-child(2) {height:13px;background:transparent;border-radius:3px 6px 6px 3px}
+#anRanking .an-rank span:nth-child(2)::after {opacity:.78;transform-origin:left}
+#anRanking .an-rank[aria-pressed=true] {background:var(--md-sys-color-secondary-container)}
+#anRanking .an-rank[aria-pressed=true] :is(b,strong),#anRanking .an-rank[aria-pressed=true] {color:var(--md-sys-color-on-secondary-container)}
+#anRanking .an-rank:where(:hover,:focus-visible,[aria-pressed=true]) span:nth-child(2)::after {opacity:1}
+#anRanking .an-rank b {font-weight:550}
+:is(#anGraphs,.ot-analysis) .an-donut {grid-template-columns:minmax(125px,4fr) minmax(212px,6fr);gap:6%}
+:is(#anGraphs,.ot-analysis) .an-ring {max-width:204px;color:var(--study-ink)}
+:is(#anGraphs,.ot-analysis) .an-ring strong {font:550 clamp(24px,6cqi,36px)/1.3 var(--md-font);letter-spacing:-.02em}
+:is(#anGraphs,.ot-analysis) .an-ring strong.an-long {font-size:clamp(15px,4cqi,23px)}
+:is(#anGraphs,.ot-analysis) .an-ring span {font:500 14px/22px var(--md-font)}
+:is(#anGraphs,.ot-analysis) .an-ring circle {stroke-width:11}
+:is(#anGraphs,.ot-analysis) .an-ring circle[data-emphasis=true] {stroke-width:14}
+:is(#anGraphs,.ot-analysis) .an-ring circle[data-emphasis=false] {opacity:.38}
+:is(#anGraphs,.ot-analysis) .an-keys {min-width:0;max-height:100%;display:flex;flex-direction:column}
+:is(#anGraphs,.ot-analysis) .an-legend {min-height:0;scrollbar-width:thin}
+:is(#anGraphs,.ot-analysis) :is(.an-key,.an-key-heading) {
+    display:grid;grid-template-columns:10px minmax(0,1fr) minmax(62px,auto) 58px;
+    align-items:center;gap:8px;padding-inline:8px;min-height:42px;border-radius:12px;
+    font:500 14px/20px var(--md-font);text-align:right
+}
+:is(#anGraphs,.ot-analysis) .an-key-heading {font-size:13px;color:var(--study-muted);min-height:34px}
+:is(#anGraphs,.ot-analysis) .an-key-heading span:first-child {grid-column:1/3;text-align:left}
+:is(#anGraphs,.ot-analysis) .an-key::before {border-radius:50%}
+:is(#anGraphs,.ot-analysis) .an-key[data-emphasis=true] {background:var(--md-sys-color-surface-container-high)}
+:is(#anGraphs,.ot-analysis) .an-change {min-height:26px;font:400 14px/20px var(--md-font);flex-wrap:wrap;align-items:center}
+:is(#anGraphs,.ot-analysis) .an-change > span {white-space:nowrap}
+:is(#anGraphs,.ot-analysis) .an-change b {color:var(--study-ink);font-weight:600}
+:is(#anGraphs,.ot-analysis) .an-trend-frame {
+    --height:176px;--headroom:32px;
+    display:grid;grid-template-columns:47px minmax(0,1fr);
+    column-gap:8px;padding-block:6px;
+}
+:is(#anGraphs,.ot-analysis) .an-scale {
+    height:var(--height);position:relative;margin-top:var(--headroom);
+    color:var(--study-muted);font:400 13px/18px var(--md-font);
+}
+:is(#anGraphs,.ot-analysis) .an-scale span {position:absolute;right:0;transform:translateY(-50%)}
+:is(#anGraphs,.ot-analysis) .an-plot-scroll {height:calc(var(--height) + var(--headroom) + 42px);overflow-y:hidden}
+:is(#anGraphs,.ot-analysis) .an-plot {
+    min-width:calc(var(--series-length) * 56px);height:var(--height);
+    margin:var(--headroom) 0 32px;border-color:var(--md-sys-color-outline-variant);
+}
+:is(#anGraphs,.ot-analysis) .an-compact-plot {min-width:max(272px,calc(var(--series-length)*22px));margin-inline:16px}
+:is(#anGraphs,.ot-analysis) .an-plot .an-point {font:400 13px/18px var(--md-font);cursor:pointer}
+:is(#anGraphs,.ot-analysis) .an-plot .an-point[aria-disabled=true] {cursor:default}
+:is(#anGraphs,.ot-analysis) .an-plot .an-point strong {
+    top:calc(var(--y) - 27px);color:var(--study-ink);background:var(--study-panel);
+    border-radius:6px;font:550 13px/18px var(--md-font);padding-inline:3px;min-width:0
+}
+:is(#anGraphs,.ot-analysis) .an-plot .an-point span {top:calc(100% + 11px)}
+:is(#anGraphs,.ot-analysis) .an-plot line {stroke:var(--study-line);stroke-dasharray:none}
+:is(#anGraphs,.ot-analysis) .an-plot path {stroke-width:2.6;stroke-linecap:round}
+:is(#anGraphs,.ot-analysis) .an-point::before {border-width:2px}
+:is(#anGraphs,.ot-analysis) .an-point:is(:hover,:focus-visible)::before {scale:1.12;transform-origin:0 0}
+:is(#anGraphs,.ot-analysis) .an-plot .an-point:is(:hover,:focus-visible) span {color:var(--study-accent);font-weight:600}
+:is(#anGraphs,.ot-analysis) .an-plot .an-point:is(:hover,:focus-visible) strong {color:var(--md-sys-color-on-primary);background:var(--study-accent)}
+#anTable tbody td .an-bar:enabled:hover strong {color:var(--study-ink)}
+#anTable tbody td .an-bar {display:grid;grid-template-columns:1fr auto;align-items:center;text-align:left}
+#anTable tbody td .an-bar::after {grid-column:1/-1;width:var(--coverage);min-height:3px;background:var(--study-accent)}
+#anTable .an-down {color:var(--study-ink)}
+:is(#anGraphs,.ot-analysis) .an-plot .an-point.an-below strong {top:calc(var(--y) + 9px)}
+:is(#anGraphs,.ot-analysis) .an-plot .an-point.an-from-left strong {transform:translateX(-94%)}
+:is(#anGraphs,.ot-analysis) .an-plot .an-point.an-from-right strong {transform:translateX(-6%)}
+#anTable .an-spark .an-pending {height:2px!important;background:var(--study-muted)}
+#anTable .an-spark span {min-width:4px}
+#anTable .an-spark span:hover {opacity:1}
+@container chart (max-width:465px) {
+    :is(#anGraphs,.ot-analysis) .an-scope {flex-wrap:wrap}
+    :is(#anGraphs,.ot-analysis) #anFocusTitle {max-width:100%;overflow:hidden;text-overflow:ellipsis}
+    :is(#anGraphs,.ot-analysis) #anGraphTabs {margin-left:auto}
+    :is(#anGraphs,.ot-analysis) #anGraphTabs button:not([hidden]) {padding-inline:10px}
+    :is(#anGraphs,.ot-analysis) #anRanking .an-rank {grid-template-columns:minmax(0,1fr) minmax(24px,.7fr) auto 52px;gap:6px;padding-inline:6px;font-size:13px}
+    :is(#anGraphs,.ot-analysis) .an-donut {grid-template-columns:1fr;height:auto;gap:12px}
+    #anFocusGraph:has(.an-donut) {height:auto}
+    :is(#anGraphs,.ot-analysis) .an-ring {width:142px}
+    :is(#anGraphs,.ot-analysis) .an-change {font-size:13px}
+    :is(#anGraphs,.ot-analysis) .an-trend-frame {grid-template-columns:40px minmax(0,1fr);--height:146px}
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+    #anRanking .an-rank:nth-child(-n+14) span:nth-child(2)::after,
+    #anKpis .an-share-track::before,#statsWorkspaceSection .bio-stat-breakdown>div::after {
+        animation:bb-extend .44s var(--md-enter);transform-origin:left
+    }
+    @keyframes bb-extend {from {scale:.08 1}}
+    :is(#anGraphs,.ot-analysis) .an-plot svg {animation:bb-trace .42s var(--md-enter)}
+    @keyframes bb-trace {from {clip-path:inset(-8px 100% -8px -8px)} to {clip-path:inset(-8px -8px -8px -8px)}}
+    :is(#anGraphs,.ot-analysis) .an-plot .an-point::before {transition:scale .16s var(--md-motion)}
+    :is(#anGraphs,.ot-analysis) .an-key,#anRanking .an-rank {transition:background-color .16s var(--md-motion)}
+    :is(#anGraphs,.ot-analysis) .an-ring svg {animation:bb-orbit .42s var(--md-enter)}
+    @keyframes bb-orbit {from {rotate:-16deg;scale:.92;opacity:.3}}
+    :is(#anGraphs,.ot-analysis) .an-keys,:is(#anGraphs,.ot-analysis) .an-change,:is(#anGraphs,.ot-analysis) .an-plot .an-point strong,
+    #statsCalendarGrid>div[data-viz],#homeSubjects strong {animation:bb-reveal .26s var(--md-enter)}
+}
+.ot-stage,.ot-stage *,.ot-stage *::before,.ot-stage *::after {animation:none!important;transition:none!important}
+
+.ot-stage.ot-analysis {
+    --study-radius:20px;--pw-panel:var(--study-panel);--pw-action:var(--study-accent);
+    --pw-hover:var(--md-hover);font:400 14px/20px var(--md-font);color:var(--study-ink)
+}
+.ot-stage.ot-analysis #anRanking {height:auto;overflow:visible}
+.ot-stage.ot-analysis #anFocusGraph {width:100%;min-width:800px}
+.ot-analysis .an-plot-scroll {overflow:visible}

@@ -11,6 +11,8 @@
     const STORAGE_KEY_CART = 'mathbank_paper_cart';
     const STORAGE_KEY_META = 'mathbank_paper_meta';
     const PAPER_STREAM_PAGE_SIZE = 15;
+    // Transient marks follow question IDs across pages of the current draft.
+    const paperRemovalIds = new Set();
     const PAPER_QUESTION_CACHE_LIMIT = 120;
     const A4_PAGE = Object.freeze({ width: 794, height: 1123, margin: 76 });
     const CHINESE_FONTS = [
@@ -147,6 +149,7 @@
 
     // Load the cart and layout from the active library
     function loadStateFromStorage() {
+        paperRemovalIds.clear();
         try {
             const rawCart = BioPreferences.getItem(STORAGE_KEY_CART);
             if (rawCart) {
@@ -171,6 +174,7 @@
             if(detail===STORAGE_KEY_CART && !BioPreferences.getItem(STORAGE_KEY_CART))window.PaperStore.cart=[];
             loadStateFromStorage();
             updateCartBadges();
+            updateRemovalControls();
         }
     });
 
@@ -187,6 +191,7 @@
             const cartIds = new Set(window.PaperStore.cart
                 .map(item => parseInt(item.id, 10))
                 .filter(qid => qid > 0));
+            for (const id of paperRemovalIds) if (!cartIds.has(id)) paperRemovalIds.delete(id);
             const missingIds = getMissingCartQuestionIds();
             loadState.missingIds = missingIds;
             loadState.confirmedMissingIds = (loadState.confirmedMissingIds || [])
@@ -571,21 +576,80 @@
         const store = window.PaperStore;
         if (!items.length || items.length + (replace ? 0 : store.cart.length) > limit) return false;
         if (replace && store.cart.length && !window.confirm(`用新选的 ${items.length} 题替换试题篮中的 ${store.cart.length} 题？已保存的试卷会保留。`)) return false;
-        if (replace) store.cart = [];
+        if (replace) {
+            paperRemovalIds.clear();
+            store.cart = [];
+        }
         window.addQuestionsToCart(items, limit);
         return true;
     };
 
-    window.clearCart = function () {
-        if (confirm('清空试题篮中的全部试题？')) {
-            window.PaperStore.cart = [];
-            saveCartToStorage();
-            if (window.PaperStore.activeWorkspace === 'paper') {
-                renderPart3QuestionStream();
-                window.renderPaperCanvas();
+    function updateRemovalControls() {
+        const stream = document.getElementById('paperQuestionStream');
+        const bar = stream?.querySelector('.paper-removal-bar');
+        if (!bar) return;
+        const count = paperRemovalIds.size;
+        const boxes = [...stream.querySelectorAll('[data-paper-mark]')];
+        for (const box of boxes) box.checked = paperRemovalIds.has(Number(box.dataset.paperMark));
+        bar.querySelector('[data-remove-all]').disabled = count === window.PaperStore.cart.length;
+        const page = bar.querySelector('[data-remove-page]');
+        if (page) page.disabled = boxes.every(box => box.checked);
+        bar.querySelector('[data-remove-cancel]').disabled = !count;
+        const remove = bar.querySelector('[data-remove-apply]');
+        remove.disabled = !count;
+        remove.textContent = count ? `移除 ${count} 题` : '移除';
+    }
+
+    window.setPaperRemoval = function (action) {
+        if (action === 'all') {
+            for (const item of window.PaperStore.cart) paperRemovalIds.add(Number(item.id));
+        } else if (action === 'page') {
+            for (const box of document.querySelectorAll('#paperQuestionStream [data-paper-mark]')) {
+                paperRemovalIds.add(Number(box.dataset.paperMark));
             }
-            if (window.showToast) window.showToast('试题篮已清空', 'info');
+        } else if (action === 'clear') {
+            paperRemovalIds.clear();
+        } else if (action === 'apply') {
+            requestCartRemoval(new Set(paperRemovalIds));
+            return;
+        } else {
+            const id = Number(action.dataset.paperMark);
+            if (action.checked) paperRemovalIds.add(id);
+            else paperRemovalIds.delete(id);
         }
+        updateRemovalControls();
+    };
+
+    function requestCartRemoval(ids) {
+        if (!ids.size || document.getElementById('paperRemoveDialog')) return;
+        const signature = getPaperCartSignature();
+        const dialog = document.createElement('dialog');
+        dialog.id = 'paperRemoveDialog';
+        dialog.setAttribute('aria-labelledby','paperRemoveTitle');
+        dialog.innerHTML = `
+            <form method="dialog">
+                <h2 id="paperRemoveTitle">从当前试卷移除 ${ids.size} 道题？</h2>
+                <footer>
+                    <button type="submit" value="cancel" class="md-text" autofocus>取消</button>
+                    <button type="submit" value="remove" class="md-text">确认移除</button>
+                </footer>
+            </form>`;
+        document.body.appendChild(dialog);
+        dialog.onclose = () => {
+            dialog.remove();
+            if (dialog.returnValue !== 'remove' || !isPaperCartSnapshotCurrent(signature, '移除')) return;
+            window.PaperStore.cart = window.PaperStore.cart.filter(item => !ids.has(Number(item.id)));
+            paperRemovalIds.clear();
+            saveCartToStorage();
+            refreshPaperCartAfterChange();
+            document.querySelector('#paperQuestionStreamTop [aria-pressed=true]')?.focus({preventScroll:true});
+            window.showToast?.(`已从当前试卷移除 ${ids.size} 道题`, 'info');
+        };
+        dialog.showModal();
+    }
+
+    window.clearCart = function () {
+        requestCartRemoval(new Set(window.PaperStore.cart.map(item => Number(item.id))));
     };
 
     function updateCartBadges() {
@@ -1773,6 +1837,7 @@
     // Switch Part 3 Tab ('all' or 'selected') while preserving each tab's page.
     window.switchPaperStreamTab = async function (tabName) {
         if (!['all', 'selected'].includes(tabName)) return;
+        if (tabName === 'all') paperRemovalIds.clear();
         window.PaperStore.filters.tab = tabName;
         clampStoredPaperStreamPages();
         if (tabName === 'selected') {
@@ -2094,7 +2159,13 @@
                         title="将${candidateLabel}中的全部 ${total || 0} 道题加入试题篮，自动跳过已选试题"
                         ${pagination.all.loading || pagination.all.error || !total ? 'disabled' : ''}>
                         <i class="fa-solid fa-cart-plus" aria-hidden="true"></i> 全部加入试题篮
-                    </button>` : ''}
+                    </button>` : cart.length ? `
+                        <div class="paper-removal-bar" role="group" aria-label="批量移除试题">
+                            ${totalPages > 1 ? '<button type="button" class="md-text" data-remove-page onclick="setPaperRemoval(\'page\')">选本页</button>' : ''}
+                            <button type="button" class="md-text" data-remove-all onclick="setPaperRemoval('all')">全选</button>
+                            <button type="button" class="md-text" data-remove-cancel onclick="setPaperRemoval('clear')">取消选择</button>
+                            <button type="button" class="md-tonal" data-remove-apply onclick="setPaperRemoval('apply')" aria-live="polite">移除</button>
+                        </div>` : ''}
                     <button type="button" id="paperCollapseAnswersBtn" onclick="window.collapseAllPaperAnswers()"
                         aria-label="收起全部答案" title="收起全部答案" ${hasVisibleExpandedAnswers ? '' : 'disabled'}
                         style="visibility: ${hasVisibleExpandedAnswers ? 'visible' : 'hidden'}"
@@ -2186,6 +2257,10 @@
                     <!-- Card Top Controls Bar -->
                     <div class="paper-resource-header">
                         <div class="paper-resource-heading">
+                            ${currentTab === 'selected' ? `<label class="paper-remove-check">
+                                <input type="checkbox" data-paper-mark="${q.id}" onchange="setPaperRemoval(this)"
+                                    aria-label="选择试题 #${escapeHtml(q.seq_num ?? q.id)}">
+                            </label>` : ''}
                             <button type="button" class="paper-bank-jump" data-jump-id="${q.id}"
                                 onclick="window.Campus.question(${q.id})" title="在题目管理中查看"
                                 aria-label="在题目管理中查看试题 #${escapeHtml(q.seq_num ?? q.id)}">#${escapeHtml(q.seq_num ?? q.id)}<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></button>
@@ -2231,6 +2306,7 @@
         html += `</div>`;
         html += renderPaperStreamPagination(currentTab, currentPage, total, totalPages);
         container.innerHTML = html;
+        if (currentTab === 'selected') updateRemovalControls();
         window.prepareQuestionPageImages?.(container);
 
         // Render a few full cards per frame when entering a page at its top.
@@ -2364,23 +2440,12 @@
                 aria-label="${label} · ${stat}" data-viz="${label}" data-stat="${stat}"></div>`;
         }).join('');
 
-        let aiAnalysisBanner = '';
-        if (meta.ai_analysis) {
-            aiAnalysisBanner = `
-                <div class="mb-4 p-3.5 rounded-2xl border border-brand-200/80 bg-brand-50/50 backdrop-blur-md shadow-sm dark:bg-brand-900/40 dark:border-brand-900 transition-all">
-                    <div class="flex items-center justify-between mb-1.5 pb-1 border-b border-brand-200/50 dark:border-brand-900/60">
-                        <div class="flex items-center space-x-1.5 text-xs font-bold text-brand-700 dark:text-brand-200">
-                            <i class="fa-solid fa-brain text-brand-500"></i>
-                            <span>选题依据与覆盖情况 (${escapeHtml(meta.ai_model_used || 'AI')})</span>
-                        </div>
-                        <button onclick="window.clearAiAnalysis()" class="text-[10px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 px-1.5 py-0.5 rounded-md hover:bg-slate-200/60 font-medium transition-all" title="关闭分析框">
-                            <i class="fa-solid fa-xmark mr-1"></i>关闭分析
-                        </button>
-                    </div>
-                    <div class="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">${escapeHtml(meta.ai_analysis)}</div>
-                </div>
-            `;
-        }
+        const aiAnalysisBanner = meta.ai_analysis ? `
+            <details class="paper-selection-report" ${oldSheet?.querySelector('.paper-selection-report[open]') ? 'open' : ''}>
+                <summary>选题依据与覆盖情况 · ${escapeHtml(meta.ai_model_used || 'AI')}</summary>
+                <p>${escapeHtml(meta.ai_analysis)}</p>
+                <button type="button" class="md-text" onclick="window.clearAiAnalysis()">移除分析</button>
+            </details>` : '';
 
         const cartLoadBanner = cartIncomplete ? `
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200" role="alert">
@@ -2391,53 +2456,60 @@
             </div>
         ` : '';
 
+        const options = `
+            ${printing ? '' : `
+                <label class="paper-answer-space" title="解答题和实验题的作答区域">作答留白
+                    <input type="number" min="0" max="30" step="0.5" aria-label="全卷解答题与实验题留白厘米，0到30"
+                        value="${normalizePaperSolutionSpace(meta.solution_space_default, meta.paper_type === 'exam_19' ? 0 : 7).toFixed(1)}"
+                        onchange="window.updateGlobalSolutionSpace(this.value)" class="paper-global-solution-input">cm
+                </label>`}
+            <label class="paper-explanations"><input id="paperIncludeExplanations" type="checkbox"
+                ${meta.include_explanations === true ? 'checked' : ''}
+                onchange="updatePaperMeta('include_explanations',this.checked)">包含解析</label>`;
+        const locked = hasPaper ? '' : 'disabled';
         container.innerHTML = `
-            <!-- Controls and A4 pages share one scroll area. -->
-            <div class="flex-1 min-h-0 overflow-y-auto custom-scrollbar pt-1 pb-10 flex flex-col items-center" id="a4PaperPreviewSheet">
-            <div class="paper-preview-actions w-full shrink-0 mb-3">
-                ${aiAnalysisBanner}
+            <div class="flex-1 min-h-0 overflow-y-auto custom-scrollbar pb-10 flex flex-col items-center" id="a4PaperPreviewSheet">
+            <div class="paper-preview-actions w-full shrink-0">
                 ${cartLoadBanner}
                 <div class="paper-preview-tools">
                     <div class="paper-preview-summary">
-                        <strong>${cartIncomplete ? '已载入 ' : ''}${totalCount} 题 · ${totalScore} 分</strong>
+                        <strong aria-live="polite">${cartIncomplete ? '已载入 ' : ''}${totalCount} 题 · ${totalScore} 分</strong>
                         ${totalCount ? `<div class="paper-difficulty-meter"
                             role="group" aria-label="难度分布 · ${escapeHtml(difficultyLabel)}">${difficultySegments}</div>` : ''}
-                        <label class="paper-answer-space" title="解答题和实验题的作答区域">作答留白 <input type="number" min="0" max="30" step="0.5"
-                            aria-label="全卷解答题与实验题留白厘米，0到30"
-                            value="${normalizePaperSolutionSpace(meta.solution_space_default, meta.paper_type === 'exam_19' ? 0 : 7).toFixed(1)}"
-                            onchange="window.updateGlobalSolutionSpace(this.value)" class="paper-global-solution-input"> cm</label>
-                        <label class="paper-explanations"><input id="paperIncludeExplanations" type="checkbox"
-                            ${meta.include_explanations === true ? 'checked' : ''}
-                            onchange="updatePaperMeta('include_explanations',this.checked)">包含解析</label>
-                        <button type="button" class="paper-quick-preview" onclick="exportPaperPdf('paper', true)"
-                            aria-label="预览 PDF" title="在新窗口预览 PDF" ${totalCount && !cartIncomplete ? '' : 'disabled'}>
-                            <i class="fa-solid fa-eye" aria-hidden="true"></i><span>预览 PDF</span>
-                        </button>
-                        <button type="button" class="paper-clear-action" onclick="clearCart()" title="清空试题篮"
+                        <button type="button" class="paper-clear-action md-text" onclick="clearCart()" title="清空试题篮"
                             aria-label="清空试题篮" ${cart.length ? '' : 'disabled'}><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
                     </div>
                     <div class="paper-layout-toolbar">
-                        <button type="button" onclick="window.BioAnalysis.openPaper('cart')" ${totalCount && !cartIncomplete ? '' : 'disabled'}
-                            class="glass-btn"><i class="fa-solid fa-chart-column" aria-hidden="true"></i>考点分析</button>
-                        <button type="button" onclick="exportPaperWord()" ${totalCount && !cartIncomplete ? '' : 'disabled'}
-                            class="glass-btn" title="导出 Word"><i class="fa-solid fa-file-word" aria-hidden="true"></i>导出 Word</button>
-                        <button type="button" onclick="exportPaperPdf('paper')" ${totalCount && !cartIncomplete ? '' : 'disabled'}
-                            class="glass-btn" title="导出 PDF"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i>导出 PDF</button>
-                        <button type="button" onclick="exportPaperBundle()" ${totalCount && !cartIncomplete ? '' : 'disabled'}
-                            class="glass-btn" title="导出 LaTeX"><i class="fa-solid fa-box-archive" aria-hidden="true"></i>导出 LaTeX</button>
-                        ${hasPaper && window.MtfKey?.eligible(window.PaperStore) ? `
-                            <button type="button" onclick="exportMtfKey(this)" class="glass-btn" title="导出机读答案">
-                                <i class="fa-solid fa-file-excel" aria-hidden="true"></i>机读答案</button>` : ''}
-                        ${meta.paper_type === 'exam_19' ? `
-                            <button type="button" onclick="exportPaperPdf('sheet')" ${totalCount && !cartIncomplete ? '' : 'disabled'}
-                                class="glass-btn" title="预览答题卡 PDF"><i class="fa-solid fa-file-lines" aria-hidden="true"></i>答题卡</button>` : ''}
-                        <button type="button" onclick="savePaperToDb()" ${totalCount && !cartIncomplete ? '' : 'disabled'}
-                            class="glass-btn-primary"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>保存试卷</button>
+                        <button type="button" onclick="window.BioAnalysis.openPaper('cart')" ${locked} aria-label="考点分析" title="考点分析"
+                            class="md-text"><i class="fa-solid fa-chart-column" aria-hidden="true"></i><span>考点分析</span></button>
+                        <button type="button" id="paperExportToggle" class="md-tonal" aria-haspopup="dialog" aria-label="导出" title="导出"
+                            aria-expanded="false" aria-controls="paperExportOptions" ${locked && !readPaperPreflightHistory().length ? 'disabled' : ''}>
+                            <span>导出</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                            <i class="fa-solid fa-download" aria-hidden="true"></i></button>
+                        <button type="button" onclick="savePaperToDb()" ${locked} aria-label="保存试卷" title="保存试卷"
+                            class="md-btn"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span>保存<span>试卷</span></span></button>
                     </div>
                 </div>
+                <dialog id="paperExportOptions" aria-label="导出试卷">
+                    <button type="button" onclick="exportPaperWord()" ${locked}>
+                        <i class="fa-solid fa-file-word" aria-hidden="true"></i>导出 Word</button>
+                    <button type="button" onclick="exportPaperPdf('paper')" ${locked}>
+                        <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>导出 PDF</button>
+                    <button type="button" onclick="exportPaperBundle()" ${locked}>
+                        <i class="fa-solid fa-box-archive" aria-hidden="true"></i>导出 LaTeX</button>
+                    ${hasPaper && window.MtfKey?.eligible(window.PaperStore) ? `
+                        <button type="button" onclick="exportMtfKey(this)" title="导出机读答案">
+                            <i class="fa-solid fa-file-excel" aria-hidden="true"></i>机读答案</button>` : ''}
+                    ${meta.paper_type === 'exam_19' ? `
+                        <button type="button" onclick="exportPaperPdf('sheet')" ${locked} title="预览答题卡 PDF">
+                            <i class="fa-solid fa-file-lines" aria-hidden="true"></i>答题卡</button>` : ''}
+                    <button type="button" class="paper-quick-preview" onclick="exportPaperPdf('paper', true)"
+                        title="在新窗口预览 PDF" ${locked}>
+                        <i class="fa-solid fa-eye" aria-hidden="true"></i>预览 PDF</button>
+                </dialog>
+                ${aiAnalysisBanner}
             </div>
-
-            ${hasPaper ? window.PrintProof.toolbar() : ''}
+            ${hasPaper ? window.PrintProof.toolbar(options) : `<div class="print-switch paper-empty-options">${options}</div>`}
             ${printing ? '<div class="proof-pages" aria-label="试卷打印分页"></div>' : ''}
                 ${cartIncomplete ? `
                     <div class="m-auto max-w-sm rounded-2xl border border-dashed border-amber-300 bg-white/80 px-6 py-8 text-center text-amber-800 shadow-sm dark:border-amber-800 dark:bg-slate-900/70 dark:text-amber-200">
@@ -2459,31 +2531,11 @@
             sheet.style.setProperty('--paper-preview-zoom', oldSheet.dataset.paperPreviewZoom);
         }
         applyPaperFonts(sheet, meta);
+        mountPaperExportMenu(sheet);
         renderPaperExportPreflightHistory();
         window.PrintProof.mount(sheet, hasPaper ? currentPrintDraft : null);
         if (printing) return;
-        // Reserve the preview's real figure layout before the first scroll.
-        // The shared helper limits eager loads to 20 local image sources.
-        window.prepareQuestionPageImages?.(sheet);
-        prepareEditableParagraphs(sheet);
-        if (sheet && typeof renderMathInElement === 'function') {
-            try {
-                renderMathInElement(sheet, {
-                    delimiters: [
-                        { left: '$$', right: '$$', display: true },
-                        { left: '$', right: '$', display: false },
-                        { left: '\\(', right: '\\)', display: false },
-                        { left: '\\[', right: '\\]', display: true }
-                    ],
-                    throwOnError: false
-                });
-            } catch (e) { }
-        }
-        // Populate fonts, option widths and formulas before the first geometry read.
-        applyPaperPreviewZoom(sheet);
-        window.adaptChoicesGridLayout?.(sheet);
-        initializeAutoFigureSizing(sheet);
-        enablePaperImageControls(sheet);
+        preparePaperEditor(sheet);
         if (typeof ResizeObserver !== 'undefined') {
             const resize = new ResizeObserver(() => applyPaperPreviewZoom(sheet));
             resize.observe(sheet);
@@ -2508,6 +2560,31 @@
             requestAnimationFrame(restoreScroll);
         }
     };
+
+    function preparePaperEditor(sheet) {
+        // Reserve the preview's real figure layout before the first scroll.
+        // The shared helper limits eager loads to 20 local image sources.
+        window.prepareQuestionPageImages?.(sheet);
+        prepareEditableParagraphs(sheet);
+        if (sheet && typeof renderMathInElement === 'function') {
+            try {
+                renderMathInElement(sheet, {
+                    delimiters: [
+                        { left: '$$', right: '$$', display: true },
+                        { left: '$', right: '$', display: false },
+                        { left: '\\(', right: '\\)', display: false },
+                        { left: '\\[', right: '\\]', display: true }
+                    ],
+                    throwOnError: false
+                });
+            } catch (e) { }
+        }
+        // Populate fonts, option widths and formulas before the first geometry read.
+        applyPaperPreviewZoom(sheet);
+        window.adaptChoicesGridLayout?.(sheet);
+        initializeAutoFigureSizing(sheet);
+        enablePaperImageControls(sheet);
+    }
 
     function singlePaperForm(items, questionsMap) {
         const forms = new Set(items.map(item => questionsMap[item.id]?.question_type || 'single_choice'));
@@ -3362,10 +3439,19 @@
         });
         saveMetaToStorage();
         saveCartToStorage();
-        window.renderPaperCanvas();
-        if (window.showToast) {
-            window.showToast(`解答题全局留白设为 ${spaceVal} cm`, 'success');
+        // A change event may run between pointerdown and click on another
+        // control. Preserve that target, including the print and save buttons.
+        const sheet = document.getElementById('a4PaperPreviewSheet');
+        const input = sheet?.querySelector('.paper-global-solution-input');
+        if (input) input.value = spaceVal;
+        const page = sheet?.querySelector('.a4-paper-sheet');
+        if (page?.querySelector('.solution-space-zone')) {
+            const {cart, meta} = window.PaperStore;
+            page.outerHTML = renderPaperEditor(cart, meta, Number(sheet.dataset.totalCount), sheet.dataset.totalScore);
+            preparePaperEditor(sheet);
         }
+        window.scheduleActiveA4Repagination?.();
+        window.showToast?.(`作答留白已设为 ${spaceVal} cm`, 'success');
     };
 
     function paperMetadataPayload(meta) {
@@ -3462,8 +3548,51 @@
         return id;
     }
 
+    // A split view can turn into a single question pane on resize. Close
+    // the top layer before its parent pane becomes hidden and inert.
+    window.addEventListener('resize', () => {
+        const menu = document.getElementById('paperExportOptions');
+        if (menu?.open) menu.close();
+    });
+
+    function mountPaperExportMenu(sheet) {
+        const trigger = sheet.querySelector('#paperExportToggle');
+        const menu = sheet.querySelector('#paperExportOptions');
+        // Native modal focus, Escape, and light dismissal. Keep the menu in the
+        // top layer so the narrow preview and the scroll pane cannot clip it.
+        trigger.onclick = () => {
+            if (menu.open) return;
+            const bounds = trigger.getBoundingClientRect();
+            menu.showModal();
+            trigger.setAttribute('aria-expanded', 'true');
+            const left = Math.max(8, Math.min(bounds.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8));
+            const top = Math.max(8, Math.min(bounds.bottom + 6, window.innerHeight - menu.offsetHeight - 8));
+            menu.style.left = left + 'px';
+            menu.style.top = top + 'px';
+            menu.style.maxHeight = `calc(100dvh - ${top + 8}px)`;
+        };
+        menu.onclose = () => {
+            trigger.setAttribute('aria-expanded', 'false');
+            menu.style.maxHeight = '';
+        };
+        menu.addEventListener('click', event => {
+            if (event.target === menu) {
+                const r = menu.getBoundingClientRect();
+                if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) menu.close();
+            } else if (event.target.closest('#paperExportOptions > button')) menu.close();
+        });
+        menu.onkeydown = event => {
+            if (!['ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;
+            const choices = [...menu.querySelectorAll('button:enabled,summary')].filter(item => item.getClientRects().length);
+            if (!choices.length) return;
+            event.preventDefault();
+            const next = choices.indexOf(document.activeElement) + (event.key === 'ArrowDown' ? 1 : -1);
+            choices[event.key === 'Home' ? 0 : event.key === 'End' ? choices.length - 1 : (next + choices.length) % choices.length].focus();
+        };
+    }
+
     function renderPaperExportPreflightHistory() {
-        const actions = document.querySelector('#a4PaperPreviewSheet .paper-preview-actions');
+        const actions = document.getElementById('paperExportOptions');
         if (!actions) return;
         const old = document.getElementById('paperExportPreflightStatus');
         if (old) old.remove();
@@ -3471,17 +3600,23 @@
         if (!history.length) return;
         const panel = document.createElement('details');
         panel.id = 'paperExportPreflightStatus';
-        panel.className = 'mt-2 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300';
+        document.getElementById('paperExportToggle').disabled = false;
         const title = document.createElement('summary');
         title.textContent = `导出检查记录（${history.length}）`;
-        title.className = 'mb-1 font-semibold';
+        title.className = 'paper-history-toggle';
         panel.appendChild(title);
         history.forEach(item => {
             const button = document.createElement('button');
             button.type = 'button';
-            button.className = 'block py-1 text-left underline';
-            button.textContent = `查看预检 ${item.id} · ${item.status}`;
+            const time = new Date(item.recorded_at);
+            const date = Number.isFinite(time.valueOf()) ? time.toLocaleString('zh-CN', {
+                month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit'
+            }) : item.id.slice(0, 8);
+            const status = {passed:'通过', failed:'需检查', warning:'有提示'}[item.status] || item.status;
+            button.title = item.id;
+            button.textContent = `${date} · ${status}`;
             button.addEventListener('click', async () => {
+                if (panel.querySelector('button:disabled')) return;
                 button.disabled = true;
                 let detail = panel.querySelector('pre');
                 if (!detail) {
@@ -3496,6 +3631,7 @@
                     const data = await response.json();
                     if (!response.ok) throw new Error(data.message || '预检报告读取失败');
                     detail.textContent = JSON.stringify(data.preflight, null, 2);
+                    detail.scrollIntoView({block:'nearest'});
                 } catch (error) {
                     detail.textContent = error.message || '预检报告读取失败';
                 } finally { button.disabled = false; }
@@ -3508,7 +3644,7 @@
     function paperExportErrorMessage(response, payload, fallback) {
         const id = rememberPaperExportPreflight(response, payload);
         const message = payload && payload.message || fallback;
-        return id ? `${message}（预检：${id}，可在卷面上方回读）` : message;
+        return id ? `${message}（预检 ${id}，详见“导出”中的检查记录）` : message;
     }
 
     // Export PDF, Word, TeX, and Save Handlers
@@ -4146,6 +4282,7 @@
             if (result) result.textContent = `显示 ${papers.length} / ${savedPaperRecords.length} 份`;
             if (countEl) countEl.textContent = String(savedPaperRecords.length);
             if (papers.length === 0) {
+                window.ReviewDesk?.selection(document.getElementById('savedSelection'), container, [], removeSavedPapers, '份');
                 container.innerHTML = `
                     <div class="records-empty-state ui-state ui-state-empty">
                         <span class="ui-state-icon" aria-hidden="true"><i class="fa-solid fa-box-open"></i></span>
@@ -4180,6 +4317,7 @@
                 return `
                     <article class="saved-paper-card">
                         <div class="saved-paper-card-heading">
+                            ${window.ReviewDesk?.pickBox(paperId, paper.title || Campus.paperCode('saved:'+paperId)) || ''}
                             <span class="saved-paper-type-badge">${escapeHtml(typeLabel)}</span>
                             <h4 title="${title}">${title}</h4>
                         </div>
@@ -4212,6 +4350,7 @@
                     </article>
                 `;
             }).join('')}</div>`;
+            window.ReviewDesk?.selection(document.getElementById('savedSelection'), container, papers, removeSavedPapers, '份');
     };
 
     async function renderSavedPapersWorkspace() {
@@ -4223,6 +4362,9 @@
 
         // Keep the previous list out of exports while the server refreshes the records.
         savedPaperRecords = null;
+        const selectionBar = document.getElementById('savedSelection');
+        if (selectionBar) selectionBar.hidden = true;
+        container.onchange = null;
         filteredPaperKeys = [];
         const result = document.getElementById('savedPaperResultCount');
         if (result) result.textContent = '';
@@ -4451,6 +4593,7 @@
                 solution_space: solution_space ?? undefined
             }));
             store.meta = meta;
+            paperRemovalIds.clear();
             store.cart = cart;
             for (const {question} of paper.questions) store.questionsMap[question.id] = question;
             store.expandedAnswerIds.clear();
@@ -4477,7 +4620,29 @@
         }
     };
 
+    async function removeSavedPapers(papers) {
+        if (!papers.length) return;
+        const entries = papers.map(({id, stamp}) => ({id, stamp}));
+        const labels = papers.map(p => Campus.paperCode('saved:'+p.id)+' · '+p.title);
+        if (!await ReviewDesk.confirmDeletion('删除 '+papers.length+' 份已保存试卷', labels,
+            '将移除组卷记录及其试卷链接。题库试题、考试成绩和已有错题卷保留。')) return;
+        try {
+            const result = await Campus.api('/api/papers/delete', {papers:entries});
+            window.showToast?.('已删除 '+result.deleted+' 份试卷', 'success');
+            window.BioAnalysis?.refreshUsage();
+            Campus.refresh(true).catch(() => {});
+            const container = document.getElementById('savedPapersListContainer');
+            const position = container.scrollTop;
+            await renderSavedPapersWorkspace();
+            container.scrollTop = position;
+        } catch (error) {
+            window.showToast?.(error.message, 'error');
+        }
+    }
     window.deleteSavedPaper = async function (paperId) {
+        if (document.getElementById('recordsWorkspaceSection')) {
+            return removeSavedPapers(savedPaperRecords?.filter(p => p.id === paperId) || []);
+        }
         if (!confirm('删除这份试卷记录？题库中的试题将保留。')) return;
 
         try {

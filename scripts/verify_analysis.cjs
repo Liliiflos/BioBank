@@ -6,7 +6,7 @@ const nodes = {};
 class Element {
     constructor(label='',value='') {
         this.children = []; this.dataset = {}; this.value = value; this.label=label;
-        this.style = {setProperty(){}}; this.classList={add(){}};
+        this.style = {setProperty(){}}; this.classList={add(){}, toggle(){}};
     }
     set textContent(value) {this.label=value; this.children=[];}
     get textContent() {return this.label + this.children.map(c => c.textContent).join(' ');}
@@ -65,7 +65,8 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../static/js/analysis.js'),'
     assert.equal(el('anRanking').children.length,2);
     el('anRanking').children[1].onclick();
     assert.equal(el('anFocusTitle').textContent,'A');
-    const [firstPoint,nextPoint] = el('anFocusGraph').children[1].children[0].children;
+    const [firstPoint,nextPoint] = el('anFocusGraph').children[1].children[1].children[0].children;
+    assert.equal(el('anFocusGraph').children[1].children[0].children.length,5);
     firstPoint.onkeydown({key:'ArrowRight',preventDefault(){}});
     assert.equal(nextPoint.tabIndex,0);
     assert.equal(firstPoint.tabIndex,-1);
@@ -77,7 +78,9 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../static/js/analysis.js'),'
     el('anStatsTab').onclick();
     el('anGraphTabs').children[1].onclick();
     assert.match(el('anFocusGraph').textContent,/困难.*100\.0%/);
-    const [ring,legend] = el('anFocusGraph').children[0].children;
+    const [ring,keys] = el('anFocusGraph').children[0].children;
+    const [heading,legend] = keys.children;
+    assert.match(heading.textContent,/难度.*题数.*占比/);
     const arc = ring.children[0].children[0];
     arc.onpointerenter();
     assert.equal(ring.dataset.viz, '困难');

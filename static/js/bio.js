@@ -1312,6 +1312,8 @@
         const confirm = byId('bioCommitBtn');
         const clear = byId('bioImportClear');
         const all = byId('bioImportAll');
+        const unselect = byId('bioImportUnselect');
+        const removeChecked = byId('bioImportRemove');
         const pause = byId('bioImportPause');
         const detail = byId('bioImportPreview');
         const names = {
@@ -1383,6 +1385,9 @@
             all.disabled = busy || !ready.length;
             all.checked = ready.length > 0 && checked.length === ready.length;
             all.indeterminate = checked.length > 0 && checked.length < ready.length;
+            unselect.hidden = removeChecked.hidden = !checked.length;
+            unselect.disabled = removeChecked.disabled = busy;
+            removeChecked.textContent = '移出所选（'+checked.length+'）';
             progress.hidden = pause.hidden = !busy;
             pause.disabled = paused;
             pause.textContent = paused ? '等待当前任务完成' : '暂停';
@@ -1567,6 +1572,23 @@
             drop.classList.remove('is-over');
             append(event.dataTransfer.files);
         });
+        unselect.onclick = () => {
+            if (busy) return;
+            all.checked = false;
+            all.onchange();
+        };
+        removeChecked.onclick = () => {
+            if (busy) return;
+            for (let i=entries.length-1;i>=0;i--) {
+                const item = entries[i];
+                if (!selectedReady(item)) continue;
+                item.ui.row.remove();
+                if (item===selected) selected=null;
+                entries.splice(i,1);
+            }
+            paused=false;
+            sync();
+        };
         all.onchange = () => {
             for (const item of entries) if (item.state === 'ready') item.checked = all.checked;
             sync();

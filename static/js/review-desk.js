@@ -4,6 +4,60 @@
 const {esc:H,api}=Campus;
 const norm=s=>String(s??'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
 
+// Selection belongs to the displayed results. Re-filtering or changing tabs
+// drops the selection so an off-screen record can never be deleted by mistake.
+function pickBox(id,label){
+    return '<label class="collection-pick"><input type="checkbox" data-pick-paper="'+H(id)+'" aria-label="选择'+H(label)+'"></label>';
+}
+function selection(bar,host,rows,remove,unit){
+    if(!bar)return;
+    bar.hidden=!rows.length;
+    bar.innerHTML='<label><input type="checkbox" data-pick-all>全选</label>'+
+        '<span role="status"></span><button type="button" class="md-text" data-pick-none>取消选择</button>'+
+        '<button type="button" class="md-text collection-remove" data-pick-remove><i class="fa-solid fa-trash-can" aria-hidden="true"></i>删除所选</button>';
+    const all=bar.querySelector('[data-pick-all]'), none=bar.querySelector('[data-pick-none]'),
+        del=bar.querySelector('[data-pick-remove]'), counter=bar.querySelector('[role=status]');
+    const checks=[...host.querySelectorAll('[data-pick-paper]')];
+    const byId=new Map(rows.map(row=>[String(row.id??row.studentId),row]));
+    const chosen=()=>checks.filter(cb=>cb.checked).map(cb=>byId.get(cb.dataset.pickPaper)).filter(Boolean);
+    function update(){
+        const n=chosen().length;
+        all.checked=n===rows.length&&n>0;
+        all.indeterminate=n>0&&!all.checked;
+        none.hidden=del.hidden=counter.hidden=!n;
+        counter.textContent='已选 '+n+' '+unit;
+        if(host.id==='retPapers')for(const [action,label] of [['word','Word'],['pdf','PDF']]){
+            const button=host.closest('#retBatch').querySelector('.ret-overview [data-ret='+action+']');
+            if(button)button.textContent=(n?'导出所选 ':'批量导出 ')+label;
+        }
+    }
+    function toggle(on){
+        for(const cb of checks)cb.checked=on;
+        update();
+    }
+    host.onchange=update;
+    all.onchange=()=>toggle(all.checked);
+    bar.resetSelection=()=>toggle(false);
+    none.onclick=()=>{toggle(false);all.focus({preventScroll:true});};
+    del.onclick=()=>remove(chosen());
+    update();
+}
+function confirmDeletion(title,items,summary){
+    const dialog=document.createElement('dialog');
+    dialog.className='collection-dialog';
+    dialog.setAttribute('aria-labelledby','collectionDeleteTitle');
+    dialog.setAttribute('aria-describedby','collectionDeleteScope');
+    dialog.innerHTML='<h2 id="collectionDeleteTitle">'+H(title)+'？</h2><p id="collectionDeleteScope">'+H(summary)+'</p>'+
+        '<ul>'+items.map(s=>'<li>'+H(s)+'</li>').join('')+'</ul>'+
+        '<form method="dialog"><button class="md-text" value="cancel" autofocus>取消</button>'+
+        '<button class="md-text collection-remove" value="delete">确认删除</button></form>';
+    document.body.append(dialog);
+    return new Promise(resolve=>{
+        dialog.onclose=()=>{dialog.remove();resolve(dialog.returnValue==='delete');};
+        dialog.showModal();
+    });
+}
+
 function parseSheet(sheet){
     const {rows,rowNumbers}=sheet;
     const totals=['总成绩','总分','复测总分','复测得分'];
@@ -67,7 +121,7 @@ async function mount(host,ctx){
             input('retSearch','','type="search" placeholder="姓名、学号" aria-label="搜索学生"')+
             select('retClass',[['','全部竞赛班'],...groups.map(g=>[g,g])],'','aria-label="筛选竞赛班"')+
             select('retCoverage',[['','全部学生'],['all','参加全部考试']],'','aria-label="参试范围"')+
-            act('pickGroup','选择筛选结果','link')+act('clearGroup','清空选择','link')+
+            act('pickGroup','选择筛选结果','link')+act('clearGroup','取消选择','link')+
             '</div><div id="retStudentGrid"></div>';
         const filtered=()=>people.filter(p=>(!$('retClass').value||p.groups.includes($('retClass').value))&&
             (!$('retCoverage').value||p.count===sources.length)&&norm(p.name+p.studentNo).includes(norm($('retSearch').value)));
@@ -119,18 +173,20 @@ async function mount(host,ctx){
             '<input id="retFile" type="file" hidden accept=".xlsx,.xls,.csv,.tsv,.xlsm"><div id="retCheck"></div>'+
             '<div class="ret-head ret-filter">'+input('retFind','','type="search" placeholder="姓名、个人卷号" aria-label="搜索个人错题卷"')+
             select('retStatus',[['','全部试卷'],['todo','待阅'],['done','已阅']],'','aria-label="阅卷状态"')+
-            '<span role="status" id="retFound"></span></div><div id="retPapers"></div>';
+            '<span role="status" id="retFound"></span><div class="collection-actions" id="retPaperActions"></div></div><div id="retPapers"></div>';
         const drawPapers=()=>{
             const query=norm($('retFind').value),status=$('retStatus').value;
             const papers=batch.papers.filter(p=>(!status||!!results[p.studentId]===(status==='done'))&&norm(p.name+' '+p.paperCode).includes(query));
             $('retFound').textContent=papers.length+' / '+batch.papers.length+' 份';
-            $('retPapers').innerHTML=table(['姓名','个人卷号','选题 / 错题','原卷题序','复测分 / 满分','操作'],papers.map(p=>{
+            $('retPapers').innerHTML=table(['选择','姓名','个人卷号','选题 / 错题','原卷题序','复测分 / 满分','操作'],papers.map(p=>{
                 const r=results[p.studentId],id=p.studentId;
-                return line(H(p.name),H(p.paperCode),p.count+' / '+p.available,
+                return line(pickBox(id,p.name+' '+p.paperCode),H(p.name),H(p.paperCode),p.count+' / '+p.available,
                     '<span class="ret-nums">'+p.items.map(sourcePos).join('、')+'</span>',
                     (r?'<b>'+points(r.rawScore)+'</b>':'待阅')+' / '+points(p.totalScore),
-                    act('detail','试题与作答','link',id)+act('word','导出 Word','link',id)+act('pdf','导出 PDF','link',id));
+                    act('detail','试题与作答','link',id)+act('word','导出 Word','link',id)+act('pdf','导出 PDF','link',id)+
+                    act('remove','删除','link danger',id));
             }).join(''));
+            selection($('retPaperActions'),$('retPapers'),papers,selected=>run('remove',selected),'份');
         };
         $('retFind').oninput=$('retStatus').onchange=drawPapers;
         drawPapers();
@@ -204,6 +260,33 @@ async function mount(host,ctx){
             const selected=$('retWhich');
             try{render(await api(path(selected.value)));}catch(e){selected.value=batch.id;throw e;}
         }
+        if(action==='remove'){
+            if(pending)throw Error('请先完成或取消成绩导入');
+            const selected=Array.isArray(id)?id:[participant(id)];
+            const deleteGroup=selected.length===batch.papers.length;
+            const graded=selected.filter(p=>batch.results[p.studentId]).length;
+            const message=(deleteGroup?'已选全部个人卷，同时删除组合「'+batch.title+'」。':'')+
+                (graded?'同时删除所选个人卷的 '+graded+' 份复测成绩及作答记录。':'')+
+                (deleteGroup?'':'其余学生的卷号和复测成绩保留。')+'原考试成绩和题库试题保留。';
+            if(!await confirmDeletion('删除 '+selected.length+' 份个人错题卷',
+                    selected.map(p=>p.name+' · '+p.paperCode),message))return;
+            const result=await api(path(batch.id)+'/delete-papers',{
+                version:batch.version,studentIds:selected.map(p=>p.studentId),deleteGroup});
+            if(!root.isConnected)return;
+            window.showToast?.('已删除 '+result.deleted+' 份个人错题卷','success');
+            if(result.groupRemoved){
+                delete state.retest;
+                if(batchId)return showGroups();
+                $('retList').replaceChildren();
+                return history();
+            }
+            const term=$('retFind').value, status=$('retStatus').value, top=$('retPapers').firstElementChild.scrollTop;
+            render(result.group);
+            $('retStatus').value=status;
+            $('retFind').value=term;
+            $('retFind').oninput();
+            $('retPapers').firstElementChild.scrollTop=top;
+        }
         if(action==='create'){
             if(!students.size)throw Error('请选择学生');
             const limit=$('retLimit');
@@ -219,11 +302,13 @@ async function mount(host,ctx){
             announce('已生成 '+value.papers.length+' 份错题卷');
         }
         if(action==='word'||action==='pdf'){
-            const settings=await window.ReviewLayout.open({format:action,batch,studentIds:id?[id]:null});
+            const picked=[...$('retPapers').querySelectorAll('[data-pick-paper]:checked')].map(cb=>cb.dataset.pickPaper);
+            const studentIds=id?[id]:(picked.length?picked:null);
+            const settings=await window.ReviewLayout.open({format:action,batch,studentIds});
             if(!settings)return;
             announce('正在导出…');
             const res=await fetch('/api/results'+path(batch.id)+'/download',{method:'POST',
-                headers:{'Content-Type':'application/json'},body:JSON.stringify({...settings,format:action,studentIds:id?[id]:null})});
+                headers:{'Content-Type':'application/json'},body:JSON.stringify({...settings,format:action,studentIds})});
             if(!res.ok)throw Error((await res.json().catch(()=>({}))).detail||'请核对试题与导出环境');
             const a=document.createElement('a');a.href=URL.createObjectURL(await res.blob());
             a.download='错题卷-'+(id?participant(id).paperCode:batch.id.slice(0,8))+'-'+action+'.zip';
@@ -277,7 +362,19 @@ function applyTab(){
     const panel=list?.closest('.records-list-panel');
     if(!panel)return;
     panel.classList.toggle('ret-browsing',groupsOpen);
+    panel.querySelector(groupsOpen?'#savedSelection':'#retSelection')?.resetSelection?.();
     panel.querySelectorAll('[data-ret-tab]').forEach(el=>el.setAttribute('aria-pressed',String((el.dataset.retTab==='groups')===groupsOpen)));
+}
+async function removeGroups(rows){
+    const count=rows.reduce((sum,row)=>sum+row.total,0);
+    const marked=rows.reduce((sum,row)=>sum+row.marked,0);
+    if(!await confirmDeletion('删除 '+rows.length+' 个错题卷组合',rows.map(g=>g.title+' · '+g.total+' 份'),
+            '将删除 '+count+' 份个人错题卷'+(marked?'及 '+marked+' 份复测成绩和作答记录':'')+'。原考试成绩和题库试题保留。'))return;
+    try{
+        const result=await api('/reviews/delete',{groups:rows.map(({id,version})=>({id,version}))});
+        window.showToast?.('已删除 '+result.deleted+' 个错题卷组合','success');
+        await records();
+    }catch(error){window.showToast?.(error.message,'error');}
 }
 function renderCards(){
     const el=id=>document.getElementById(id);
@@ -287,7 +384,8 @@ function renderCards(){
     el('retGroupCards').innerHTML=rows.map(g=>{
         const amount=g.minItems===g.maxItems?g.minItems:g.minItems+'–'+g.maxItems;
         return '<article class="saved-paper-card ret-card">'+
-            '<div class="saved-paper-card-heading"><span class="saved-paper-type-badge">'+g.sources.length+' 场考试</span>'+
+            '<div class="saved-paper-card-heading">'+pickBox(g.id,g.title)+
+            '<span class="saved-paper-type-badge">'+g.sources.length+' 场考试</span>'+
             '<h4 title="'+H(g.title)+'">'+H(g.title)+'</h4></div>'+
             '<div class="ret-card-meta"><span>'+H(g.created.replace('T',' ').slice(0,16))+'</span><span>'+g.total+' 人</span><span>每人 '+amount+' 题</span></div>'+
             '<details><summary>来源试卷 · '+g.sources.length+' 场</summary>'+
@@ -295,8 +393,11 @@ function renderCards(){
             '<progress class="ret-progress" aria-label="阅卷进度" max="'+Math.max(1,g.total)+'" value="'+g.marked+'"></progress>'+
             '<div class="ret-card-actions"><span>已阅 '+g.marked+' / '+g.total+'</span>'+
             '<button type="button" data-review-open="'+H(g.id)+'">查看与导出</button>'+
-            '<button type="button" class="ret-main" data-review-file="'+H(g.id)+'">导入成绩</button></div></article>';
+            '<button type="button" class="ret-main" data-review-file="'+H(g.id)+'">导入成绩</button>'+
+            '<button type="button" class="collection-remove" data-review-delete="'+H(g.id)+'" aria-label="删除组合 '+H(g.title)+'" title="删除组合">'+
+            '<i class="fa-solid fa-trash-can" aria-hidden="true"></i></button></div></article>';
     }).join('')||'<div class="gb-blank">'+(groupRows.length?'筛选结果 0 组':'暂无错题卷组合')+'</div>';
+    selection(el('retSelection'),el('retGroupCards'),rows,removeGroups,'组');
 }
 async function records(){
     const list=document.getElementById('savedPapersListContainer'),panel=list?.closest('.records-list-panel');
@@ -304,12 +405,19 @@ async function records(){
     if(!document.getElementById('retRecords')){
         const tabs=document.createElement('div');
         tabs.id='retRecordTabs';
-        tabs.innerHTML='<button type="button" data-ret-tab="saved">已保存试卷</button><button type="button" data-ret-tab="groups">错题卷组合 <span id="retTotal"></span></button>';
+        tabs.className='md-segments';
+        tabs.setAttribute('role','group');
+        tabs.setAttribute('aria-label','试卷类别');
+        tabs.innerHTML='<button type="button" data-ret-tab="saved">已保存试卷 <span id="savedPaperTotalCount"></span></button><button type="button" data-ret-tab="groups">错题卷组合 <span id="retTotal"></span></button>';
         tabs.onclick=e=>{
             const tab=e.target.closest('[data-ret-tab]');
             if(tab){groupsOpen=tab.dataset.retTab==='groups';applyTab();}
         };
-        panel.prepend(tabs);
+        const toolbar=document.createElement('div');
+        toolbar.className='collection-bar';
+        toolbar.innerHTML='<div class="collection-actions" id="savedSelection" hidden></div><div class="collection-actions" id="retSelection" hidden></div>';
+        toolbar.prepend(tabs);
+        panel.prepend(toolbar);
         const box=document.createElement('div');
         box.id='retRecords';
         box.innerHTML='<div class="ret-card-filters"><input class="glass-input" type="search" id="retGroupSearch" placeholder="组合名称、考试或姓名" aria-label="搜索错题卷组合">'+
@@ -324,7 +432,8 @@ async function records(){
         document.getElementById('retGroupSearch').oninput=renderCards;
         document.getElementById('retGroupStatus').onchange=renderCards;
         box.onclick=e=>{
-            const open=e.target.closest('[data-review-open]'), pick=e.target.closest('[data-review-file]');
+            const open=e.target.closest('[data-review-open]'), pick=e.target.closest('[data-review-file]'), del=e.target.closest('[data-review-delete]');
+            if(del)return removeGroups(groupRows.filter(g=>g.id===del.dataset.reviewDelete));
             if(open)return Campus.reviews({batchId:open.dataset.reviewOpen});
             if(pick){
                 upload.value='';
@@ -337,17 +446,20 @@ async function records(){
     }
     applyTab();
     const ticket=++recordsTicket, cards=document.getElementById('retGroupCards'), top=cards.parentElement.scrollTop;
+    groupRows=[];
+    cards.onchange=null;
+    document.getElementById('retSelection').hidden=true;
     cards.textContent='正在读取错题卷组合…';
     try{
         const response=await api('/reviews');
         if(ticket!==recordsTicket)return;
         groupRows=response.groups;
-        document.getElementById('retTotal').textContent='（'+groupRows.length+'）';
+        document.getElementById('retTotal').textContent=groupRows.length;
         renderCards();
         cards.parentElement.scrollTop=top;
     }catch(e){
         if(ticket===recordsTicket)cards.textContent=e.message;
     }
 }
-window.ReviewDesk={mount,records,showSaved,showGroups};
+window.ReviewDesk={mount,records,showSaved,showGroups,pickBox,selection,confirmDeletion};
 })();

@@ -4,7 +4,7 @@
 const root=document.documentElement;
 const primary={
     emerald:[6,95,79],ocean:[3,105,161],violet:[109,40,217],
-    obsidian:[26,38,61],amber:[157,75,10],crimson:[190,18,60]
+    obsidian:[32,32,32],amber:[157,75,10],crimson:[190,18,60]
 };
 // Contrasting endpoints and categorical hues are paired with each primary.
 const tones={
@@ -22,11 +22,9 @@ function luminance(c){
     const [r,g,b]=c.map(x=>x/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
     return .2126*r+.7152*g+.0722*b;
 }
-function fg(color,dark){
+function fg(color){
     const l=luminance(color);
-    if(l<.18)return '#fff';
-    if(l<.26)return '#000';
-    return dark?'#121822':'#132331';
+    return l < .179 ? '#fff' : (l < .24 ? '#000' : '#121212');
 }
 const style=document.createElement('style');
 style.id='chartPalette';
@@ -38,6 +36,8 @@ const swatches=document.getElementById('settingsThemes');
 for(const [id,base] of Object.entries(primary)){
     const label=document.getElementById('check-'+id)?.closest('button')?.textContent.trim();
     if(!label||!swatches)continue;
+    const dot=document.getElementById('check-'+id).closest('button').querySelector('span');
+    if(dot)dot.style.backgroundColor=rgb(base);
     const control=document.createElement('button');
     control.type='button';
     control.textContent=label;
@@ -67,7 +67,8 @@ function paintIcon(){
 function refresh(){
     const dark=root.classList.contains('dark');
     const theme=Object.keys(primary).find(k=>root.classList.contains('theme-'+k))||'emerald';
-    const selected=theme+'-'+dark;
+    const custom=window.BioColor?.scheme;
+    const selected=(custom?.seed||theme)+'-'+dark;
     if(currentTheme===selected)return;
     // Apply brand and chart colors together. Restore hover transitions after this paint.
     if(currentTheme){
@@ -77,8 +78,14 @@ function refresh(){
         }));
     }
     currentTheme=selected;
-    for(const b of swatches?.children||[])b.setAttribute('aria-pressed',String(b.dataset.theme===theme));
+    for(const b of swatches?.children||[])b.setAttribute('aria-pressed',String(!custom && b.dataset.theme===theme));
     document.getElementById('settingsNightMode')?.setAttribute('aria-pressed',String(dark));
+    const customButton=document.getElementById('settingsCustom');
+    if(customButton) {
+        customButton.setAttribute('aria-pressed',String(!!custom));
+        document.getElementById('settingsSeed').textContent=custom?custom.seed.toUpperCase():'';
+        root.style.setProperty('--bb-seed',custom?.seed||'var(--study-accent)');
+    }
     const read=getComputedStyle(root);
     const tone = (key,alt) => {
         const hex = read.getPropertyValue('--md-sys-color-'+key).trim();
@@ -87,27 +94,29 @@ function refresh(){
     const accent=tone('primary',primary[theme]);
     const mark=accent;
     const high=accent;
-    const low=fromHex(tones[theme][dark?1:0]);
+    const chartTones=custom?.tones||tones[theme];
+    const low=fromHex(chartTones[dark?1:0]);
     const panel=tone(dark?'surface-container':'surface-container-lowest',dark?[27,33,43]:[255,255,255]);
     // Keep the middle of the scale legible and subtly tinted, even for an all-50 T-score table.
     const center=mix(panel,high,dark?.12:.065);
     const base={surface:rgb([255,255,255]),ink:rgb([27,38,55]),muted:rgb([92,105,124]),
         line:rgb([222,229,236]),canvas:rgb([244,246,249])};
-    day={...base,accent:rgb(primary[theme]),soft:rgb(mix([255,255,255],primary[theme],.09)),mark:rgb(primary[theme])};
+    const light=custom?fromHex(custom.light.primary.slice(1)):primary[theme];
+    day={...base,accent:rgb(light),soft:rgb(mix([255,255,255],light,.09)),mark:rgb(light)};
     active={...base,accent:rgb(accent),mark:rgb(mark),soft:rgb(mix(panel,mark,dark?.14:.09)),surface:rgb(panel)};
     if(dark)Object.assign(active,{ink:rgb([236,240,247]),muted:rgb([170,182,198]),line:rgb([48,57,69]),canvas:rgb([17,21,27])});
     for(const [role,key] of Object.entries({ink:'on-surface',muted:'on-surface-variant',line:'outline-variant',canvas:dark?'surface':'surface-container-low'})){
         active[role]=rgb(tone(key,accent));
     }
     const tokens=['--viz-accent:'+active.accent,'--viz-0:'+rgb(mix(high,mark,.34)),'--viz-1:'+rgb(low)];
-    tones[theme].slice(2).forEach((h,i)=>{
+    chartTones.slice(2).forEach((h,i)=>{
         const tone=dark?(i%2?74:67):(i%2?45:39);
         tokens.push('--viz-'+(i+2)+':hsl('+h+' 57% '+tone+'%)');
     });
     // Each step carries its own accessible foreground, including in exported bitmaps.
     for(let i=0;i<=40;i++){
         const value=mix(center,i<20?low:high,Math.abs(i-20)/20);
-        tokens.push('--heat-'+i+':'+rgb(value),'--heat-ink-'+i+':'+fg(value,dark));
+        tokens.push('--heat-'+i+':'+rgb(value),'--heat-ink-'+i+':'+fg(value));
     }
     style.textContent=':root{'+tokens.join(';')+'}';
     paintIcon();
@@ -119,7 +128,7 @@ function heatStyle(ratio){
 }
 window.VisualTheme={heatStyle,palette:mode=>mode===false?day:active,refresh};
 refresh();
-new MutationObserver(refresh).observe(root,{attributes:true,attributeFilter:['class']});
+new MutationObserver(refresh).observe(root,{attributes:true,attributeFilter:['class','data-seed']});
 
 // A single tooltip handles SVG marks, individual heatmap cells and HTML charts.
 let target,timer,tip,frame,anchor,previousDescription;
@@ -145,6 +154,7 @@ function align(){
     const subtitle=context&&context!==viz?context:'';
     if(note.textContent!==subtitle)note.textContent=subtitle;
     if(value.textContent!==(stat||''))value.textContent=stat||'';
+    window.StudentCharts?.decorateTip?.(tip,target);
     const r=target.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
     const x=anchor?anchor.x:(Math.max(0,r.left)+Math.min(r.right,innerWidth))/2;
     const above=anchor?anchor.y-16:r.top-10;

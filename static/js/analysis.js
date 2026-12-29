@@ -203,7 +203,7 @@
         if (searchTimer) clearTimeout(searchTimer);
         bodyRequest?.abort();
         if (!returnView) questionFilter.page = 0;
-        el('anClear').disabled = !selected.length;
+        el('anClear').hidden = el('anClear').disabled = !selected.length;
         el('anSelectedCount').textContent = `已选 ${selected.length} 份`;
         el('anSelected').replaceChildren(...selected.map((paper,index) => {
             const chip = action('', () => {
@@ -357,6 +357,7 @@
         const titles = split ? columns.map(col => col.title) : sets.map(set => label(set.paper));
         csvRows = [['目录编号', levelNames[depth], '合计（' + unit + '）', ...titles.flatMap(title => [
             title + '（' + unit + '）', title + '占比', title + '题号']), ...(multi && !split ? ['出现卷数', '首末变化（百分点）'] : [])]];
+        const commonPeak = Math.max(0.01,...rows.map(row => Math.max(0,...row.cells.map(c => c.share||0))));
         for (const row of rows) {
             const tr = make('tr');
             const th = make('th');
@@ -392,12 +393,13 @@
                 tr.append(make('td', occurrences + ' / ' + sets.length));
                 const trend = make('td');
                 const points = make('div', null, 'an-spark');
-                const peak = Math.max(...row.cells.map(cell => cell.share || 0), 0.01);
+                const peak = commonPeak;
                 for (const [index, cell] of row.cells.entries()) {
                     const point = make('span');
                     point.dataset.viz = shortLabel(sets[index].paper);
                     point.dataset.stat = percentage(cell.share);
                     point.style.height = (cell.share / peak * 100) + '%';
+                    point.classList.toggle('an-pending', cell.share===null);
                     points.append(point);
                 }
                 trend.append(points);
@@ -710,6 +712,7 @@
         }
         for (const button of el('anDimensions').children) button.setAttribute('aria-pressed', String(button.dataset.by === dimension));
         const rank = el('anRanking');
+        const rankScroll = rank.scrollTop;
         rank.replaceChildren();
         el('anRankingTitle').textContent = levelNames[depth] + '占比 · ' + rows.filter(r => r.code !== 'pending').length + ' 项';
         const picker = el('anFocus');
@@ -730,6 +733,8 @@
             if (match) rank.scrollTop = match.offsetTop - rank.offsetTop;
         };
         const peak = Math.max(...rows.map(r => r.sum), 1);
+        // In a ranking, the longest bar is the largest visible value. Its
+        // adjacent percentage always uses the total of every selected paper.
         for (const row of rows) {
             const entry = action('', () => changeFocus(row.code === focus ? '' : row.code), 'an-rank');
             entry.dataset.code = row.code;
@@ -740,9 +745,11 @@
             const value = missing ? '待定分' : fmt(row.sum) + ' ' + unit;
             entry.dataset.viz = row.title;
             entry.dataset.stat = missing?value:value+' · '+percentage(total>0?row.sum*100/total:null);
+            entry.setAttribute('aria-label',row.title+'，'+entry.dataset.stat);
             entry.append(make('strong', row.title), marker, make('span', value), make('b', percentage(total > 0 && !missing ? row.sum * 100 / total : null)));
             rank.append(entry);
         }
+        rank.scrollTop = focus && rankScroll ? rankScroll : 0;
         if (!rows.length) rank.append(make('div', '当前范围内有 0 个匹配项', 'an-empty'));
         function draw() {
             const current = rows.find(r => r.code === focus);
@@ -789,6 +796,8 @@
         const columns = breakdown(view, items);
         const cells = splitCells(items, columns, metric);
         const legend = make('div', null, 'an-legend');
+        const heading = make('div',null,'an-key-heading');
+        heading.append(make('span',view==='difficulty'?'难度':'题型'),make('span',metric==='score'?'分值':'题数'),make('span','占比'));
         const ring = action('', event => {
             const i = event.target.dataset.sector;
             if (i != null) return showQuestions(null, title + ' · ' + columns[i].title, cells[i].questions);
@@ -805,7 +814,8 @@
             if (highlighted === index && ring.dataset.viz) return;
             highlighted = index;
             const key = index == null ? null : legend.children[index];
-            center.textContent = key ? fmt(cells[index].amount) : fmt(total);
+            center.textContent = key && key.dataset.stat === '待定分' ? '—' : fmt(key ? cells[index].amount : total);
+            center.classList.toggle('an-long',center.textContent.length>5);
             caption.textContent = key ? columns[index].title : metric === 'score' ? '已标分值' : '题数';
             ring.dataset.viz = key?.dataset.viz || title;
             ring.dataset.stat = key?.dataset.stat || fmt(total)+' '+unit;
@@ -823,6 +833,7 @@
             const missing = metric === 'score' && !cell.questions.some(q => Number.isFinite(q.score));
             label.dataset.viz = col.title;
             label.dataset.stat = missing?'待定分':fmt(cell.amount)+' '+unit+' · '+percentage(cell.share);
+            label.setAttribute('aria-label', col.title+'，'+label.dataset.stat);
             label.append(make('span', col.title), make('strong', missing ? '待定分' : fmt(cell.amount) + ' ' + unit),
                          make('b', percentage(missing ? null : cell.share)));
             legend.append(label);
@@ -842,7 +853,9 @@
         ring.append(svg, center, caption);
         highlight();
         const content = make('div', null, 'an-donut');
-        content.append(ring, legend);
+        const keys = make('div', null, 'an-keys');
+        keys.append(heading,legend);
+        content.append(ring, keys);
         main.append(content);
     }
     function drawTrend(main, sets, title, questions, metric, unit) {
@@ -853,18 +866,31 @@
             return {paper, items, value, share: total > 0 && !missing ? 100 * value / total : null};
         });
         const first = cells[0].share, last = cells.at(-1).share;
-        const delta = first == null || last == null ? null : last - first;
-        const peak = Math.max(1, ...cells.map(c => c.share || 0));
+        const delta = first == null || last == null ? null : Number((last-first).toFixed(1));
+        const peak = Math.max(...cells.map(c => c.share || 0));
+        const limit = [1,2,4,8,12,16,20,30,40,60,80,100].find(x => x>=peak) || 100;
         const heading = make('div', null, 'an-change');
-        heading.append(make('span', '出现 ' + cells.filter(c => c.items.length).length + ' / ' + cells.length + ' 卷'),
-            make('strong', '首末 ' + (delta === null ? '—' : (delta > 0 ? '+' : '') + delta.toFixed(1) + ' 个百分点')));
+        const present = cells.filter(c => c.items.length).length;
+        const covered = make('span');
+        covered.append(make('span','出现于 '),make('b',present+' / '+cells.length),make('span',' 份试卷'));
+        const change = delta === null ? '—' : (delta>0?'+':'')+delta.toFixed(1)+' 个百分点';
+        const difference = make('span');
+        difference.append(make('span','首末变化 '),make('b',change));
+        heading.append(covered,difference);
         const scroll = make('div', null, 'an-plot-scroll');
         const plot = make('div', null, 'an-plot');
-
+        const axis = make('div', null, 'an-scale');
+        axis.setAttribute('aria-hidden','true');
+        for(let i=0;i<=4;i++) {
+            const label = make('span',String(limit*(4-i)/4)+'%');
+            label.style.top = (i*25)+'%';
+            axis.append(label);
+        }
         const dense = cells.length > 6;
         const useYears = cells.every(({paper}) => paper.kind === 'source' && paper.year) &&
             new Set(cells.map(({paper}) => String(paper.year))).size === cells.length;
-        const ticks = new Set(Array.from({length:6}, (_, i) => Math.round(i * (cells.length - 1) / 5)));
+        const intervals = Math.min(cells.length-1, Math.max(4, Math.round(cells.length / 3)));
+        const ticks = new Set(Array.from({length:intervals+1}, (_, i) => Math.round(i * (cells.length - 1) / intervals)));
         if (dense) plot.classList.add('an-compact-plot');
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('viewBox', '0 0 100 100');
@@ -883,7 +909,7 @@
         const points = [];
         let path = '', start = true;
         cells.forEach(({paper,items,value,share},i) => {
-            const x = 100 * (i + .5) / cells.length, y = share == null ? 100 : 100 - 100 * share / peak;
+            const x = 100 * (i + .5) / cells.length, y = share == null ? 100 : 100 - 100 * share / limit;
             const stat = share == null ? '待定' : fmt(value) + ' ' + unit + ' · ' + percentage(share);
             const column = action('', () => items.length && showQuestions(paper, title, items), 'an-point');
             column.dataset.viz = paper.title;
@@ -904,7 +930,21 @@
                 start = false;
             } else start = true;
             const text = useYears ? String(paper.year) : `卷${i+1}`;
-            if (!dense || ticks.has(i)) column.append(make('strong', percentage(share)), make('span',text));
+            if (!dense || ticks.has(i)) column.append(make('span',text));
+            if (!dense && share!==null) {
+                const number = make('strong', percentage(share));
+                number.setAttribute('aria-hidden','true');
+                column.append(number);
+                // Put a valley's value below the dot. Near zero, move it away
+                // from the incoming or outgoing slope instead.
+                const left = cells[i-1]?.share ?? share, right = cells[i+1]?.share ?? share;
+                if (Math.max(left,right)-share > limit*.20) {
+                    if(y<82) column.classList.add('an-below');
+                    else if(left<=share && i>0) column.classList.add('an-from-left');
+                    else if(right<=share && i<cells.length-1) column.classList.add('an-from-right');
+                }
+            }
+            column.dataset.note = text;
             if (!items.length) column.setAttribute('aria-disabled','true');
             if (share === null) column.classList.add('an-gap');
             plot.append(column);
@@ -915,8 +955,10 @@
         line.setAttribute('d',path);
         svg.append(line);
         plot.append(svg);
+        const frame = make('div',null,'an-trend-frame');
         scroll.append(plot);
-        main.append(heading,scroll);
+        frame.append(axis,scroll);
+        main.append(heading,frame);
     }
 
     function panel(title, description) {

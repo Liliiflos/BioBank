@@ -1,0 +1,157 @@
+/* Study charts use the current M3 surface, ink and categorical chart palette. */
+:is(#rosterView,#insightsView,#resultsView,.ot-stage) {
+    --sc-grid:color-mix(in srgb,var(--camp-edge) 66%,transparent);
+    --sc-axis:color-mix(in srgb,var(--camp-muted) 68%,transparent);
+    --sc-mark:var(--camp-accent);
+}
+:is(#rosterView,#insightsView,#resultsView) svg text {font-variant-numeric:tabular-nums}
+:is(#rosterView,#insightsView) .sc-ridge {
+    display:block;width:100%;height:auto;max-width:1270px;min-width:810px;margin:auto;
+    font-family:var(--md-font);font-size:14px;
+}
+#insightsView .iv-ridge>svg {min-width:810px}
+:is(#rosterView .rp-density,#insightsView,.ot-stage) .sc-ridge text {font:500 14px var(--md-font);fill:var(--camp-muted)}
+:is(#rosterView .rp-density,#insightsView,.ot-stage) .sc-ridge .sc-name,
+#insightsView .iv-trend .sc-name {fill:var(--camp-ink);font-weight:600}
+:is(#rosterView .rp-density,#insightsView,.ot-stage) .sc-ridge .sc-guide {stroke:var(--sc-grid)}
+:is(#rosterView .rp-density,#insightsView,.ot-stage) .sc-ridge .sc-ridge-row {outline:none;cursor:pointer;filter:none}
+:is(#rosterView .rp-density,#insightsView,.ot-stage) .sc-ridge .sc-ridge-row .sc-area {fill:var(--sc-mark);fill-opacity:.13;stroke:none}
+:is(#rosterView .rp-density,#insightsView,.ot-stage) .sc-ridge .sc-curve {
+    fill:none;stroke:var(--sc-mark);stroke-width:2;stroke-linejoin:round;stroke-linecap:round
+}
+:is(#rosterView .rp-density,#insightsView,.ot-stage) .sc-ridge .sc-mean {stroke:var(--camp-ink);stroke-dasharray:3 3;stroke-width:1.4}
+:is(#rosterView .rp-density,#insightsView,.ot-stage) .sc-ridge .sc-mean-dot {fill:var(--sc-mark);stroke:var(--camp-surface);stroke-width:1.4}
+:is(#rosterView .rp-density,#insightsView,.ot-stage) .sc-ridge-row:is(:hover,:focus-visible) .sc-row-bg {fill:var(--teach-hover)}
+:is(#rosterView .rp-density,#insightsView,.ot-stage) .sc-ridge-row:focus-visible .sc-row-bg {stroke:var(--sc-mark);stroke-width:2}
+:is(#rosterView .rp-density,#insightsView,.ot-stage) .sc-ridge .sc-ridge-row:is(:hover,:focus-visible) .sc-area {fill-opacity:.27}
+
+/* Line comparison uses identical axes in vertical panels and overlay mode. */
+#insightsView .iv-trend>svg {display:block;width:100%;height:auto;min-width:790px;max-width:1320px;margin-inline:auto}
+#insightsView .iv-trend text {fill:var(--camp-muted);font-size:14px}
+#insightsView .iv-trend .iv-guide {stroke:var(--sc-grid);opacity:1}
+#insightsView .iv-trend .iv-ruler {stroke:var(--camp-muted);opacity:0}
+#insightsView .iv-trend [data-iv]:hover .iv-ruler {opacity:.85}
+#insightsView .iv-trend [data-iv].sc-inspected .iv-ruler {opacity:.9;stroke:var(--camp-ink);stroke-width:1.2}
+#appContentShell #insightsView .iv-course .iv-course-point.sc-inspected .iv-node {r:5.6px;stroke-width:2}
+#appContentShell #insightsView .iv-course .iv-course-point.sc-inspected .iv-target {r:9px;fill:var(--camp-muted);fill-opacity:.10}
+body #chartDetail.sc-comparison,body #scTouchTip {
+    display:grid;gap:2px;padding:12px 16px;border-radius:16px;
+    box-sizing:border-box;min-width:min(246px,calc(100vw - 16px));width:max-content;
+    max-width:min(350px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:hidden;
+    color:var(--md-sys-color-on-surface);background:var(--md-sys-color-surface-container-high);
+    border:1px solid var(--md-sys-color-outline-variant);font:500 15px/21px var(--md-font);
+    font-variant-numeric:tabular-nums;pointer-events:none;
+}
+body #scTouchTip {position:fixed;z-index:120001}
+body :is(#chartDetail,#scTouchTip).sc-beside {left:var(--probe-x)!important;top:var(--probe-y)!important}
+body #chartDetail.sc-comparison[hidden],body #chartDetail.sc-comparison>:is(span,b) {display:none}
+body :is(#chartDetail.sc-comparison,#scTouchTip) strong {
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+    overflow-wrap:anywhere;font:600 16px/22px var(--md-font);
+}
+body :is(#chartDetail.sc-comparison,#scTouchTip) .sc-readings>div:not(.sc-reading) {
+    color:var(--md-sys-color-on-surface-variant);font:400 14px/20px var(--md-font);padding:1px 0 6px;
+}
+.sc-readings .sc-reading {
+    display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:center;
+    gap:10px;font:400 14px/20px var(--md-font);min-height:33px;
+}
+.sc-readings .sc-reading::before {content:"";width:10px;height:10px;background:var(--series);border-radius:50%}
+.sc-readings .sc-reading>div {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-readings .sc-reading.sc-focused {font-weight:650}
+body :is(#chartDetail.sc-comparison,#scTouchTip) .sc-reading b {margin:0;font:600 17px/24px var(--md-font);font-variant-numeric:tabular-nums}
+#insightsView .iv-course-key {display:flex;flex-wrap:wrap;gap:4px;margin:0 0 12px}
+#insightsView .iv-course-key button {
+    display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:6px 12px;
+    font:500 14px/20px var(--md-font);background:transparent;border:0;border-radius:18px;
+    overflow-wrap:anywhere;color:var(--camp-ink);cursor:pointer;
+}
+#insightsView .iv-course-key svg {flex:none}
+#insightsView .iv-course-key button:hover {background:var(--teach-hover)}
+#insightsView .iv-course-key button[aria-pressed=true] {background:var(--camp-soft);color:var(--teach-selected)}
+#insightsView .iv-course-key button:focus-visible {outline:2px solid var(--sc-mark);outline-offset:1px}
+#insightsView .iv-course-line,#insightsView .iv-spark polyline {stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+#insightsView .iv-course.iv-dim {opacity:.12;pointer-events:none}
+#insightsView .iv-trend .iv-course .iv-course-point {outline:0;filter:none}
+#appContentShell #insightsView .iv-course .iv-course-point .iv-target {fill:transparent;stroke:none}
+#appContentShell #insightsView .iv-course .iv-course-point .iv-node {stroke:var(--camp-surface);stroke-width:1.5}
+#appContentShell #insightsView .iv-course .iv-course-point:is(:hover,:focus-visible) .iv-node {r:6px;stroke-width:2}
+#appContentShell #insightsView .iv-course .iv-course-point:focus-visible .iv-target {r:9px;stroke:var(--camp-ink);stroke-width:1.6}
+#insightsView .iv-map-point:is(:hover,:focus-visible) circle {r:7px;fill-opacity:1}
+#insightsView .iv-pair .iv-card {overflow-x:auto;scrollbar-width:thin}
+#insightsView .iv-pair svg {min-width:532px}
+#insightsView .iv-spark circle {stroke-width:1.4;stroke:var(--camp-surface)}
+#insightsView .iv-matrix tbody td:has(button) {border-radius:7px;background-clip:padding-box;border:2px solid var(--camp-surface)}
+#insightsView .iv-matrix tbody td button:is(:hover,:focus-visible),
+#rosterView .rp-tile:is(:hover,:focus-visible) {transform:none;outline:2px solid currentColor;outline-offset:-3px}
+#rosterView .rp-trend-plot {padding:4px 0}
+#rosterView .rp-trend .rp-grid {stroke:var(--sc-grid)}
+#rosterView .rp-trend .rp-series {font-size:14px;gap:6px 16px}
+#rosterView .rp-trend .rp-series strong {font-size:15px}
+#rosterView .rp-trend .rp-series [data-trace]:hover {color:var(--camp-ink)}
+#rosterView .rp-trend .rp-trace-group.is-muted {opacity:.12}
+#rosterView .rp-trend .rp-series span::before {width:16px;height:4px;border-radius:4px}
+#rosterView .rp-trend .rp-exam-hit.is-current>rect {fill:var(--camp-accent);fill-opacity:.06}
+#rosterView .rp-trend .rp-exam-hit:focus-visible>rect {fill-opacity:.12}
+#rosterView .rp-line-switch .rp-btn i {width:14px;height:5px;border-radius:4px}
+#rosterView .rp-line-switch .rp-btn[aria-pressed=true] {background:var(--camp-soft);color:var(--teach-selected);border:0}
+
+/* Exported SVGs can be staged offscreen after the workspace has closed. */
+.ot-stage {color:var(--camp-ink)}
+.ot-stage .rp-grid {stroke:var(--sc-grid)}
+.ot-stage .rp-trend-scale text,.ot-stage.rp-trend-plot text {font:500 14px var(--md-font);fill:var(--camp-muted)}
+.ot-stage .rp-trend-scale .rp-trace-name {fill:var(--camp-ink);font-weight:600}
+.ot-stage .rp-trace-group circle,.ot-stage .iv-node {stroke:var(--camp-surface);stroke-width:1.5}
+.ot-stage .iv-course-line {stroke-linejoin:round;stroke-linecap:round}
+.ot-stage .iv-guide {stroke:var(--sc-grid);opacity:1}
+.ot-stage .iv-target {fill:transparent;stroke:none}
+
+/* Three aligned score axes use the same scale, from zero to the exam maximum. */
+#resultsView .gb-plots .gb-block {min-height:40px;gap:6px;margin:0 0 10px}
+#resultsView .gb-plots .gb-block h3 {font-size:16px;font-weight:600;color:var(--camp-ink)}
+#resultsView .gb-quartiles,#resultsView .gb-readout {font-size:13px;color:var(--camp-muted);font-variant-numeric:tabular-nums}
+#resultsView .gb-plots .gb-plot {height:auto;max-height:256px;max-width:736px;margin:auto}
+:is(#resultsView,.ot-stage) .gb-plot text {font-family:var(--md-font);font-size:15px}
+:is(#resultsView,.ot-stage) .gb-plot .gb-tick {font-size:14px}
+:is(#resultsView,.ot-stage) .gb-plot :is(.gb-frequency,.gb-average-label) {fill:var(--camp-ink);font-weight:600}
+:is(#resultsView,.ot-stage) .gb-plot .gb-axis {stroke:var(--sc-axis)}
+:is(#resultsView,.ot-stage) .gb-plot .gb-guide {stroke:var(--sc-grid);stroke-dasharray:4 4}
+:is(#resultsView,.ot-stage) .gb-plot .gb-column {opacity:.86;fill:var(--sc-mark)}
+:is(#resultsView,.ot-stage) .gb-plot [data-bin]:is(:hover,:focus-visible) .gb-column-hit {fill:var(--teach-hover)}
+:is(#resultsView,.ot-stage) .gb-plot .gb-density-line {stroke-linejoin:round;stroke-linecap:round}
+:is(#resultsView,.ot-stage) .gb-plot .gb-average {stroke:var(--camp-ink);stroke-width:1.6}
+:is(#resultsView,.ot-stage) .gb-plot .gb-query {cursor:crosshair;outline:none}
+:is(#resultsView,.ot-stage) .gb-plot .gb-query:focus-visible {stroke:var(--camp-accent);rx:8px}
+:is(#resultsView,.ot-stage) .gb-plot .gb-student-dot {stroke:var(--camp-surface);stroke-width:1;fill-opacity:.9}
+:is(#resultsView,.ot-stage) .gb-plot .gb-student-dot:is(:hover,:focus-visible) {fill-opacity:1}
+:is(#resultsView,.ot-stage) .gb-plot .gb-whisker {stroke-width:2;stroke:var(--camp-muted)}
+#resultsView .gb-measures {font-variant-numeric:tabular-nums;margin:0;gap:16px}
+@container (max-width:530px){
+    #resultsView .gb-plots article {padding:12px}
+    :is(#resultsView,.ot-stage) .gb-plot text,:is(#resultsView,.ot-stage) .gb-plot .gb-tick {font-size:21px}
+    :is(#resultsView,.ot-stage) .gb-plot .gb-frequency {font-size:18px}
+    #resultsView .gb-plots article {overflow:visible}
+    #resultsView .gb-quartiles,#resultsView .gb-readout {font-size:12px}
+    #resultsView .gb-measures {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    #resultsView .gb-measures div {display:block}
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+    #insightsView .iv-trend .iv-ruler {transition:opacity .1s ease-out}
+    #insightsView .iv-trend .sc-inspected .iv-node {animation:sc-dot .21s var(--md-enter,ease-out);transform-box:fill-box;transform-origin:center}
+    @keyframes sc-dot {from{transform:scale(.72)}to{transform:scale(1)}}
+    #gbBody #gbHistogram .gb-column {animation:gbRise .4s var(--md-enter,ease-out) backwards}
+    #gbBody #gbHistogram [data-bin]:nth-of-type(2n) .gb-column {animation-delay:35ms}
+    @keyframes sc-reveal {from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+    @keyframes sc-show {from{opacity:.15}}
+    #resultsView .gb-plots .gb-probability,#rosterView .rp-trend-plot .rp-trace-group,
+    #insightsView .iv-trend .iv-course-line {
+        animation:sc-reveal 440ms var(--md-enter,ease-out);
+    }
+    #insightsView .iv-pair .iv-map-point circle,
+    #resultsView .gb-plots .gb-student-dot {animation:sc-show 220ms ease-out}
+    #rosterView .rp-trend-plot .rp-exam-hit>g,#rosterView .rp-trend-plot .rp-trace-group {transition:opacity 130ms ease-out}
+    #insightsView .iv-course,#insightsView .iv-course-key button,
+    :is(#rosterView,#insightsView) .sc-ridge :is(.sc-area,.sc-row-bg) {transition:opacity 150ms ease-out,background 160ms ease-out,fill-opacity 150ms ease-out,fill 150ms ease-out}
+    #insightsView .iv-map-point circle,#insightsView .iv-course-point .iv-node {transition:r 120ms ease-out}
+    .ot-stage * {animation:none!important;transition:none!important}
+}

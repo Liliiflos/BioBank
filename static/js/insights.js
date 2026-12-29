@@ -158,7 +158,7 @@ let data,state,current,selection,generation=0,worker;
 const button=(act,label,value='',cls='',attrs='')=>`<button type="button" class="iv-button ${cls}" data-iv="${act}" data-id="${H(value)}" ${attrs}>${label}</button>`;
 const icon=n=>`<i aria-hidden="true" class="fa-solid fa-${n}"></i>`;
 const select=(key,choices,value,label)=>`<select aria-label="${H(label)}" data-iv-select="${key}">${Object.entries(choices).map(([id,title])=>`<option value="${H(id)}" ${value===id?'selected':''}>${H(title)}</option>`).join('')}</select>`;
-const chips=(action,dict,active)=>`<div class="iv-chips">${Object.entries(dict).map(([id,t])=>button(action,H(t),id,'',`aria-pressed="${active===id}"`)).join('')}</div>`;
+const chips=(action,dict,active)=>`<div class="iv-chips${action==='facet'?' md-segments':''}" role="group" aria-label="${action==='facet'?'趋势布局':'学情分析视图'}">${Object.entries(dict).map(([id,t])=>button(action,H(t),id,'',`aria-pressed="${active===id}"`)).join('')}</div>`;
 const examLink=e=>button('exam',H(e.name),e.id,'iv-link');
 const studentLink=s=>button('student',H(s.name),s.id,'iv-link');
 const paperLink=e=>e.paperKey&&e.paperState==='current'?button('paper',H(nameOf(e)),e.paperKey,'iv-link'):H(nameOf(e)||'—');
@@ -285,7 +285,7 @@ function heatmap(ctx){
 const svg=(title,w,h,body)=>`<svg data-iv-chart="${H(title)}" role="group" aria-label="${H(title)}" xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="font-family:Inter,Microsoft YaHei,sans-serif;font-size:13px">${body}</svg>`;
 const txt=(x,y,t,anchor='middle',extra='')=>`<text fill="currentColor" x="${x}" y="${y}" text-anchor="${anchor}" ${extra}>${H(t)}</text>`;
 const line=(x,y,a,b,extra='')=>`<line x1="${x}" y1="${y}" x2="${a}" y2="${b}" stroke="currentColor" opacity=".15" ${extra}/>`;
-const link=(action,id,title,content,stat='',note='')=>`<g role="button" tabindex="0" data-viz="${H(title)}" data-stat="${H(stat)}" data-note="${H(note)}" aria-label="${H([title,note,stat].filter(Boolean).join(' · '))}" data-iv="${action}" data-id="${H(id)}">${content}</g>`;
+const link=(action,id,title,content,stat='',note='',cls='',tabindex=0)=>`<g class="${cls}" role="button" tabindex="${tabindex}" data-viz="${H(title)}" data-stat="${H(stat)}" data-note="${H(note)}" aria-label="${H([title,note,stat].filter(Boolean).join(' · '))}" data-iv="${action}" data-id="${H(id)}">${content}</g>`;
 const shorten=(s,n)=>s.length>n?s.slice(0,n-1)+'…':s;
 function comparisons(ctx){
     const {grid,exams,options:o}=ctx;
@@ -318,58 +318,77 @@ function comparisons(ctx){
     return {columns,groups,lo,hi};
 }
 function ridge(ctx,compare){
-    const {lo,hi,columns}=compare, w=930, h=columns.length*59+56,L=245,R=w-40;
-    const x=v=>L+(R-L)*(v-lo)/(hi-lo);
-    let body='';
-    for(let t=0;t<=5;t++){
-        const v=lo+t*(hi-lo)/5;
-        body+=line(x(v),25,x(v),h-26)+txt(x(v),16,fmt(v))+txt(x(v),h-5,fmt(v));
-    }
-    const shapes=columns.map(c=>{
-        const width=Math.max((hi-lo)/65,1.06*c.std*Math.pow(c.n,-.2));
-        return seq(141).map(i=>{
-            const value=lo+(hi-lo)*i/140;
-            const density=mean(c.vals.map(v=>Math.exp(-.5*((v-value)/width)**2)))/width;
-            return [x(value),density];
-        });
-    });
-    for(const [j,c] of columns.entries()){
-        const base=68+j*59,e=c.e,col=colors[j%colors.length];
-        const peak=Math.max(1e-12,...shapes[j].map(p=>p[1]));
-        const points=shapes[j].map(([a,b])=>`${a.toFixed(1)},${(base-b/peak*41).toFixed(1)}`).join(' ');
-        body+=link('exam',e.id,e.name,txt(8,base-21,shorten(labelOf(e,j),18),'start')+txt(8,base-4,e.date+' · '+c.n+' 人','start','opacity=".74"')+
-            `<polygon points="${L},${base} ${points} ${R},${base}" fill="${col}" fill-opacity=".32" stroke="${col}" stroke-width="1.5"/><line x1="${x(c.mean)}" y1="${base-42}" x2="${x(c.mean)}" y2="${base}" stroke="${col}" stroke-dasharray="3 3"/><circle cx="${x(c.mean)}" cy="${base}" r="4" fill="${col}"/>`+txt(R+9,base,fmt(c.mean),'start'),'均值 '+fmt(c.mean)+' · 中位数 '+fmt(c.median),e.date+' · '+c.n+' 人');
-    }
-    return svg('成绩分布山峦图',w,h,body);
+    return StudentCharts.ridge(compare.columns,compare.lo,compare.hi,'成绩分布山峦图 · '+metricNames[ctx.options.metric],'insights');
 }
-function trend(ctx,compare){
-    const {lo,hi,groups,columns}=compare, w=Math.max(840,columns.length*70+88),h=304;
-    const x=i=>columns.length===1?w/2:54+i*(w-90)/(columns.length-1);
-    const y=v=>240-(v-lo)/(hi-lo)*213;
+function trend(ctx,compare,screen=false){
+    const {lo,hi,groups,columns}=compare,metric=ctx.options.metric;
+    const split=groups.length>1&&(ctx.options.facet??(groups.length>4||columns.length>20));
+    const rows=split?groups.length:1,plotHeight=split?86:210;
+    const left=split?182:74,top=22,gap=28,w=Math.max(948,left+32+columns.length*10),right=w-44;
+    const h=top+rows*(plotHeight+gap)+6,dx=(right-left)/Math.max(1,columns.length-1);
+    const x=i=>columns.length===1?(right+left)/2:left+dx*i;
+    const y=(v,k)=>top+(split?k:0)*(plotHeight+gap)+plotHeight*(metric==='rank'?v-lo:hi-v)/(hi-lo);
+    const ticks=split?2:4;
     let body='';
-    for(let i=0;i<=5;i++){
-        const v=lo+i*(hi-lo)/5;
-        body+=line(46,y(v),w-22,y(v))+txt(38,y(v)+4,fmt(v),'end');
+    const traces=[];
+    for(let j=0;j<rows;j++)for(let i=0;i<=ticks;i++){
+        const v=lo+i*(hi-lo)/ticks,Y=y(v,j);
+        body+=line(left,Y,right,Y,'class="iv-guide"')+txt(left-12,Y+5,fmt(v),'end');
     }
-    columns.forEach(({e},j)=>{body+=link('exam',e.id,e.name,txt(x(j),264,j+1)+txt(x(j),284,e.date.slice(5)));});
-    for(const {label,color,values} of groups.slice().reverse()){
-        let last=null;
+    const sameYear=columns[0].e.date.slice(0,4)===columns.at(-1).e.date.slice(0,4);
+    const every=Math.ceil((sameYear?62:84)/dx);
+    const indices=seq(1+Math.floor((columns.length-1)/every));
+    for(const i of indices){
+        const j=Math.round(i*(columns.length-1)/Math.max(1,indices.length-1));
+        const e=columns[j].e;
+        body+=link('exam',e.id,e.name,txt(x(j),h-8,e.date.slice(sameYear?5:2)),'',e.date,'',-1);
+    }
+    // One ruler per exam lets dense series share a wide pointer target.
+    const rulers=screen?columns.map(({e,mean,n},j)=>{
+        const X=x(j),a=j?X-dx/2:left-6,b=j===columns.length-1?right+6:X+dx/2;
+        const stats=groups.slice(1,5).flatMap(g=>g.values[j]?[g.label+' '+fmt(g.values[j].avg)]:[]);
+        return `<g data-iv="exam" data-id="${H(e.id)}" data-viz="${H(e.name)}" data-note="${H(stats.join(' · '))}" data-stat="均值 ${fmt(mean)}${metric==='rate'?'%':''} · ${n} 人">
+            <rect x="${a}" y="9" width="${b-a}" height="${h-32}" fill="transparent"/>
+            <path d="M${X} 10V${h-27}" class="iv-ruler" stroke-dasharray="3 4"/></g>`;
+    }).join(''):'';
+    for(const [k,{label,color,values}] of groups.entries()){
+        let trace='',dots='';
+        const pattern=split?'':['','7 5','2 4','10 4 2 4'][k%4];
+        if(split)body+=txt(4,y((hi+lo)/2,k)+4,shorten(label,8),'start','class="sc-name"');
         for(const [j,p] of values.entries()){
-            if(!p){last=null;continue;}
-            const X=x(j),Y=y(p.avg),e=columns[j].e;
-            if(last)body+=`<line x1="${last[0]}" y1="${last[1]}" x2="${X}" y2="${Y}" stroke="${color}" stroke-width="${label==='全部学生'?3:1.8}" opacity=".88"/>`;
-            body+=link('exam',e.id,e.name,`<circle cx="${X}" cy="${Y}" r="4.5" stroke="var(--camp-surface)" fill="${color}"/>`,
-                ctx.options.metric==='rate' ? '平均得分率 '+fmt(p.avg)+'%' : '平均 '+metricNames[ctx.options.metric]+' '+fmt(p.avg),
-                label+' · '+p.n+' 人');
-            last=[X,Y];
+            if(!p)continue;
+            const X=+x(j).toFixed(2),Y=+y(p.avg,k).toFixed(2),e=columns[j].e;
+            trace+=(values[j-1]?'L':'M')+X+' '+Y;
+            const radius=dx>=34||!values[j-1]||!values[j+1]?4:0;
+            const detail=metric==='rate'?'平均得分率 '+fmt(p.avg)+'%':'平均 '+metricNames[metric]+' '+fmt(p.avg);
+            dots+=link('exam',e.id,e.name,`<circle cx="${X}" cy="${Y}" class="iv-node" r="${radius}" fill="${color}"/><circle cx="${X}" cy="${Y}" r="8" fill="transparent" class="iv-target"/>`,
+                detail,label+' · '+p.n+' 人','iv-course-point',k||j?-1:0);
         }
+        traces.push(`<g class="iv-course" data-series="${k}"><path class="iv-course-line" d="${trace}" fill="none" stroke="${color}" stroke-width="${split||!k?2.8:2.2}" stroke-dasharray="${pattern||'none'}"/>${dots}</g>`);
     }
-    const legendWidth=145, perRow=Math.floor(w/legendWidth);
-    groups.forEach((g,i)=>{
-        const left=30+(i%perRow)*legendWidth,top=h+Math.floor(i/perRow)*23;
-        body+=`<circle cx="${left}" cy="${top}" r="4" fill="${g.color}"/>`+txt(left+10,top+5,shorten(g.label,10),'start');
-    });
-    return svg('群组趋势',w,h+Math.ceil(groups.length/perRow)*23,body);
+    const legends=groups.map((g,k)=>{
+        const dash=['','7 5','2 4','10 4 2 4'][k%4]||'none';
+        const mark=`<path d="M1 8H29" stroke="${g.color}" stroke-width="3" stroke-linecap="round" stroke-dasharray="${dash}"/>`;
+        return screen?`<button type="button" data-course="${k}" aria-pressed="false" aria-label="突出显示${H(g.label)}"><svg width="30" height="16" aria-hidden="true">${mark}</svg>${H(g.label)}</button>`:
+            `<g transform="translate(${20+(k%5)*185} ${h+8+Math.floor(k/5)*26})">${mark}${txt(36,13,shorten(g.label,10),'start','class="sc-name"')}</g>`;
+    }).join('');
+    const caption=!screen&&!split?legends:'';
+    const chart=svg('群组趋势',w,h+(caption?Math.ceil(groups.length/5)*26+12:0),body+rulers+traces.reverse().join('')+caption);
+    if(!screen)return chart;
+    return (split?'':`<div class="iv-course-key" role="group" aria-label="突出显示曲线">${legends}</div>`)+scroll(chart,'iv-trend');
+}
+function focusCourse(key){
+    const card=key.closest('.iv-card'),was=key.getAttribute('aria-pressed')==='true';
+    card.querySelectorAll('[data-course]').forEach(el=>el.setAttribute('aria-pressed',String(el===key&&!was)));
+    const plot=card.querySelector('.iv-trend svg');
+    for(const path of plot.querySelectorAll('.iv-course')){
+        const active=was||path.dataset.series===key.dataset.course;
+        path.classList.toggle('iv-dim',!active);
+        if(!active)path.setAttribute('aria-hidden','true');else path.removeAttribute('aria-hidden');
+    }
+    plot.querySelector('[tabindex="0"]')?.setAttribute('tabindex','-1');
+    const activeLine=Array.from(plot.querySelectorAll('.iv-course:not(.iv-dim)')).at(-1);
+    activeLine?.querySelector('.iv-course-point')?.setAttribute('tabindex','0');
 }
 const summaryHeaders=['序号','考试','日期','试卷编号','满分','人数','均值','中位数','标准差','四分位数 Q1','四分位数 Q3','最低值','最高值'];
 function summaryRows(cmp,links=false){
@@ -378,8 +397,10 @@ function summaryRows(cmp,links=false){
 }
 function compareView(ctx){
     const cmp=comparisons(ctx),name=metricNames[ctx.options.metric];
-    return card('群组趋势 · '+name,scroll(trend(ctx,cmp),'iv-trend'),select('seriesBy',{competitionClass:'竞赛班',grade:'考试时届别',administrativeClass:'行政班'},ctx.options.seriesBy,'比较分组'))+
-        card('成绩分布山峦图 · '+name,scroll(ridge(ctx,cmp),'iv-ridge'),'<span>虚线 · 均值</span>')+
+    const split=ctx.options.facet??(cmp.groups.length>4||cmp.columns.length>20);
+    const mode=cmp.groups.length>1?chips('facet',{split:'分行',overlay:'叠加'},split?'split':'overlay'):'';
+    return card('群组趋势 · '+name,trend(ctx,cmp,true),'<div class="iv-tools">'+mode+select('seriesBy',{competitionClass:'竞赛班',grade:'考试时届别',administrativeClass:'行政班'},ctx.options.seriesBy,'比较分组')+'</div>')+
+        card('成绩分布山峦图 · '+name,scroll(ridge(ctx,cmp),'iv-ridge'))+
         card('考试统计摘要 · '+name,scroll(table(summaryHeaders,summaryRows(cmp,true))));
 }
 function scatter(ctx,mode){
@@ -432,7 +453,7 @@ function scatter(ctx,mode){
         const s=students[i],X=x(u),Y=y(v),group=s[o.group]||'待补',col=c[groups.indexOf(group)].color;
         let point=`<circle cx="${X}" cy="${Y}" fill="${col}" fill-opacity=".8" stroke="var(--camp-surface)" r="5.2"/>`;
         if(o.labels)point+=place(X,Y,shorten(s.name,5),34);
-        body+=link('student',s.id,s.name,point,'平均 T '+fmt(means[i].mean),group+' · '+means[i].n+' 场');
+        body+=link('student',s.id,s.name,point,'平均 T '+fmt(means[i].mean),group+' · '+means[i].n+' 场','iv-map-point',i?-1:0);
     }
     for(const [i,g] of c.entries()){
         const X=44+i%per*width,Y=h+16+Math.floor(i/per)*23;
@@ -447,7 +468,7 @@ function mapView(ctx){
 }
 function spark(rows){
     const x=i=>8+27*i,y=r=>Math.max(3,Math.min(39,21-(r.t-50)*.65));
-    return `<svg width="152" height="42" viewBox="0 0 152 42" style="color:var(--viz-0)">${line(0,21,152,21)}<polyline stroke="currentColor" fill="none" stroke-width="2" points="${rows.map((r,i)=>x(i)+','+y(r)).join(' ')}"/>${rows.map((r,i)=>link('exam',r.exam.id,r.exam.name,`<circle cx="${x(i)}" cy="${y(r)}" r="4" fill="currentColor"/>`,'T 值 '+fmt(r.t))).join('')}</svg>`;
+    return `<svg width="152" height="42" viewBox="0 0 152 42" class="iv-spark" style="color:var(--viz-0)">${line(0,21,152,21)}<polyline stroke="currentColor" fill="none" stroke-width="2" points="${rows.map((r,i)=>x(i)+','+y(r)).join(' ')}"/>${rows.map((r,i)=>link('exam',r.exam.id,r.exam.name,`<circle cx="${x(i)}" cy="${y(r)}" r="4" fill="currentColor"/>`,'T 值 '+fmt(r.t))).join('')}</svg>`;
 }
 function filteredSignals(ctx){
     return signals(ctx).filter(r=>ctx.options.signalType==='all'||r.tags.includes(ctx.options.signalType));
@@ -496,6 +517,7 @@ function refresh(ctx=current){
         if(point)first?.focus({preventScroll:true});
     }
     if(selectKey)host.querySelector('[data-iv-select="'+selectKey+'"]')?.focus({preventScroll:true});
+    if(trigger==='facet')host.querySelector('[data-iv=facet][aria-pressed=true]')?.focus({preventScroll:true});
     if(trigger==='tab')host.querySelector('.iv-tabs [aria-pressed=true]')?.focus({preventScroll:true});
     if(['active','names','labels'].includes(trigger))host.querySelector('[data-iv="'+trigger+'"]')?.focus({preventScroll:true});
 }
@@ -667,6 +689,8 @@ function choose(){
     update();dialog.showModal();
 }
 function eventClick(e){
+    const key=e.target.closest('[data-course]');
+    if(key)return focusCourse(key);
     const btn=e.target.closest('[data-iv]');if(!btn)return;
     const {iv,id}=btn.dataset;
     if(iv==='student')return Campus.student(id);
@@ -676,6 +700,7 @@ function eventClick(e){
     if(iv==='topics')return BioAnalysis.comparePapers(uniq(current.exams.filter(e=>e.paperState==='current').map(e=>e.paperKey)));
     if(iv==='pick')return choose();
     if(iv==='retry')return open();
+    if(iv==='facet')state.facet=id==='split';
     if(iv==='tab')state.tab=id;
     if(iv==='active')state.signalActive=!state.signalActive;
     if(iv==='names')state.showNames=!state.showNames;
@@ -705,6 +730,7 @@ async function open(args={},view=null){
             state.signalAnchor='custom';
         }
         state[key]=key==='minCount'?+e.target.value:e.target.value;
+        if(key==='seriesBy')delete state.facet;
         if(key==='minCount')recalculate();else refresh();
     };
     try{

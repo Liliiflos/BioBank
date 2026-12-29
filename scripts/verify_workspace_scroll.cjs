@@ -14,15 +14,22 @@ const lists = {
 
 async function enter(page, id) {
     const item = page.locator('#appNavigation [data-app-nav-target=' + id + ']');
+    // The roster retains its previous table while loading a fresh snapshot.
+    // Wait for the new wrapper before attaching wheel probes to its children.
+    const previousRoster = id === 'roster' ? await page.$('#rosterView .rp-wrap') : null;
     if (await item.isVisible()) await item.click();
     else {
         await page.click('#workspaceDropdownBtn');
         await page.click('#ws-btn-' + id);
     }
     await page.waitForSelector('#' + id + 'WorkspaceSection');
-    const ready = {dashboard:'#homeSubjects > *',bank:'#questionsList .bank-card-select',
+    if (previousRoster) {
+        await page.waitForFunction(old => !old.isConnected, previousRoster);
+        await previousRoster.dispose();
+    }
+    const ready = {dashboard:'#homeSubjects > :not(.md-subject-axis)',bank:'#questionsList .bank-card-select',
         originals:'#bioPapersList .archive-row',analysis:'#anRanking .an-rank',
-        paper:'#paperQuestionStream .paper-resource-card',stats:'#statsCalendarGrid > *'};
+        paper:'#paperQuestionStream .paper-resource-card',stats:'#statsCalendarGrid > *',roster:'#rosterView .rp-wrap'};
     if (ready[id]) await page.waitForSelector(ready[id]);
     await page.waitForTimeout(360);
     const overflow = await page.evaluate(id => ['#appContentShell > header','#'+id+'WorkspaceSection'].map(s => {
@@ -130,7 +137,21 @@ async function verifyStatsRefresh(page, section) {
         if(process.argv.includes('--proof')){
             await page.setViewportSize({width:1500,height:870});
             await enter(page,'paper');
-            await page.waitForSelector('.print-switch button');
+            // Short multiple-choice questions can fit twelve to a single sheet.
+            // Create a multi-page draft in browser memory, hydrate through the
+            // real API and leave the library's saved basket untouched.
+            const draftSize = await page.evaluate(async () => {
+                const response = await fetch('/api/questions?page=1&page_size=60&sort=desc');
+                if (!response.ok) throw Error('Fixture read failed: ' + response.status);
+                const {items} = await response.json();
+                const store = window.PaperStore;
+                store.cart = items.map(({id}) => ({id,score:2}));
+                store.streamPagination.selected.page = 1;
+                await window.switchPaperStreamTab('selected');
+                window.renderPaperCanvas();
+                return store.cart.length;
+            });
+            await page.waitForSelector('.print-switch button[data-view=print]');
             const position=()=>page.evaluate(()=>{
                 const sheet=document.getElementById('a4PaperPreviewSheet');
                 return [sheet.scrollTop, sheet.querySelector('.print-switch').getBoundingClientRect().top,
@@ -145,7 +166,7 @@ async function verifyStatsRefresh(page, section) {
                 },y);
                 await page.waitForTimeout(170);
                 const before=await position();
-                assert(Math.abs(before[0]-y)<1,'Use a fixture with at least 10 questions');
+                assert(Math.abs(before[0]-y)<1, 'Draft of '+draftSize+' questions scrolled to '+before[0]+' of '+y+' px');
                 const compare=async step=>{
                     const now=await position();
                     assert(before.every((v,i)=>Math.abs(v-now[i])<=1),step+' '+before+' -> '+now);
@@ -158,6 +179,7 @@ async function verifyStatsRefresh(page, section) {
                 await page.click('.print-switch button[data-view=edit]');
                 await page.waitForTimeout(200);
                 await compare('edit');
+                console.log('Preview round trip at '+y+' px passed with '+draftSize+' questions.');
             }
             console.log('Same toolbar, viewport, question list and sheet positions on four paper round trips.');
         }

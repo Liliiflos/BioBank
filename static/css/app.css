@@ -631,15 +631,15 @@ html.init-ws-paper #appNavPaper {
 
 /* Theme Classes definitions */
 .theme-obsidian {
-    --brand-50-rgb: 248, 250, 252;
-    --brand-100-rgb: 241, 245, 249;
-    --brand-200-rgb: 226, 232, 240;
-    --brand-500-rgb: 30, 41, 59;
-    --brand-600-rgb: 15, 23, 42;
-    --brand-700-rgb: 2, 6, 23;
-    --brand-900-rgb: 2, 6, 23;
-    --brand-rgb: 15, 23, 42;
-    --apple-shadow-glow: 0 0 20px rgba(15, 23, 42, 0.2);
+    --brand-50-rgb: 248, 248, 248;
+    --brand-100-rgb: 240, 240, 240;
+    --brand-200-rgb: 222, 222, 222;
+    --brand-500-rgb: 42, 42, 42;
+    --brand-600-rgb: 32, 32, 32;
+    --brand-700-rgb: 22, 22, 22;
+    --brand-900-rgb: 16, 16, 16;
+    --brand-rgb: 32, 32, 32;
+    --apple-shadow-glow: 0 0 20px rgba(32, 32, 32, 0.2);
 }
 
 .theme-violet {
@@ -725,9 +725,9 @@ html.init-ws-paper #appNavPaper {
 /* The selected hue belongs to the root. Use lighter tones for text and outlines
    and deeper tones for filled controls with white text. */
 :root.dark.theme-obsidian {
-    --brand-50-rgb: 41, 48, 59; --brand-100-rgb: 56, 64, 76;
-    --brand-200-rgb: 210, 220, 233; --brand-500-rgb: 182, 197, 219;
-    --brand-600-rgb: 83, 99, 124; --brand-700-rgb: 64, 79, 100;
+    --brand-50-rgb: 44, 44, 44; --brand-100-rgb: 61, 61, 61;
+    --brand-200-rgb: 218, 218, 218; --brand-500-rgb: 224, 224, 224;
+    --brand-600-rgb: 79, 79, 79; --brand-700-rgb: 62, 62, 62;
 }
 :root.dark.theme-violet {
     --brand-50-rgb: 41, 43, 62; --brand-100-rgb: 56, 55, 83;
@@ -2095,22 +2095,6 @@ button, a, input, select, textarea {
 
 .project-icon-box:hover {
     transform: none !important;
-}
-
-/* 7. Theme Dropdown Component Dark Mode Overrides */
-.dark #themeDropdownMenu {
-    background-color: var(--study-panel, #1b212b) !important;
-    border-color: rgba(255, 255, 255, 0.08) !important;
-    box-shadow: var(--apple-shadow-lg) !important;
-}
-
-.dark #themeDropdownMenu button {
-    color: #CBD5E1 !important;
-}
-
-.dark #themeDropdownMenu button:hover {
-    background-color: rgba(255, 255, 255, 0.05) !important;
-    color: #F1F5F9 !important;
 }
 
 /* Premium Paper Card subtle gradient overrides */

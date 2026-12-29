@@ -40,7 +40,7 @@
 #paperWorkspaceSection .paper-pane-layout i,#recordsWorkspaceSection .record-view i {font-size:20px}
 #appContentShell #paperWorkspaceSection.paper-studio {padding:16px;background:var(--pw-base)}
 #paperWorkspaceSection .paper-studio-frame {gap:16px}
-#appContentShell #paperWorkspaceSection :is(.paper-config-panel,.paper-command-bar,.paper-question-panel,.paper-preview-column,.paper-preview-heading) {
+#appContentShell #paperWorkspaceSection :is(.paper-config-panel,.paper-command-bar,.paper-question-panel,.paper-preview-column) {
     border:0;border-radius:20px;box-shadow:none;background:var(--pw-panel)
 }
 #appContentShell #paperWorkspaceSection .paper-command-bar {padding:12px 16px;gap:8px}
@@ -71,18 +71,162 @@
 #paperWorkspaceSection #paperQuestionStream .bio-usage {padding:0;min-height:28px}
 #paperWorkspaceSection #paperQuestionStream #paperQuestionStreamTop>div:first-child {background:none}
 #paperWorkspaceSection .paper-split-resizer-grip {height:64px;width:4px;border-radius:4px;background:var(--md-sys-color-outline-variant)}
-#appContentShell #paperWorkspaceSection .paper-preview-heading {padding:12px 20px 0;min-height:32px}
-#paperWorkspaceSection .paper-preview-heading strong {font-size:16px;line-height:24px;font-weight:600}
-#paperWorkspaceSection #a4PaperPreviewSheet {background:var(--pw-track)}
-#paperWorkspaceSection #paperCanvasSection .paper-preview-actions {padding:0;background:var(--pw-panel);margin-bottom:12px;border:0}
-#paperWorkspaceSection #paperCanvasSection .paper-preview-tools {padding:12px 16px 16px;border:none;background:var(--pw-panel);box-shadow:none;border-radius:0;gap:8px}
-#paperWorkspaceSection #paperCanvasSection .paper-layout-toolbar {gap:4px}
-#paperWorkspaceSection #paperCanvasSection .paper-layout-toolbar button {box-shadow:none;border-radius:24px;border:0;min-height:40px;font-weight:500}
-#paperWorkspaceSection #paperCanvasSection .paper-layout-toolbar button.glass-btn {color:var(--pw-action)!important;background:var(--pw-tone)!important}
-#paperWorkspaceSection #paperCanvasSection .paper-layout-toolbar button.glass-btn:enabled:hover {background:var(--pw-selected)!important}
-#paperWorkspaceSection #paperCanvasSection .paper-preview-tools button:disabled {color:var(--pw-sub)!important;background:var(--pw-tone)!important;opacity:.5}
-#paperWorkspaceSection #paperCanvasSection .print-switch [role=group] {padding:4px;border-radius:28px;background:var(--pw-panel)}
-#paperWorkspaceSection #paperCanvasSection .print-switch [role=group] button:not([aria-pressed=true]) {background:transparent}
+#paperWorkspaceSection #paperQuestionStreamTop:has(.paper-removal-bar) {position:sticky;top:0;z-index:8}
+#paperQuestionStream .paper-removal-bar {display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+#paperWorkspaceSection #paperQuestionStream .paper-resource-heading {max-width:100%;flex-shrink:1}
+#paperWorkspaceSection #paperQuestionStream .paper-resource-heading button.paper-resource-reorder {color:var(--pw-sub);border-radius:20px}
+#paperWorkspaceSection #paperQuestionStream .paper-resource-heading button.paper-resource-reorder:enabled:hover {background:var(--md-hover)}
+#paperWorkspaceSection #paperQuestionStream .paper-removal-bar button {padding-inline:8px;min-height:36px}
+#paperWorkspaceSection #paperQuestionStream .paper-removal-bar button:disabled {opacity:.48}
+#paperWorkspaceSection #paperQuestionStream .paper-removal-bar [data-remove-apply] {padding-inline:12px;min-width:84px}
+#paperWorkspaceSection #paperQuestionStream .paper-remove-check {
+    display:flex;align-items:center;justify-content:center;width:32px;height:36px;border-radius:20px;cursor:pointer
+}
+#paperWorkspaceSection #paperQuestionStream .paper-remove-check:hover {background:var(--md-hover)}
+#paperWorkspaceSection #paperQuestionStream .paper-remove-check input {width:18px;height:18px;accent-color:var(--pw-action)}
+#paperWorkspaceSection #paperQuestionStream .paper-resource-card:has([data-paper-mark]:checked) {
+    background:var(--pw-selected)!important;outline:2px solid var(--pw-action);outline-offset:-2px
+}
+#paperRemoveDialog {margin:auto;padding:24px;width:min(366px,100vw - 32px);border-radius:28px}
+#paperRemoveDialog h2 {font:500 20px/28px var(--md-font)}
+#paperRemoveDialog footer {display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:24px}
+#paperRemoveDialog button[value=remove].md-text {color:var(--md-sys-color-error)}
+#paperRemoveDialog button[value=remove].md-text:hover {background:var(--md-sys-color-error-container);color:var(--md-sys-color-on-error-container)}
+@media (prefers-reduced-motion:no-preference) {
+    #paperWorkspaceSection #paperQuestionStream .paper-resource-card:has([data-paper-mark]) {transition:background-color .15s var(--md-motion)}
+    #paperWorkspaceSection #paperQuestionStream .paper-remove-check input:checked {animation:bb-check .24s var(--md-bounce)}
+}
+
+/* The output row is part of the scroll area. Only the view switch stays
+   pinned while reading. Its footprint is shared by edit and print modes. */
+#appContentShell #paperWorkspaceSection #paperCanvasSection {padding:0;background:var(--pw-panel)}
+#paperWorkspaceSection #a4PaperPreviewSheet {
+    --paper-gutter:12px;
+    padding-inline:var(--paper-gutter);padding-top:0;
+    background:var(--pw-track);
+}
+#paperWorkspaceSection #a4PaperPreviewSheet :is(.paper-preview-actions,.print-switch) {
+    box-sizing:border-box;width:calc(100% + var(--paper-gutter)*2);max-width:none;
+    background:var(--pw-panel);color:var(--pw-text);padding-inline:16px;
+}
+#paperWorkspaceSection #paperCanvasSection .paper-preview-actions {padding-block:12px 0;border:0;margin:0}
+#paperWorkspaceSection #paperCanvasSection :is(.paper-preview-tools,.paper-preview-summary,.paper-layout-toolbar) {
+    display:flex;align-items:center;gap:8px;min-width:0;font:500 14px/20px var(--md-font)
+}
+#paperWorkspaceSection #paperCanvasSection .paper-preview-tools {justify-content:space-between;flex-wrap:wrap}
+#paperWorkspaceSection #paperCanvasSection .paper-preview-summary {flex:1 1 auto;flex-wrap:nowrap}
+#paperWorkspaceSection #paperCanvasSection .paper-preview-summary strong {font-size:16px;line-height:24px;font-weight:600;white-space:nowrap}
+#paperWorkspaceSection #paperCanvasSection .paper-preview-summary .paper-difficulty-meter {
+    display:flex;flex:1 1 64px;max-width:112px;height:10px;
+    gap:0;flex-wrap:nowrap;border-radius:8px;overflow:hidden;
+}
+#paperWorkspaceSection #paperCanvasSection .paper-preview-summary .paper-clear-action {
+    min-height:40px;width:40px;flex:none;padding:0;color:var(--pw-sub)
+}
+#paperWorkspaceSection #paperCanvasSection .paper-preview-summary .paper-clear-action:enabled:hover {
+    background:var(--md-sys-color-error-container);color:var(--md-sys-color-on-error-container)
+}
+#paperWorkspaceSection #paperCanvasSection .paper-layout-toolbar {margin-left:auto;flex:none;flex-wrap:nowrap}
+#paperWorkspaceSection #paperCanvasSection #paperExportToggle .fa-download {display:none}
+#paperWorkspaceSection #paperCanvasSection .paper-layout-toolbar button {
+    padding:0 16px;gap:6px;min-height:40px;white-space:nowrap;font:500 14px/20px var(--md-font);
+}
+#paperWorkspaceSection #paperCanvasSection .paper-layout-toolbar .md-text {padding-inline:10px}
+#paperWorkspaceSection #paperCanvasSection .paper-preview-actions i {font-size:19px;color:inherit}
+#paperWorkspaceSection #paperCanvasSection .paper-preview-actions button:disabled {
+    color:var(--pw-sub)!important;background:var(--pw-track)!important;opacity:.57;
+}
+#paperWorkspaceSection #paperCanvasSection .print-switch {
+    padding-block:8px 12px;margin:0 0 var(--paper-gutter);gap:12px;
+    justify-content:flex-start;flex-wrap:nowrap;min-height:60px;
+}
+#paperWorkspaceSection #a4PaperPreviewSheet :is(.paper-preview-actions,.print-switch) {
+    margin-inline:calc(-1 * var(--paper-gutter));
+}
+#paperWorkspaceSection #paperCanvasSection .print-switch [role=group] {margin-inline-end:auto}
+#paperWorkspaceSection #paperCanvasSection :is(.paper-explanations,.paper-answer-space) {
+    display:flex;align-items:center;gap:6px;white-space:nowrap;
+    font:500 14px/20px var(--md-font);color:var(--pw-sub);margin:0;padding:0;min-height:40px
+}
+#paperWorkspaceSection #paperCanvasSection .paper-explanations input {height:18px;width:18px}
+#paperWorkspaceSection #paperCanvasSection .paper-answer-space input {
+    padding:0 4px;min-height:36px;width:64px;border:1px solid var(--control-edge)!important;
+    border-radius:8px;text-align:center;color:var(--pw-text)!important;background:var(--pw-panel)!important;font:inherit
+}
+#paperWorkspaceSection #paperCanvasSection .print-paging {
+    border:0;border-radius:24px;padding:0;gap:4px;background:var(--pw-tone);font-size:14px;line-height:20px;
+}
+#paperWorkspaceSection #paperCanvasSection .print-paging button {
+    width:36px;min-height:40px;padding:0;border-radius:24px;color:var(--pw-sub);
+}
+#paperWorkspaceSection #paperCanvasSection .print-paging button:enabled:hover {background:var(--pw-selected);color:var(--pw-active)}
+#paperWorkspaceSection #paperCanvasSection .print-paging select {padding:0 4px;min-height:32px}
+#paperWorkspaceSection #paperCanvasSection .print-paging label {white-space:nowrap}
+#paperWorkspaceSection #paperCanvasSection .paper-selection-report {padding:12px 4px;font:400 14px/22px var(--md-font)}
+#paperWorkspaceSection #paperCanvasSection .paper-selection-report summary {font-weight:500;color:var(--pw-action)}
+#paperWorkspaceSection #paperCanvasSection .paper-selection-report p {white-space:pre-wrap;margin-block:8px}
+#paperWorkspaceSection #paperExportOptions {
+    position:fixed;inset:auto;margin:0;width:min(264px,100vw - 16px);padding:8px;
+    color:var(--pw-text);background:var(--md-sys-color-surface-container-high);
+    border:0;border-radius:16px;box-shadow:var(--md-shadow);overflow:auto;overscroll-behavior:contain;
+}
+#paperWorkspaceSection #paperExportOptions::backdrop {background:transparent}
+#paperWorkspaceSection #paperExportOptions :is(button,summary) {
+    display:flex;align-items:center;justify-content:flex-start;width:100%;gap:12px;padding:10px 12px;
+    font:500 14px/20px var(--md-font);min-height:44px;text-align:left;
+    color:var(--pw-text);background:transparent;border-radius:10px
+}
+#paperWorkspaceSection #paperExportOptions :is(button:enabled,summary):hover {background:var(--md-hover)}
+#paperWorkspaceSection #paperExportOptions details {margin-top:8px;padding-top:8px;border-top:1px solid var(--md-sys-color-outline-variant)}
+#paperWorkspaceSection #paperExportOptions details button {font-variant-numeric:tabular-nums;color:var(--pw-action)}
+#paperWorkspaceSection #paperExportOptions summary::after {
+    font:20px/1 "Material Symbols Outlined";content:"keyboard_arrow_down";margin-left:auto
+}
+#paperWorkspaceSection #paperExportOptions details[open] summary::after {rotate:180deg}
+#paperWorkspaceSection #paperExportOptions pre {font-size:13px;padding:12px;max-width:100%;background:var(--pw-tone);border-radius:10px}
+@media screen and (prefers-reduced-motion:no-preference) {
+    #paperWorkspaceSection #paperExportOptions[open] {animation:bb-menu .2s var(--md-enter);transform-origin:top right}
+    #paperExportToggle i,#paperWorkspaceSection #paperExportOptions summary::after {transition:rotate .2s var(--md-motion)}
+    #paperExportToggle[aria-expanded=true] i {rotate:180deg}
+    #paperWorkspaceSection #paperExportOptions details[open] button {animation:bb-in .17s var(--md-motion)}
+}
+@container paper-preview (max-width:660px) {
+    #paperWorkspaceSection #a4PaperPreviewSheet {--paper-gutter:8px}
+    #paperWorkspaceSection #a4PaperPreviewSheet :is(.paper-preview-actions,.print-switch) {padding-inline:10px}
+    #paperWorkspaceSection #paperCanvasSection :is(.paper-layout-toolbar,.paper-preview-summary,.print-switch) {gap:6px}
+    #paperWorkspaceSection #paperCanvasSection .paper-layout-toolbar .md-text span {display:none}
+    #paperWorkspaceSection #paperCanvasSection .paper-layout-toolbar button {padding-inline:12px}
+    #paperWorkspaceSection #paperCanvasSection .print-switch button[data-view] i {display:none}
+}
+@container paper-preview (max-width:530px) {
+    #paperWorkspaceSection #paperCanvasSection .paper-layout-toolbar .md-btn i {display:none}
+    #paperWorkspaceSection #paperCanvasSection .paper-layout-toolbar .md-btn span span {display:none}
+    #paperWorkspaceSection #paperCanvasSection .paper-preview-summary .paper-difficulty-meter {flex-basis:28px;max-width:76px}
+    #paperWorkspaceSection #paperCanvasSection .paper-preview-summary strong {font-size:14px}
+    #paperWorkspaceSection #paperCanvasSection .print-switch:not(.paper-empty-options) {display:grid;grid-template-columns:1fr auto;gap:6px}
+    #paperWorkspaceSection #paperCanvasSection .print-switch [role=group] {grid-column:1 / -1;width:100%}
+    #paperWorkspaceSection #paperCanvasSection .print-switch [role=group] button {flex:1}
+    #paperWorkspaceSection #paperCanvasSection .print-switch .print-paging {justify-self:end}
+}
+@container paper-preview (max-width:400px) {
+    #paperWorkspaceSection #paperCanvasSection :is(.paper-preview-tools,.paper-layout-toolbar,.paper-preview-summary) {gap:2px}
+    #paperWorkspaceSection #paperCanvasSection .paper-preview-summary .paper-difficulty-meter {display:none}
+    #paperWorkspaceSection #paperCanvasSection .paper-layout-toolbar button {padding-inline:8px;gap:4px}
+    #paperWorkspaceSection #paperCanvasSection .paper-preview-summary .paper-clear-action {width:32px}
+    #paperWorkspaceSection #paperCanvasSection :is(.paper-explanations,.paper-answer-space) {font-size:13px;gap:4px}
+    #paperWorkspaceSection #paperCanvasSection .paper-answer-space input {width:52px}
+    #paperWorkspaceSection #paperCanvasSection .print-paging {gap:0}
+    #paperWorkspaceSection #paperCanvasSection .print-paging button {width:32px}
+}
+@container paper-preview (max-width:340px) {
+    #paperWorkspaceSection #paperCanvasSection #paperExportToggle :is(.fa-chevron-down,span) {display:none}
+    #paperWorkspaceSection #paperCanvasSection #paperExportToggle .fa-download,
+    #paperWorkspaceSection #paperCanvasSection .paper-layout-toolbar .md-btn i {display:inline-block}
+    #paperWorkspaceSection #paperCanvasSection .paper-layout-toolbar .md-btn span {display:none}
+    #paperWorkspaceSection #paperCanvasSection .paper-layout-toolbar .md-text {padding-inline:6px}
+    #paperWorkspaceSection #a4PaperPreviewSheet :is(.paper-preview-actions,.print-switch) {padding-inline:6px}
+}
+@media print { #paperWorkspaceSection #paperCanvasSection .print-switch {display:none} }
 @media (min-width:961px) {
     #appContentShell #paperWorkspaceSection .paper-studio-frame .paper-mobile-switch {display:none}
     #paperWorkspaceSection .paper-studio-body {grid-template-columns:minmax(300px,var(--paper-library-track)) 16px minmax(340px,var(--paper-preview-track))}
@@ -92,6 +236,10 @@
     #paperWorkspaceSection .paper-studio-body[data-layout=preview] .paper-library-column {display:none}
     #paperWorkspaceSection .paper-studio-body[data-layout=questions] #paperQuestionStream>div {max-width:1040px;margin-inline:auto}
 }
+@media (max-width:430px) {
+    #paperWorkspaceSection #paperQuestionStream .paper-removal-bar button {padding-inline:4px;font-size:13px}
+    #paperWorkspaceSection #paperQuestionStream .paper-removal-bar [data-remove-apply] {min-width:78px;padding-inline:6px}
+}
 @media (max-width:960px) {
     #appContentShell #paperWorkspaceSection.paper-studio {padding:8px}
     #paperWorkspaceSection .paper-studio-frame {gap:8px}
@@ -99,7 +247,6 @@
     #appContentShell #paperWorkspaceSection .paper-command-bar {padding:8px}
     #paperWorkspaceSection #paperQuestionStream {padding-inline:8px}
     #paperWorkspaceSection #paperQuestionStream .paper-resource-card {padding:12px}
-    #paperWorkspaceSection #paperCanvasSection .paper-preview-tools {padding:8px}
 }
 
 /* Coverage: criteria, linked breakdown and comparisons */
@@ -125,7 +272,7 @@
 #anKpis .an-kpi .an-share-track {position:absolute;display:block;inset:auto 16px 6px;height:4px;border-radius:4px;background:var(--pw-track);margin:0}
 .an-share-track::before {content:'';display:block;height:100%;border-radius:inherit;width:var(--share);background:var(--pw-action)}
 #analysisWorkspaceSection #anGraphs {gap:16px;margin-bottom:16px}
-#anGraphs .an-scope {gap:8px}
+:is(#anGraphs,.ot-analysis) .an-scope {gap:8px}
 #anGraphs #anFocusTitle {flex:0 1 auto;min-width:48px}
 #anGraphs #anFocusQuestions {flex:none;font-size:13px;padding:8px 12px;border-radius:24px;background:var(--pw-hover);color:var(--pw-action);margin-right:auto}
 #anGraphs #anFocusQuestions:hover {background:var(--pw-selected)}
@@ -133,33 +280,33 @@
 #anRanking {overscroll-behavior:auto}
 #anRanking .an-rank {border-radius:12px;min-height:40px;font-size:14px;box-shadow:none}
 #anRanking .an-rank[aria-pressed=true] {background:var(--pw-hover)}
-#anGraphs .an-plot {background:none;min-width:max(268px,calc(12px * var(--series-length)))}
-#anGraphs .an-point {padding:0;border:none;box-shadow:none;min-width:0}
-#anGraphs .an-point strong {text-shadow:none;background:none;line-height:16px;top:-24px;width:auto;min-width:44px;left:50%;transform:translateX(-50%);white-space:nowrap}
-#anGraphs .an-plot line {stroke:var(--md-sys-color-outline-variant);stroke-dasharray:4 4;stroke-width:1}
-#anGraphs .an-plot .an-point:is(:hover,:focus-visible)::before {background:var(--pw-action);border-color:var(--pw-panel);outline:2px solid var(--pw-action)}
-#anGraphs .an-ring {display:grid;place-items:center;outline-offset:4px;padding:0;border:0;background:none;box-shadow:none}
-#anGraphs .an-ring::before {display:none}
+:is(#anGraphs,.ot-analysis) .an-plot {background:none;min-width:max(268px,calc(12px * var(--series-length)))}
+:is(#anGraphs,.ot-analysis) .an-point {padding:0;border:none;box-shadow:none;min-width:0}
+:is(#anGraphs,.ot-analysis) .an-point strong {text-shadow:none;background:none;line-height:16px;top:-24px;width:auto;min-width:44px;left:50%;transform:translateX(-50%);white-space:nowrap}
+:is(#anGraphs,.ot-analysis) .an-plot line {stroke:var(--md-sys-color-outline-variant);stroke-dasharray:4 4;stroke-width:1}
+:is(#anGraphs,.ot-analysis) .an-plot .an-point:is(:hover,:focus-visible)::before {background:var(--pw-action);border-color:var(--pw-panel);outline:2px solid var(--pw-action)}
+:is(#anGraphs,.ot-analysis) .an-ring {display:grid;place-items:center;outline-offset:4px;padding:0;border:0;background:none;box-shadow:none}
+:is(#anGraphs,.ot-analysis) .an-ring::before {display:none}
 .an-ring svg {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .an-ring circle {stroke-width:12;pointer-events:visibleStroke;transition:stroke-width .16s ease-out,opacity .16s ease-out}
 .an-ring circle[data-emphasis=false] {opacity:.45}
 .an-ring circle[data-emphasis=true] {stroke-width:15}
 .an-ring :is(strong,span) {max-width:100%;text-align:center;pointer-events:none}
 .an-ring span {width:10ch;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
-#anGraphs .an-key[data-emphasis=true] {background:var(--pw-hover)}
-#anGraphs .an-key {border-radius:8px;min-height:40px;font-size:14px}
+:is(#anGraphs,.ot-analysis) .an-key[data-emphasis=true] {background:var(--pw-hover)}
+:is(#anGraphs,.ot-analysis) .an-key {border-radius:8px;min-height:40px;font-size:14px}
 #analysisWorkspaceSection #anDimensions {gap:4px;background:none}
 #analysisWorkspaceSection #anDimensions button {min-height:36px}
 @container report (max-width:1020px) {
     #analysisWorkspaceSection #anKpis .an-kpi {padding:8px 8px 16px}
     #anKpis .an-kpi span:nth-child(3) {display:block;margin:0}
     #anKpis .an-kpi .an-share-track {inset-inline:8px}
-    #anGraphs .an-scope {flex-wrap:wrap}
+    :is(#anGraphs,.ot-analysis) .an-scope {flex-wrap:wrap}
 }
 @container report (max-width:520px) {
     #analysisWorkspaceSection #anKpis .an-kpi {padding-inline:4px}
     #anRanking .an-rank {font-size:13px;padding-inline:4px}
-    #anGraphs .an-key {font-size:13px}
+    :is(#anGraphs,.ot-analysis) .an-key {font-size:13px}
     #analysisWorkspaceSection #anModes button {padding-inline:12px}
     #analysisWorkspaceSection #anDimensions {flex-wrap:nowrap;overflow:auto}
     #analysisWorkspaceSection #anDimensions button {flex:none}
@@ -206,13 +353,6 @@
     #savedPapersListContainer .saved-paper-card-heading h4 {white-space:normal;overflow-wrap:anywhere}
     #analysisWorkspaceSection .analysis-title {display:flex;flex-flow:row wrap;align-items:center;justify-content:space-between}
     #analysisWorkspaceSection #campAnalysisActions {width:auto;flex:1}
-    #paperWorkspaceSection #a4PaperPreviewSheet .paper-preview-summary {justify-content:flex-start;gap:8px}
-    #paperWorkspaceSection #a4PaperPreviewSheet .paper-preview-summary .paper-quick-preview {margin-left:auto}
-    #paperWorkspaceSection #a4PaperPreviewSheet .paper-preview-summary .paper-answer-space {margin-left:0}
-}
-@media (max-width:400px) {
-    #paperWorkspaceSection #a4PaperPreviewSheet .paper-preview-summary .paper-explanations {order:2;flex:1 1 40%}
-    #paperWorkspaceSection #a4PaperPreviewSheet .paper-preview-summary :is(.paper-quick-preview,.paper-clear-action) {order:3}
 }
 #autoPaperDialog {border:0;border-radius:28px;background:var(--md-sys-color-surface-container-high);box-shadow:none}
 #autoPaperDialog::backdrop {background:rgb(0 0 0/.34);backdrop-filter:none}

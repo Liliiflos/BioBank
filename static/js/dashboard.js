@@ -46,7 +46,7 @@
         return response.json();
     }
     function subjects(items, counts, total) {
-        const max = Math.max(1, ...Object.values(counts));
+        const peak = Math.max(1,...Object.values(counts));
         const panel=el('homeSubjects').closest('section');
         panel.classList.toggle('md-empty-library', total===0);
         panel.querySelector('h2').textContent = total===0 ? '添加试题' : '主考学科分布';
@@ -73,7 +73,17 @@
         const modes = document.querySelectorAll('.md-subjects [data-metric]');
         function plot(mode) {
             for(const b of modes) b.setAttribute('aria-pressed', String(mode===b.dataset.metric));
-            el('homeSubjects').replaceChildren(...bySize.map(subject => {
+            const maxValue = mode==='count' ? peak : peak*100/total;
+            const step = Math.pow(10,Math.floor(Math.log10(maxValue)));
+            const top = Math.ceil(maxValue / step * 2) * step / 2;
+            const max = mode==='count' ? top : top*total/100;
+            const axis = make('div');
+            axis.className='md-subject-axis';
+            axis.setAttribute('aria-hidden','true');
+            const ticks=make('div');
+            for(const n of [0,0.5,1]) ticks.append(make('span', (n*top).toLocaleString('zh-Hans',{maximumFractionDigits:2})+(mode==='ratio'?'%':'')));
+            axis.append(ticks);
+            el('homeSubjects').replaceChildren(axis,...bySize.map(subject => {
                 const count = counts[subject.id] || 0;
                 const number = count.toLocaleString('zh-Hans');
                 const percent = total ? (100*count/total).toFixed(1)+'%' : '—';

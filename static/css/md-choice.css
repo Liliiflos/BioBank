@@ -1,0 +1,94 @@
+/* Preserve native labels, keyboard navigation, validation and form values.
+   Printing and high contrast use the platform widgets. */
+@media screen and (forced-colors:none) {
+    html body :is(#appContentShell,dialog,[role=dialog])
+    input:is([type=checkbox],[type=radio]):not([role=switch],[hidden],[aria-hidden=true],.hidden,.sr-only,.zoom *,#settingsWorkspaceSection *) {
+        --choice-size:20px;
+        --choice-ink:var(--md-sys-color-on-surface-variant);
+        --choice-mark:var(--md-sys-color-on-primary);
+        --choice-fill:transparent;
+        --choice-state:var(--md-sys-color-primary);
+        --choice-shape:3px;
+        --choice-amount:0;
+        appearance:none!important;
+        position:relative;
+        box-sizing:border-box;
+        flex:none!important;
+        width:var(--choice-size)!important;
+        height:var(--choice-size)!important;
+        min-width:var(--choice-size)!important;
+        min-height:var(--choice-size)!important;
+        padding:0!important;
+        vertical-align:middle;
+        border-radius:var(--choice-shape)!important;
+        border:2px solid var(--choice-ink)!important;
+        background:var(--choice-fill)!important;
+        box-shadow:none!important;
+        /* Only the mark moves. This also replaces older whole-box keyframes. */
+        animation:none!important;
+        transition:none;
+        &:is(.mb-kp-tree-checkbox,.mb-kp-check *,#paperWorkspaceSection *,#anAvailable *,#bioImportForm *) {
+            --choice-size:18px;
+        }
+        &::before,&::after {
+            content:"";
+            position:absolute;
+            pointer-events:none;
+        }
+        &::before {
+            inset:-10px;
+            border-radius:50%;
+            background:var(--choice-state);
+            opacity:0;
+            scale:.7;
+        }
+        &::after {
+            inset:0;
+            background:var(--choice-mark);
+            clip-path:polygon(6% 51%,16% 41%,39% 63%,84% 16%,94% 26%,39% 83%);
+            scale:var(--choice-amount);
+        }
+        &[type=checkbox]:is(:checked,:indeterminate) {
+            --choice-fill:var(--choice-state);
+            --choice-ink:var(--choice-state);
+            --choice-amount:1;
+        }
+        &[type=checkbox]:indeterminate::after {
+            clip-path:polygon(13% 43%,50% 43%,87% 43%,87% 57%,50% 57%,13% 57%);
+        }
+        &[type=radio] {
+            --choice-shape:50%;
+            --choice-mark:var(--choice-state);
+            &:checked {--choice-amount:1;--choice-ink:var(--choice-state)}
+            &::after {inset:3px;clip-path:none;border-radius:50%}
+        }
+        &:enabled:is(:hover,label:hover > input) {--choice-ink:var(--choice-state)}
+        &:enabled:is(:hover,label:hover > input)::before {opacity:.08;scale:1}
+        &:enabled:active::before {opacity:.16;scale:1.06}
+        &:enabled:active::after {scale:calc(var(--choice-amount) * .78)}
+        &:focus-visible {
+            outline:3px solid var(--choice-state)!important;
+            outline-offset:3px!important;
+        }
+        &:disabled {
+            --choice-state:var(--md-sys-color-on-surface);
+            --choice-ink:var(--choice-state);
+            opacity:.38;
+            cursor:default;
+        }
+        &:disabled[type=checkbox] {--choice-mark:var(--md-sys-color-surface)}
+        @media (prefers-reduced-motion:no-preference) {
+            transition:background-color .16s var(--md-motion),border-color .16s var(--md-motion);
+            &::before {transition:opacity .15s var(--md-motion),scale .18s var(--md-motion)}
+            &::after {transition:scale .2s var(--md-bounce),clip-path .16s var(--md-motion)}
+        }
+    }
+    :is(#bankPageSelection,.archive-check,.bank-card-select):has(:disabled) {opacity:1}
+}
+@media screen and (forced-colors:active) {
+    body input:is([type=checkbox],[type=radio]):not([role=switch],#settingsWorkspaceSection *) {
+        appearance:auto!important;
+        forced-color-adjust:auto;
+        animation:none!important;
+    }
+}

@@ -11,12 +11,14 @@
     
     <link rel="preload" href="/static/lib/noto-math/NotoSansMath-Regular.ttf" as="font" type="font/ttf" crossorigin>
     <script src="/static/js/preferences.js"></script>
+    <script src="/static/lib/material/hct.min.js"></script>
+    <script src="/static/js/color-system.js"></script>
     <script>
         // Prevent theme and workspace flash
         (function() {
             const savedTheme = BioPreferences.getItem('theme-color') || 'emerald';
             const savedDarkMode = BioPreferences.getItem('dark-mode') === 'true';
-            document.documentElement.classList.add(`theme-${savedTheme}`);
+            BioColor.apply(savedTheme);
             if (savedDarkMode) {
                 document.documentElement.classList.add('dark');
             }
@@ -71,6 +73,11 @@
     <link rel="stylesheet" href="/static/css/md-editor.css">
     <link rel="stylesheet" href="/static/css/md-layout.css">
     <link rel="stylesheet" href="/static/css/md-topics.css">
+    <link rel="stylesheet" href="/static/css/md-collections.css">
+    <link rel="stylesheet" href="/static/css/md-charts.css">
+    <link rel="stylesheet" href="/static/css/md-reports.css">
+    <link rel="stylesheet" href="/static/css/md-choice.css">
+    <link rel="stylesheet" href="/static/css/md-palette.css">
     <link rel="stylesheet" href="/static/css/md-motion.css">
 </head>
 <body class="h-screen overflow-hidden text-slate-800 font-sans antialiased flex">
@@ -195,35 +202,38 @@
                     </button>
                     <!-- Dropdown Menu -->
                     <div id="themeDropdownMenu" role="menu" inert class="glass-dropdown absolute left-0 mt-2.5 w-36 py-1.5 rounded-2xl border border-slate-200/70 bg-white/95 backdrop-blur-xl shadow-xl transition-all duration-200 scale-90 opacity-0 pointer-events-none origin-top-left z-50">
-                        <button onclick="selectTheme('obsidian')" class="glass-dropdown-item w-full px-3.5 py-2 text-xs text-left flex items-center space-x-2 rounded-xl">
-                            <span class="w-2.5 h-2.5 rounded-full bg-[#0f172a] shrink-0 border border-slate-400/40"></span>
+                        <button onclick="selectTheme('obsidian')" type="button">
+                            <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-slate-400/40"></span>
                             <span>曜石黑</span>
                             <i class="fa-solid fa-check text-[9px] text-brand-600 dark:text-brand-500 ml-auto hidden" id="check-obsidian"></i>
                         </button>
-                        <button onclick="selectTheme('violet')" class="glass-dropdown-item w-full px-3.5 py-2 text-xs text-left flex items-center space-x-2 rounded-xl">
+                        <button onclick="selectTheme('violet')" type="button">
                             <span class="w-2.5 h-2.5 rounded-full bg-[#8b5cf6] shrink-0"></span>
                             <span>罗兰紫</span>
                             <i class="fa-solid fa-check text-[9px] text-brand-600 dark:text-brand-500 ml-auto hidden" id="check-violet"></i>
                         </button>
-                        <button onclick="selectTheme('ocean')" class="glass-dropdown-item w-full px-3.5 py-2 text-xs text-left flex items-center space-x-2 rounded-xl">
+                        <button onclick="selectTheme('ocean')" type="button">
                             <span class="w-2.5 h-2.5 rounded-full bg-[#0ea5e9] shrink-0"></span>
                             <span>深海蓝</span>
                             <i class="fa-solid fa-check text-[9px] text-brand-600 dark:text-brand-500 ml-auto hidden" id="check-ocean"></i>
                         </button>
-                        <button onclick="selectTheme('emerald')" class="glass-dropdown-item w-full px-3.5 py-2 text-xs text-left flex items-center space-x-2 rounded-xl">
+                        <button onclick="selectTheme('emerald')" type="button">
                             <span class="w-2.5 h-2.5 rounded-full bg-[#10b981] shrink-0"></span>
                             <span>翡翠绿</span>
                             <i class="fa-solid fa-check text-[9px] text-brand-600 dark:text-brand-500 ml-auto hidden" id="check-emerald"></i>
                         </button>
-                        <button onclick="selectTheme('amber')" class="glass-dropdown-item w-full px-3.5 py-2 text-xs text-left flex items-center space-x-2 rounded-xl">
+                        <button onclick="selectTheme('amber')" type="button">
                             <span class="w-2.5 h-2.5 rounded-full bg-[#f59e0b] shrink-0"></span>
                             <span>琥珀橙</span>
                             <i class="fa-solid fa-check text-[9px] text-brand-600 dark:text-brand-500 ml-auto hidden" id="check-amber"></i>
                         </button>
-                        <button onclick="selectTheme('crimson')" class="glass-dropdown-item w-full px-3.5 py-2 text-xs text-left flex items-center space-x-2 rounded-xl">
+                        <button onclick="selectTheme('crimson')" type="button">
                             <span class="w-2.5 h-2.5 rounded-full bg-[#f43f5e] shrink-0"></span>
                             <span>玫瑰红</span>
                             <i class="fa-solid fa-check text-[9px] text-brand-600 dark:text-brand-500 ml-auto hidden" id="check-crimson"></i>
+                        </button>
+                        <button type="button" id="paletteCustom" onclick="selectTheme('custom')" aria-haspopup="dialog">
+                            <span class="custom-swatch"></span>自定义配色<i class="fa-solid fa-check hidden" id="check-custom"></i>
                         </button>
                     </div>
                 </div>
@@ -466,7 +476,7 @@
             <div id="bankSelectionBar" role="group" aria-label="批量管理试题" hidden>
                 <strong id="bankSelectedCount" aria-live="polite"></strong>
                 <button id="bankSelectResults" type="button">全选结果</button>
-                <button id="bankClearSelected" type="button">取消全选</button>
+                <button id="bankClearSelected" type="button">取消选择</button>
                 <button type="button" onclick="ExportCenter.open('bank')"><i class="fa-solid fa-file-export" aria-hidden="true"></i> 导出所选</button>
                 <button id="bankDeleteSelected" class="bank-remove" type="button"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> 删除所选</button>
             </div>
@@ -802,6 +812,7 @@
                 <section class="analysis-chooser studio-panel">
                     <div class="an-summary"><strong id="anSelectedCount">已选 0 份</strong>
                         <button type="button" class="studio-link" id="anExpandSelection" aria-controls="anSelected" aria-expanded="false" hidden>展开全部</button>
+                        <button id="anClear" class="studio-link" type="button">取消选择</button>
                         <button id="anChoose" type="button" class="studio-link" aria-expanded="false" aria-controls="anPicker">选择试卷</button>
                     </div>
                     <div id="anSelected"></div>
@@ -809,7 +820,6 @@
                         <div class="an-actions">
                             <input id="anSearch" type="search" placeholder="卷名或年份" aria-label="搜索试卷">
                             <button id="anOriginals" type="button">选择最近 30 份原卷</button>
-                            <button id="anClear" type="button">清空</button>
                             <button id="anDone" type="button" class="studio-primary">完成</button>
                         </div>
                         <div id="anAvailable"></div>
@@ -928,12 +938,6 @@
 
                     <!-- Right: live paper preview and existing management actions -->
                     <aside class="paper-preview-column" aria-label="试卷预览与导出">
-                        <div class="paper-panel-heading paper-preview-heading">
-                            <div>
-                                <strong><i class="fa-solid fa-file-lines" aria-hidden="true"></i> 试卷预览</strong>
-
-                            </div>
-                        </div>
                         <div class="flex-1 flex flex-col overflow-hidden" id="paperCanvasSection">
                             <!-- Rendered by paper.js -->
                         </div>
@@ -1035,7 +1039,7 @@
                             <div class="mb-transfer-toolbar">
                                 <div class="mb-transfer-view-tabs" role="group" aria-label="试题列表视图"><button type="button" id="libraryExportResultsViewBtn" class="glass-btn" aria-pressed="true" onclick="setLibraryExportView('results')">筛选结果</button><button type="button" id="libraryExportSelectedViewBtn" class="glass-btn" aria-pressed="false" onclick="setLibraryExportView('selected')">已选 (0)</button></div>
                                 <span id="libraryExportCount" class="mb-transfer-count" role="status" aria-live="polite">已选 0 题</span>
-                                <div class="mb-transfer-selection-tools"><button type="button" id="libraryExportSelectPageBtn" class="glass-btn" onclick="selectLibraryExportPage()">全选本页</button><button type="button" id="libraryExportSelectAllBtn" class="glass-btn" onclick="selectAllLibraryExportResults()">全选结果</button><button type="button" id="libraryExportClearBtn" class="glass-btn" onclick="clearLibraryExportSelection()">取消全选</button></div>
+                                <div class="mb-transfer-selection-tools"><button type="button" id="libraryExportSelectPageBtn" class="glass-btn" onclick="selectLibraryExportPage()">全选本页</button><button type="button" id="libraryExportSelectAllBtn" class="glass-btn" onclick="selectAllLibraryExportResults()">全选结果</button><button type="button" id="libraryExportClearBtn" class="glass-btn" onclick="clearLibraryExportSelection()">取消选择</button></div>
                             </div>
                             <p id="libraryExportListMessage" class="mb-transfer-list-message" role="status" aria-live="polite">正在读取试题…</p>
                             <div id="libraryExportMissing" hidden class="mb-transfer-missing" role="alert"><span id="libraryExportMissingText"></span><button type="button" class="glass-btn" onclick="removeMissingLibraryExportQuestions()">移除失效试题</button></div>
@@ -1095,6 +1099,10 @@
                         <button id="settingsNightMode" type="button" onclick="toggleDarkMode()" aria-pressed="false">夜间模式</button>
                     </div>
                     <div id="settingsThemes" role="group" aria-label="选择主题色"></div>
+                    <button type="button" id="settingsCustom" aria-haspopup="dialog" onclick="BioPalette.open()">
+                        <span class="custom-swatch"></span>自定义配色 <span id="settingsSeed"></span>
+                        <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                    </button>
                 </section>
                 <section class="storage-card">
                     <div class="storage-heading"><h2><i class="fa-solid fa-database"></i> 数据管理</h2></div>
@@ -1104,7 +1112,7 @@
                     </div>
                     <div id="storageExportStatus" role="status"></div>
                 </section>
-                <section id="githubUpdates" data-ui-version="4.0.2" class="storage-card" aria-labelledby="githubUpdateTitle">
+                <section id="githubUpdates" data-ui-version="4.0.3" class="storage-card" aria-labelledby="githubUpdateTitle">
                     <div class="storage-heading">
                         <h2 id="githubUpdateTitle"><i class="fa-brands fa-github" aria-hidden="true"></i> GitHub 更新</h2>
                         <button id="githubUpdateCheck" type="button" class="primary">检查更新</button>
@@ -1297,6 +1305,8 @@
                     <div class="bio-batch-heading">
                         <strong id="bioImportCount"></strong>
                         <label><input type="checkbox" id="bioImportAll">全选</label>
+                        <button type="button" id="bioImportUnselect" hidden>取消选择</button>
+                        <button type="button" id="bioImportRemove" hidden>移出所选</button>
                         <button type="button" id="bioImportClear">清空列表</button>
                     </div>
                     <ol id="bioImportRows" aria-label="试卷文件列表"></ol>
@@ -1381,7 +1391,7 @@
                 <p id="bioPapersStatus" role="status" aria-live="polite"></p>
                 <div id="archiveSelectionBar" hidden>
                     <strong id="archiveSelectedCount" role="status" aria-live="polite"></strong>
-                    <button type="button" id="archiveClearSelected">取消全选</button>
+                    <button type="button" id="archiveClearSelected">取消选择</button>
                     <button type="button" onclick="ExportCenter.open('originals')"><i class="fa-solid fa-file-export" aria-hidden="true"></i> 导出所选</button>
                     <button type="button" id="archiveAnalyzeSelected"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> 分析所选</button>
                     <button type="button" id="archiveDeleteSelected" class="bank-remove"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> 删除所选原卷</button>
@@ -1545,6 +1555,7 @@
     <script src="/static/js/campus.js"></script>
     <script src="/static/js/review-layout.js"></script>
     <script src="/static/js/review-desk.js"></script>
+    <script src="/static/js/student-charts.js"></script>
     <script src="/static/js/gradebook.js"></script>
     <script src="/static/js/roster.js"></script>
     <script src="/static/lib/fflate/index.js"></script>
@@ -1553,6 +1564,7 @@
     <script src="/static/js/data-location.js"></script>
     <script src="/static/js/github-updates.js"></script>
     <script src="/static/js/visual-theme.js"></script>
+    <script src="/static/js/palette.js"></script>
     <script src="/static/js/study-export.js"></script>
     <script src="/static/js/md-motion.js"></script>
     <script src="/static/js/workspace.js"></script>

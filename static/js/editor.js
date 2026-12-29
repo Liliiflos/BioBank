@@ -2307,8 +2307,13 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     const drill=document.createElement('button');
                     drill.type='button';
                     drill.textContent=name;
-                    drill.title='查看'+name+'试题';
-                    drill.setAttribute('aria-label',drill.title+'，'+count+' 题');
+                    const title='查看'+name+'试题';
+                    row.classList.add('level-'+level);
+                    row.dataset.viz=name;
+                    row.dataset.stat=count.toLocaleString('zh-Hans')+' 题 · '+percent.toFixed(1)+'%';
+                    drill.dataset.viz=name;
+                    drill.dataset.stat=row.dataset.stat;
+                    drill.setAttribute('aria-label',title+'，'+row.dataset.stat);
                     drill.onclick=()=>{
                         selectWorkspace('bank','题目管理');
                         clearBankFilters({},'',level);
@@ -2364,8 +2369,9 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             const dailyAdds = (globalStatsData && globalStatsData.daily_adds) ? globalStatsData.daily_adds : {};
             
             const prefix = year+'-'+String(month).padStart(2,'0')+'-';
-            const monthCount = Object.entries(dailyAdds).reduce((total,[date,count]) => total+(date.startsWith(prefix)?Number(count):0),0);
-            document.getElementById('mdMonthly').textContent = '当月入库 '+monthCount.toLocaleString('zh-Hans')+' 题';
+            const days = Object.entries(dailyAdds).filter(([date,n])=>date.startsWith(prefix) && n>0);
+            const monthCount = days.reduce((total,[,count]) => total+Number(count),0);
+            document.getElementById('mdMonthly').textContent = '当月入库 '+monthCount.toLocaleString('zh-Hans')+' 题'+(days.length?' · '+days.length+' 天':'');
             const latest = Object.keys(dailyAdds).filter(d=>dailyAdds[d]>0).sort().at(-1);
             const jump = document.getElementById('mdLatest');
             jump.hidden = !latest;
@@ -2395,11 +2401,12 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     dayCell.className = 'p-1 rounded-lg flex flex-col justify-between items-center cursor-help select-none';
                     dayCell.tabIndex=0;
                     dayCell.dataset.viz=dateStr;
-                    dayCell.dataset.stat='录入 '+count+' 题';
+                    dayCell.dataset.stat='录入 '+count.toLocaleString('zh-Hans')+' 题';
+                    dayCell.setAttribute('aria-label',dateStr+'，'+dayCell.dataset.stat);
                     dayCell.style.cssText=VisualTheme.heatStyle(.54+.46*Math.sqrt(count/peak));
                     dayCell.innerHTML = `
                         <span class="font-bold">${day}</span>
-                        <span class="font-semibold">+${count}</span>
+                        <span class="font-semibold">+${count.toLocaleString('zh-Hans')}</span>
                     `;
                 } else {
                     dayCell.className = `p-1 bg-white dark:bg-slate-900/50 border border-slate-200/40 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 rounded-lg flex flex-col justify-start items-center transition-all select-none ${isToday ? 'ring-2 ring-brand-500 border-brand-200 dark:ring-brand-500' : ''}`;

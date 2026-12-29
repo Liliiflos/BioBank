@@ -1,0 +1,100 @@
+/* The paper selector and selection actions share one toolbar. */
+.collection-bar,.collection-actions,.collection-actions label,.collection-pick {
+    display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+}
+#recordsWorkspaceSection .collection-bar {
+    padding:16px 16px 0;justify-content:space-between;flex:none;
+}
+#recordsWorkspaceSection #retRecordTabs {overflow:visible}
+#retRecordTabs>button span {font:inherit;color:inherit;font-variant-numeric:tabular-nums}
+.collection-actions,.collection-pick {
+    min-height:40px;color:var(--md-sys-color-on-surface);font:500 14px/20px var(--md-font);
+}
+.collection-pick,.collection-actions label {cursor:pointer;min-height:36px;padding:0 6px}
+#appContentShell .collection-actions label {display:flex;align-items:center;flex-direction:row;flex-wrap:nowrap;gap:8px;width:auto;white-space:nowrap}
+.collection-pick {margin-inline-start:-6px}
+.collection-actions [role=status] {color:var(--md-sys-color-primary);font-variant-numeric:tabular-nums}
+.collection-actions input[type=checkbox],.collection-pick input[type=checkbox] {
+    accent-color:var(--md-sys-color-primary);cursor:pointer;margin:0;width:18px;height:18px;
+}
+#appContentShell .collection-actions[hidden],#appContentShell .collection-actions [hidden],
+.records-list-panel.ret-browsing #savedSelection,.records-list-panel:not(.ret-browsing) #retSelection {display:none!important}
+#retPaperActions {margin-inline-start:auto}
+#appContentShell .collection-actions .collection-remove,#appContentShell #retRecords .collection-remove {
+    color:var(--md-sys-color-error);background:transparent;
+}
+#appContentShell #retRecords .collection-remove {padding:8px;min-width:40px}
+#appContentShell :is(.collection-actions,#retRecords) .collection-remove:hover:enabled {
+    color:var(--md-sys-color-on-error-container);background:var(--md-sys-color-error-container);
+}
+#appContentShell #retRecords .records-list-container {padding:8px 16px 16px;background:var(--pw-panel)}
+#appContentShell #retRecords .ret-card-filters {padding:16px}
+#appContentShell #recordsWorkspaceSection .records-filters.workspace-command-bar {flex:none}
+#appContentShell #retRecords .ret-card-filters input {border-radius:32px;border:0;padding-inline:20px}
+#appContentShell :is(#retRecords,#recordsWorkspaceSection,#retBatch) :is(input[type=search],select) {
+    background-color:var(--md-sys-color-surface-container-high)!important;color:var(--md-sys-color-on-surface)!important;
+    border-color:transparent!important;min-height:40px
+}
+#appContentShell :is(#retRecords,#recordsWorkspaceSection,#retBatch) input[type=search]::placeholder {
+    color:var(--md-sys-color-on-surface-variant)!important
+}
+#appContentShell :is(#retRecords,#recordsWorkspaceSection,#retBatch) :is(input[type=search],select):focus-visible {
+    outline:2px solid var(--md-sys-color-primary)!important;outline-offset:2px;
+}
+#appContentShell #recordsWorkspaceSection .records-secondary-action {
+    border:none;border-radius:24px;box-shadow:none;color:var(--pw-action);background:var(--pw-track);
+    min-height:40px;padding-inline:14px;font:550 14px/20px var(--md-font);
+}
+#appContentShell #recordsWorkspaceSection .records-secondary-action:hover {background:var(--pw-selected);color:var(--pw-active)}
+#appContentShell #retGroupCards {gap:16px}
+#appContentShell #retGroupCards .ret-card {background:var(--pw-tone)!important;border-radius:16px;gap:12px;padding:20px}
+#appContentShell #retGroupCards .ret-card-actions {gap:4px}
+#appContentShell #retGroupCards .ret-card-actions button {padding-inline:12px}
+#appContentShell #retGroupCards .saved-paper-type-badge {background:var(--pw-track);color:var(--pw-sub);border-radius:8px}
+#appContentShell #retGroupCards .ret-card-meta {color:var(--pw-sub);font-size:14px}
+#appContentShell #recordsWorkspaceSection .saved-paper-type-badge {font:500 12px/18px var(--md-font);padding:3px 8px}
+#appContentShell #recordsWorkspaceSection #savedPapersListContainer .saved-paper-delete-action {
+    background:transparent;color:var(--md-sys-color-error)
+}
+#appContentShell #recordsWorkspaceSection #savedPapersListContainer .saved-paper-delete-action:hover {
+    color:var(--md-sys-color-on-error-container);background:var(--md-sys-color-error-container)
+}
+#appContentShell #recordsWorkspaceSection .saved-paper-card-heading h4 {color:var(--pw-text);font:550 16px/24px var(--md-font)}
+#appContentShell #recordsWorkspaceSection .saved-paper-card {transition:background-color .18s var(--md-motion)}
+#appContentShell #recordsWorkspaceSection .saved-paper-card:hover {box-shadow:none;transform:none}
+#appContentShell #recordsWorkspaceSection :is(#savedPapersListContainer,#retGroupCards) .saved-paper-card:has([data-pick-paper]:checked),
+#appContentShell #retPapers tbody tr:has([data-pick-paper]:checked) td {
+    background:color-mix(in srgb,var(--md-sys-color-primary) 14%,var(--md-sys-color-surface-container-lowest))!important;
+}
+body dialog.collection-dialog {width:min(440px,calc(100vw - 32px));margin:auto;padding:24px;overflow-wrap:anywhere}
+.collection-dialog h2 {font:500 22px/28px var(--md-font);margin:0}
+.collection-dialog p,.collection-dialog li {color:var(--md-sys-color-on-surface-variant);font:400 14px/22px var(--md-font)}
+.collection-dialog p {margin:12px 0}
+.collection-dialog ul {margin:0;padding:0;list-style:none;max-height:32dvh;overflow:auto}
+.collection-dialog li {padding-block:4px}
+.collection-dialog form {margin-top:16px;display:flex;gap:8px;justify-content:flex-end}
+body dialog.collection-dialog form .collection-remove {
+    background:var(--md-sys-color-error)!important;color:var(--md-sys-color-on-error)!important;padding-inline:18px
+}
+body dialog.collection-dialog form .collection-remove:hover:enabled {
+    background:color-mix(in srgb,var(--md-sys-color-error) 92%,var(--md-sys-color-on-error))!important;
+}
+@media(max-width:650px) {
+    #recordsWorkspaceSection .collection-bar {padding:12px 8px 0}
+    #appContentShell #recordsWorkspaceSection #retRecordTabs>button:not([hidden]) {padding-inline:10px;font-size:13px!important;gap:4px}
+    #appContentShell .collection-actions {gap:4px}
+    #appContentShell .collection-actions button {padding-inline:8px}
+    #appContentShell #retRecords .records-list-container,#appContentShell #retRecords .ret-card-filters {padding:8px}
+    #appContentShell #retGroupCards .ret-card {padding:12px}
+    #appContentShell #retGroupCards .ret-card-actions span {flex-basis:100%}
+    #appContentShell #recordsWorkspaceSection .records-secondary-action {padding:0;width:40px;height:40px}
+    #appContentShell #recordsWorkspaceSection .records-secondary-action span {display:none}
+    #appContentShell #recordsWorkspaceSection .records-list-panel .records-filters.workspace-command-bar {
+        grid-template-columns:44px minmax(24px,1fr) minmax(94px,1.6fr) auto;
+    }
+    #appContentShell #recordsWorkspaceSection .records-filters select {padding-inline:8px}
+}
+@media(prefers-reduced-motion:no-preference) {
+    .collection-actions button:not([hidden]),.collection-actions span:not([hidden]) {animation:bb-collection-enter .18s var(--md-motion)}
+    @keyframes bb-collection-enter {from{opacity:0;translate:0 4px}}
+}

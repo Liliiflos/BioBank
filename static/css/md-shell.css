@@ -96,7 +96,7 @@ html body #appNavigation .app-nav-item.app-nav-danger:hover{color:var(--md-sys-c
  #appContentShell #workspaceDropdownMenu{position:fixed;top:52px;left:8px}
 }
 @media(max-width:510px){
- #appContentShell #appLogoMark,#appContentShell>header #appLogoMark:has(img){display:none!important}
+ #appContentShell>header.glass-panel #appLogoMark {display:none!important}
  #appContentShell>header>div:first-child {gap:0}
  #appContentShell>header .camp-return:not([hidden]) {width:32px!important;min-width:32px}
  #appContentShell #workspaceDropdownBtn {padding:0;margin:0}
@@ -132,7 +132,8 @@ body #toast #toastIconContainer {font-size:18px}
 @media(max-width:768px){body #toast {right:16px;bottom:88px}}
 
 @media(max-width:768px) {
- #appContentShell #headerUtilityActions>#settingsOpenBtn {background:none!important;color:var(--study-muted)!important}
+ #appContentShell #headerUtilityActions>#settingsOpenBtn {background:none!important;color:var(--study-muted)!important;justify-content:center;padding:0!important;width:40px}
+ #appContentShell #headerUtilityActions>#settingsOpenBtn>span {display:none!important}
 }
 
 @media(max-width:370px) {

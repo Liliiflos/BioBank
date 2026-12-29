@@ -20,15 +20,7 @@
 :root.dark :is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) :is(input,textarea,select):focus-visible {
     border-color:var(--study-mark)!important; outline:2px solid var(--study-gentle); outline-offset:1px
 }
-:root.dark #themeDropdownMenu .glass-dropdown-item[aria-pressed=true] {
-    color:var(--study-accent)!important; background:var(--study-gentle)!important
-}
-:root.dark #themeDropdownMenu .glass-dropdown-item[aria-pressed=true] i {color:var(--study-mark)!important}
 :root.dark #currentThemeDot {background-color:var(--study-mark)!important}
-:root.dark :is(#autoPaperDialog,#paperChoiceDialog) .glass-btn-primary {background:var(--study-primary);color:white}
-:root.dark :is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .glass-btn-primary:enabled:hover {
-    background:rgb(var(--brand-700-rgb))!important
-}
 #appContentShell,#appNavigation { color:var(--study-ink); font-family:Inter,"Microsoft YaHei UI","PingFang SC",sans-serif }
 #appContentShell { background:var(--study-canvas) }
 #appContentShell > main { min-height:0 }

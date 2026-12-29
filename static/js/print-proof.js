@@ -73,12 +73,13 @@
         warm();
     }
 
-    function toolbar() {
+    function toolbar(options = '') {
         return `<div class="print-switch">
             <div role="group" aria-label="卷面显示方式">
                 <button type="button" data-view="edit" aria-pressed="${editing}"><i class="fa-solid fa-pen-ruler"></i>调整排版</button>
                 <button type="button" data-view="print" aria-pressed="${!editing}"><i class="fa-solid fa-file-pdf"></i>打印预览</button>
             </div>
+            ${options}
             ${editing ? '' :
             `<div class="print-paging" hidden>
                 <button type="button" data-prev aria-label="上一页"><i class="fa-solid fa-chevron-left"></i></button>
@@ -257,7 +258,8 @@
                     const page=sheet.querySelector('.proof-page[data-page="'+lastPage+'"]');
                     const rect=page?.getBoundingClientRect();
                     if (rect?.height) {
-                        const y=(sheet.getBoundingClientRect().top+60-rect.top)/rect.height;
+                        const inset = sheet.querySelector('.print-switch')?.offsetHeight || 60;
+                        const y=(sheet.getBoundingClientRect().top+inset-rect.top)/rect.height;
                         const pairs=lastProof?.data.starts?.[lastPage] || [];
                         editTarget=pairs.filter(pair=>pair[1]<=y+.03).at(-1)?.[0] || pairs[0]?.[0];
                     }
@@ -315,7 +317,8 @@
             if (number) requestAnimationFrame(() => {
                 const card = sheet.querySelector('[data-print-number="' + number + '"]');
                 if (card && sheet===current() && editing) {
-                    sheet.scrollTop += card.getBoundingClientRect().top - sheet.getBoundingClientRect().top - 60;
+                    const inset = sheet.querySelector('.print-switch')?.offsetHeight || 60;
+                    sheet.scrollTop += card.getBoundingClientRect().top - sheet.getBoundingClientRect().top - inset;
                     editScroll=sheet.scrollTop;
                 }
             });

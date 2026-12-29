@@ -3764,6 +3764,13 @@ def save_paper(payload: dict, background_tasks: BackgroundTasks, db: Session = D
         db.rollback()
         return JSONResponse(content={"status": "error", "message": f"保存试卷失败: {str(e)}"}, status_code=500)
 
+def _saved_paper_stamp(paper, question_count):
+    # A question deletion can shorten a saved paper without changing its date.
+    values = [paper.id, paper.title, paper.subtitle, paper.paper_type, paper.total_score,
+              str(paper.created_at), paper.metadata_json, int(question_count)]
+    return hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()
+
+
 @app.get("/api/papers")
 def list_papers(db: Session = Depends(get_db)):
     """获取所有历史试卷列表"""
@@ -3784,6 +3791,7 @@ def list_papers(db: Session = Depends(get_db)):
             d = p.to_dict()
             d["question_count"] = int(q_count)
             d["mtf_only"] = q_count > 0 and mtf_count == q_count
+            d["stamp"] = _saved_paper_stamp(p, q_count)
             result.append(d)
         return {"status": "success", "data": result}
     except Exception as e:
@@ -3843,36 +3851,54 @@ def get_paper_detail(paper_id: int, db: Session = Depends(get_db)):
     except Exception as e:
         return JSONResponse(content={"status": "error", "message": str(e)}, status_code=500)
 
-@app.delete("/api/papers/{paper_id}")
-def delete_paper(paper_id: int, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
-    """删除指定的历史试卷，并同步扣减关联题目的 usage_count"""
+def _delete_saved_papers(ids, stamps, background_tasks, db):
+    """One transaction for all assignments and counters. Exam snapshots live independently."""
     try:
-        paper = db.query(Paper).filter(Paper.id == paper_id).first()
-        if not paper:
-            return JSONResponse(content={"status": "error", "message": "试卷不存在"}, status_code=404)
-            
-        pqs = db.query(PaperQuestion).filter(PaperQuestion.paper_id == paper_id).all()
-        reference_counts = {}
-        for paper_question in pqs:
-            reference_counts[paper_question.question_id] = (
-                reference_counts.get(paper_question.question_id, 0) + 1
-            )
-        questions = _paper_questions_by_id(db, reference_counts)
-        for question in questions:
-            if question.usage_count:
-                question.usage_count = max(
-                    0,
-                    question.usage_count - reference_counts.get(question.id, 0),
-                )
-                
-        db.query(PaperQuestion).filter(PaperQuestion.paper_id == paper_id).delete()
-        db.delete(paper)
+        conn = db.connection()
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        for start in range(0, len(ids), 500):
+            chunk = ids[start:start + 500]
+            rows = (db.query(Paper, func.count(PaperQuestion.id))
+                    .outerjoin(PaperQuestion, PaperQuestion.paper_id == Paper.id)
+                    .filter(Paper.id.in_(chunk)).group_by(Paper.id).all())
+            if len(rows) != len(chunk) or (stamps and any(
+                    stamps[p.id] != _saved_paper_stamp(p, count) for p, count in rows)):
+                if stamps is None:
+                    raise HTTPException(404, "试卷已删除")
+                raise HTTPException(409, "试卷已有变更，请刷新列表后重新选择")
+            refs = (db.query(PaperQuestion.question_id, func.count(PaperQuestion.id))
+                    .filter(PaperQuestion.paper_id.in_(chunk)).group_by(PaperQuestion.question_id).all())
+            if refs:
+                conn.exec_driver_sql("UPDATE questions SET usage_count=max(0,coalesce(usage_count,0)-?) WHERE id=?",
+                                     [(n, qid) for qid, n in refs])
+            db.query(PaperQuestion).filter(PaperQuestion.paper_id.in_(chunk)).delete(synchronize_session=False)
+            db.query(Paper).filter(Paper.id.in_(chunk)).delete(synchronize_session=False)
         db.commit()
         schedule_database_export(background_tasks, operation="delete_paper")
-        return {"status": "success", "message": "试卷记录已成功删除"}
+        return {"status": "success", "deleted": len(ids), "message": "试卷记录已成功删除"}
+    except HTTPException:
+        db.rollback()
+        raise
     except Exception as e:
         db.rollback()
         return JSONResponse(content={"status": "error", "message": str(e)}, status_code=500)
+
+
+@app.post("/api/papers/delete")
+def delete_saved_papers(payload: dict, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    entries = payload.get("papers")
+    if (not isinstance(entries, list) or not entries
+            or any(not isinstance(v, dict) or type(v.get("id")) is not int or not 0 < v["id"] < 2**63
+                   or not isinstance(v.get("stamp"), str) or not v["stamp"] for v in entries)
+            or len({v["id"] for v in entries}) != len(entries)):
+        raise HTTPException(422, "请重新选择要删除的试卷")
+    stamps = {v["id"]: v["stamp"] for v in entries}
+    return _delete_saved_papers(list(stamps), stamps, background_tasks, db)
+
+
+@app.delete("/api/papers/{paper_id}")
+def delete_paper(paper_id: int, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    return _delete_saved_papers([paper_id], None, background_tasks, db)
 
 
 class PaperExportValidationError(ValueError):

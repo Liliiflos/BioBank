@@ -1,0 +1,114 @@
+/* Theme controls share the active surface hierarchy, including live previews. */
+#appContentShell #themeDropdownMenu:not(.hidden) {
+    width:202px;max-width:calc(100vw - 72px);max-height:calc(100dvh - var(--md-bar) - 12px);
+    overflow:auto;padding:8px;border-radius:20px;
+    background:var(--md-sys-color-surface-container-high)!important;
+    border:1px solid var(--study-line);box-shadow:var(--md-shadow)
+}
+#appContentShell #themeDropdownMenu>button {
+    display:flex;width:100%;align-items:center;gap:12px;margin:0;padding:0 14px;
+    text-align:left;min-height:44px;border:0;background:transparent;border-radius:16px;
+    transition:border-radius .2s var(--md-motion),background-color .14s
+}
+#appContentShell #themeDropdownMenu>button>* {margin:0}
+#appContentShell #themeDropdownMenu>button>i.hidden {display:none!important}
+#appContentShell #themeDropdownMenu>button:not([aria-pressed=true])>i {display:none!important}
+#appContentShell #themeDropdownMenu>button {color:var(--study-ink)}
+#appContentShell #themeDropdownMenu>button>span:first-child,
+.custom-swatch {display:inline-block;flex:none;width:20px;height:20px;border-radius:50%;outline:1px solid var(--study-line)}
+.custom-swatch {background-color:var(--bb-seed,var(--study-accent))}
+#appContentShell #themeDropdownMenu>button>i {margin-left:auto;color:inherit;font-size:18px}
+#appContentShell #themeDropdownMenu>button:is(:hover,:focus-visible) {background:var(--md-hover)}
+#appContentShell #themeDropdownMenu>button[aria-pressed=true] {
+    background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container);border-radius:24px
+}
+#appContentShell #themeDropdownMenu>button[aria-pressed=true]:hover {
+    background:color-mix(in srgb,var(--md-sys-color-secondary-container) 92%,var(--md-sys-color-on-secondary-container))
+}
+#appContentShell #themeDropdownMenu #paletteCustom {margin-top:6px}
+#appContentShell #dataLocationView #settingsCustom {
+    width:100%;display:flex;gap:12px;align-items:center;justify-content:flex-start;
+    margin-top:12px;padding:12px 16px;border-radius:18px;
+    font:500 14px/22px var(--md-font);background:var(--study-canvas);color:var(--study-ink)
+}
+#appContentShell #dataLocationView #settingsCustom[aria-pressed=true] {
+    background:var(--md-sys-color-primary-container);color:var(--md-sys-color-on-primary-container)
+}
+#appContentShell #dataLocationView #settingsCustom:hover {box-shadow:inset 0 0 0 40px var(--md-hover)}
+#settingsCustom i {margin-left:auto}
+#settingsSeed {font-variant-numeric:tabular-nums}
+#appContentShell #dataLocationView #settingsNightMode {gap:12px;position:relative;border:0}
+#appContentShell #dataLocationView #settingsNightMode::after {
+    width:52px;height:32px;border:2px solid var(--md-sys-color-outline);box-shadow:none;outline:none;
+    background:var(--md-sys-color-surface-container-highest);transition:background .2s var(--md-motion)
+}
+#appContentShell #dataLocationView #settingsNightMode::before {
+    content:'';position:absolute;z-index:1;right:30px;width:16px;height:16px;top:50%;translate:0 -50%;
+    background:var(--md-sys-color-outline);border-radius:20px;
+    transition:translate .32s cubic-bezier(.24,1.28,.36,1),width .18s,height .18s,box-shadow .15s
+}
+#appContentShell #dataLocationView #settingsNightMode[aria-pressed=true]::after {background:var(--study-accent);border-color:var(--study-accent)}
+#appContentShell #dataLocationView #settingsNightMode[aria-pressed=true]::before {
+    translate:22px -50%;width:24px;height:24px;background:var(--md-sys-color-on-primary)
+}
+#appContentShell #dataLocationView #settingsNightMode:hover::before {box-shadow:0 0 0 8px var(--md-hover)}
+#appContentShell #dataLocationView #settingsNightMode:active::before {scale:1.14}
+body dialog#bioPalette {
+    box-sizing:border-box;width:min(426px,100vw - 24px);max-width:none;
+    max-height:calc(100dvh - 24px);overflow:auto;margin:auto;padding:0;border-radius:28px;
+    background:var(--md-sys-color-surface-container-high);color:var(--study-ink)
+}
+#bioPalette::backdrop {background:#0004}
+#bioPalette form {padding:20px 24px 24px;display:grid;gap:18px}
+#bioPalette header,#bioPalette footer {display:flex;gap:8px;align-items:center;justify-content:space-between}
+#bioPalette h2 {font:500 22px/28px var(--md-font)}
+#bioPalette #paletteClose {width:40px;height:40px;font-size:20px;border-radius:50%}
+#bioPalette #paletteClose:hover {background:var(--md-hover)}
+#bioPalette #paletteUndo {margin-right:auto}
+#bioPalette .palette-plane {
+    height:clamp(110px,24dvh,194px);position:relative;touch-action:none;cursor:crosshair;border-radius:16px;
+    background:linear-gradient(transparent,#000),linear-gradient(90deg,#fff,hsl(var(--hue) 100% 50%))
+}
+#bioPalette .palette-plane span {
+    position:absolute;width:22px;height:22px;translate:-50% -50%;border:3px solid #fff;
+    outline:1.5px solid #151515;pointer-events:none;background:var(--picked);border-radius:50%
+}
+#bioPalette #paletteHue {
+    width:100%;display:block;height:36px;margin:10px 0 -6px;padding:0;appearance:none;cursor:pointer;
+    background-color:transparent!important;box-shadow:none!important;
+    border:0;background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00) center/100% 14px no-repeat;
+    clip-path:inset(0 -4px round 16px)
+}
+#bioPalette #paletteHue::-webkit-slider-thumb {
+    appearance:none;width:20px;height:26px;border-radius:12px;border:3px solid white;outline:1.5px solid #151515;
+    background:hsl(var(--hue) 100% 50%)
+}
+#bioPalette #paletteHue:focus-visible {outline-offset:-2px;clip-path:none;border-radius:8px}
+#bioPalette .palette-fields {display:grid;grid-template-columns:44px 1.3fr 1fr 1fr;gap:12px;align-items:end}
+#bioPalette label {font:500 13px/20px var(--md-font);color:var(--study-muted);min-width:0}
+#bioPalette label>input:not([type=color]) {
+    display:block;background:var(--study-panel)!important;color:var(--study-ink)!important;padding:0 10px;margin-top:4px;
+    font:500 15px/20px var(--md-font);width:100%;height:44px;border:1px solid var(--md-sys-color-outline);
+    border-radius:10px;font-variant-numeric:tabular-nums
+}
+#bioPalette .palette-chip {height:44px;background:var(--picked);border-radius:14px;outline:1px solid var(--study-line)}
+#bioPalette .palette-chip:focus-within {outline:3px solid var(--study-accent);outline-offset:2px}
+#bioPalette input[type=color] {cursor:pointer;display:block;width:100%;height:100%;opacity:0}
+#bioPalette #paletteError {color:var(--md-sys-color-error);font-size:14px}
+#bioPalette #paletteError:empty {display:none}
+#bioPalette .palette-looks {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#bioPalette .palette-looks>div {
+    display:flex;gap:5px;align-items:center;padding:14px;border-radius:16px;
+    background:var(--preview-surface-container);color:var(--preview-on-surface);font:500 14px/20px var(--md-font)
+}
+#bioPalette .palette-looks i {margin-left:auto;width:24px;height:28px;border-radius:10px;background:var(--preview-primary-container)}
+#bioPalette .palette-looks b {font-weight:500;border-radius:16px;padding:5px 12px;background:var(--preview-primary);color:var(--preview-on-primary)}
+@media(max-width:415px) {
+    #bioPalette form {padding:16px;gap:14px}
+    #bioPalette .palette-fields {grid-template-columns:32px 1.28fr 1fr 1fr;gap:7px}
+    #bioPalette .palette-looks>div {padding:10px}
+    #bioPalette .palette-looks i {width:0}
+    #bioPalette label {font-size:12px}
+    #bioPalette label>input:not([type=color]) {padding:0 4px;font-size:13px}
+    #bioPalette footer button {padding-inline:10px!important}
+}

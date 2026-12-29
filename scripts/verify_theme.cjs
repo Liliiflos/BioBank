@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const asset = path => readFileSync(join(__dirname, '..', 'static', path), 'utf8');
-const themes = [...asset('index.html').matchAll(/onclick="selectTheme\('([\w-]+)'\)"/g)].map(m => m[1]);
+const themes = [...asset('index.html').matchAll(/onclick="selectTheme\('([\w-]+)'\)"/g)].map(m => m[1]).filter(t => t !== 'custom');
 const css = asset('css/app.css');
 const studio = asset('css/studio.css');
 const dark = studio.match(/:root\.dark\s*\{([^}]+)\}/)[1];
@@ -102,6 +102,47 @@ async function checkBrowser() {
             for(const set of [logos,icons,...heatmaps])assert.equal(set.size,themes.length);
             console.log(dark?'dark':'light', 'logo, favicon, low/mid/high scores and 41 foreground contrasts OK');
         }
+        const seeds=['#000000','#ffffff','#888888','#ffff00','#00ffff','#0000ff','#ff0000','#00ff00','#ff00ff','#ff6e0b','#325943','#efccbb'];
+        let minimum=Infinity;
+        for(const dark of [true,false]){
+            for(const seed of seeds){
+                const data=await page.evaluate(async ({seed,dark})=>{
+                    if(document.documentElement.classList.contains('dark')!==dark)toggleDarkMode();
+                    changeTheme(seed,false);
+                    await new Promise(requestAnimationFrame);
+                    const css=getComputedStyle(document.documentElement);
+                    const role=k=>css.getPropertyValue('--md-sys-color-'+k).trim();
+                    return {key:BioColor.current, pairs:[
+                        ['primary','on-primary'],['primary-container','on-primary-container'],
+                        ['secondary-container','on-secondary-container'],['surface-container-high','on-surface'],
+                        ['surface-container','on-surface-variant'],['inverse-surface','inverse-on-surface']
+                    ].map(pair=>pair.map(role)).concat(Array.from({length:41},
+                        (_,i)=>[css.getPropertyValue('--heat-'+i),css.getPropertyValue('--heat-ink-'+i)]))};
+                },{seed,dark});
+                assert.equal(data.key,seed);
+                for(const [bg,fg] of data.pairs){
+                    const value=contrast(num(bg),num(fg));
+                    assert(value>=4.5,[seed,dark,bg,fg,value].join(' '));
+                    minimum=Math.min(minimum,value);
+                }
+            }
+        }
+        await page.click('#themeDropdownBtn');
+        await page.click('#paletteCustom');
+        await page.fill('#paletteHex','invalid');
+        assert(await page.isDisabled('#paletteApply'));
+        await page.fill('#paletteHex','AA1177');
+        await page.waitForFunction(()=>BioColor.current==='#aa1177');
+        await page.keyboard.press('Escape');
+        assert.equal(await page.evaluate(()=>BioColor.current),seeds.at(-1));
+        await page.click('#themeDropdownBtn');
+        await page.click('#paletteCustom');
+        await page.fill('#paletteHex','#204050');
+        await page.click('#paletteApply');
+        assert.equal(await page.evaluate(()=>BioPreferences.getItem('theme-color')),'#204050');
+        await page.evaluate(()=>changeTheme('emerald',false));
+        assert(await page.evaluate(()=>!BioColor.scheme && !document.documentElement.classList.contains('theme-custom')));
+        console.log(seeds.length*2+' custom palettes, minimum contrast '+minimum.toFixed(2)+', invalid HEX, preview, cancel, apply and preset restoration passed');
         const tip = page.locator('#chartDetail');
         async function hover(selector, expected){
             const target = page.locator(selector).first();
