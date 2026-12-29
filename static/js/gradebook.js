@@ -82,13 +82,13 @@ const unique=values=>[...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCo
 const choices=(allLabel,values)=>[['',allLabel],...unique(values).map(v=>[v,v])];
 const tick=(key,val,label,checked)=>'<input type="checkbox" aria-label="'+H(label)+'" data-pick="'+key+'" value="'+H(val)+'" '+(checked?'checked':'')+'>';
 const exportButton=()=>tag('export',icon('arrow-up-from-bracket')+' 导出');
-function filteredExams(){
+function filteredExams(level=state.level){
     const linked=state.linkedKeys && new Set(state.linkedKeys);
     const rows=all.filter(e=>(!linked || (e.paperState==='current' && linked.has(e.paperKey))) && (!state.paperKey||(e.paperKey===state.paperKey&&e.paperState==='current')) &&
         match(keyText(e)+' '+examNo(e),state.query||'') && e.date.startsWith(state.year||'') &&
         (!state.from || e.date>=state.from) && (!state.to || e.date<=state.to) &&
         (!state.kind||(e.paperKey.split(':')[0]||'other')===state.kind) &&
-        (!state.level||e.hasItems===(state.level==='item')) &&
+        (!level||e.hasItems===(level==='item')) &&
         ((!state.className&&!state.cohort)||e.groups?.some(([g,c])=>
             (!state.className||c===state.className)&&(!state.cohort||g===state.cohort))));
     const sort=state.listOrder;
@@ -121,26 +121,36 @@ function listPage(){
     const current=paper(state.paperKey);
     const years=unique(all.map(e=>e.date.slice(0,4))).reverse();
     const groups=all.flatMap(e=>e.groups||[]);
-    root.innerHTML=header(state.trash?'回收站':current?.title||'成绩分析',
+    root.innerHTML=header(state.trash?'回收站':current?.title||'考试记录',
         (state.paperKey?link('all','全部成绩')+pill(code(state.paperKey)):'')+'<span id="gbCount"></span>',
         state.trash?tag('all','全部成绩'):(current?tag('paper','查看试卷',state.paperKey)+tag('analysis','考点分析',state.paperKey):tag('trash',icon('box-archive')+' 回收站'))+
             tag('insights','学情分析')+exportButton()+primary('import',icon('file-import')+' 导入成绩',state.paperKey||''))+
         '<section class="gb-panel"><div class="gb-filter gb-list-filters">'+
-        input('gbSearch',state.query,'placeholder="搜索成绩、卷名或新旧编号" type="search" aria-label="搜索成绩"')+
-        select('gbYear',[['','全部年份'],...years.map(y=>[y,y+' 年'])],state.year)+
-        select('gbCohort',choices('全部年级',groups.map(g=>g[0])),state.cohort)+
-        select('gbClass',choices('全部竞赛班',groups.map(g=>g[1])),state.className)+
-        select('gbKind',[['','全部试卷'],['source','原卷'],['saved','我的试卷'],['other','待关联']],state.kind)+
-        select('gbMode',[['','全部成绩'],['item','含小题分'],['total','仅总分']],state.level)+
-        select('gbListOrder',[['','日期降序'],['old','日期升序'],['name','按名称'],['count','人数降序'],['rate','得分率降序']],state.listOrder)+
-        tag('period',icon('calendar-days')+' 日期区间','',state.from||state.to?'chosen':'')+tag('reset','重置','','link')+
+        input('gbSearch',state.query,'placeholder="搜索成绩、卷名或编号" type="search" aria-label="搜索成绩"')+
+        select('gbYear',[['','全部年份'],...years.map(y=>[y,y+' 年'])],state.year,'aria-label="年份"')+
+        select('gbCohort',choices('全部年级',groups.map(g=>g[0])),state.cohort,'aria-label="年级"')+
+        select('gbClass',choices('全部竞赛班',groups.map(g=>g[1])),state.className,'aria-label="竞赛班"')+
+        select('gbKind',[['','全部试卷'],['source','原卷'],['saved','我的试卷'],['other','待关联']],state.kind,'aria-label="试卷来源"')+
+
+        select('gbListOrder',[['','日期降序'],['old','日期升序'],['name','按名称'],['count','人数降序'],['rate','得分率降序']],state.listOrder,'aria-label="考试排序"')+
+        tag('period',icon('calendar-days')+' 日期区间','',state.from||state.to?'chosen':'','aria-controls="gbPeriod" aria-expanded="'+Boolean(state.from||state.to)+'"')+tag('reset','重置','','link')+
         '<div class="gb-period" id="gbPeriod" '+(state.from||state.to?'':'hidden')+'>'+
         input('gbFrom',state.from,'type="date" aria-label="开始日期"')+' 至 '+input('gbTo',state.to,'type="date" aria-label="结束日期"')+
-        '</div></div><div id="gbLinkedPapers"></div><div id="gbBatch" hidden></div><div id="gbList"></div></section>';
+        '</div></div><div class="gb-scope"><div id="gbMode" role="group" aria-label="成绩类型">'+
+        [['','全部成绩'],['item','含小题分'],['total','仅总分']].map(([key,title])=>
+            '<button type="button" data-gb-mode="'+key+'">'+title+' <span></span></button>').join('')+
+        '</div><div id="gbLinkedPapers"></div></div><div id="gbList"></div><div id="gbBatch" hidden></div></section>';
     const draw=()=>{
-        Object.assign(state,{query:$('gbSearch').value,year:$('gbYear').value,kind:$('gbKind').value,level:$('gbMode').value,
+        Object.assign(state,{query:$('gbSearch').value,year:$('gbYear').value,kind:$('gbKind').value,
             cohort:$('gbCohort').value,className:$('gbClass').value,from:$('gbFrom').value,to:$('gbTo').value,listOrder:$('gbListOrder').value});
-        const rows=filteredExams();
+        const available=filteredExams(''),items=available.filter(e=>e.hasItems);
+        const byLevel={'':available,item:items,total:available.filter(e=>!e.hasItems)};
+        for(const button of $('gbMode').children){
+            const key=button.dataset.gbMode;
+            button.setAttribute('aria-pressed',String(key===(state.level||'')));
+            button.querySelector('span').textContent=byLevel[key].length;
+        }
+        const rows=byLevel[state.level||''];
         state.picks=selected(rows).map(e=>e.id);
         $('gbCount').textContent=rows.length+' 份成绩 · '+rows.reduce((v,e)=>v+e.count,0).toLocaleString()+' 人次';
         $('gbList').innerHTML=table([tick('batchAll','','全选筛选结果'),'日期','成绩名称','关联试卷','人数','均分 / 满分','得分率','操作'],rows.map(e=>
@@ -156,6 +166,10 @@ function listPage(){
         state.linkedFilters=settings;
         draw();
     },state.linkedFilters);
+    $('gbMode').onclick=e=>{
+        const btn=e.target.closest('[data-gb-mode]');
+        if(btn){state.level=btn.dataset.gbMode;draw();}
+    };
     root.querySelector('.gb-filter').oninput=draw;draw();
 }
 function peersOf(e){
@@ -175,7 +189,7 @@ function detail(){
         ${live?link('analysis','考点分析',e.paperKey):''}${live?link('related','同卷成绩',e.paperKey):''}</div>
         <div>${e.hasItems?'':tag('bind',e.paperKey?'修改关联':'关联试卷',e.id)}${e.canUndo?tag('undo','撤销上次变更',e.id):''}${tag('delete',icon('trash-can')+' 移至回收站',e.id,'danger')}</div></section>`+
       stats([['有效人数',e.count],['满分',points(e.totalScore)],['平均分',N(e.mean)],['中位数',N(e.median)],['最高分',N(e.max)],['最低分',N(e.min)]])+
-      '<section class="gb-panel"><div class="gb-tabs">'+fields.map(([k,t])=>tag('tab',t,k,state.tab===k?'chosen':'')).join('')+'</div><div id="gbBody"></div></section>';
+      '<section class="gb-panel"><div class="gb-tabs">'+fields.map(([k,t])=>tag('tab',t,k,state.tab===k?'chosen':'','aria-pressed="'+(state.tab===k)+'"')).join('')+'</div><div id="gbBody"></div></section>';
     body();
 }
 function mapHeat(items){
@@ -268,7 +282,7 @@ function rankTable(){
         (s.marks.length?link('marks','小题分',s.studentId)+link('reviewSelected','组错题卷',s.studentId):'')+link('editOne','编辑',s.studentId)+tag('removeOne','删除',s.studentId,'link danger'))).join(''));
     selectionBar(rows,'studentId');
     $('gbChosen').innerHTML=(state.range?tag('clearRange',N(state.range.lo)+' – '+N(state.range.hi)+' 分 '+icon('xmark'),'','chosen'):'')+
-        '<b>'+rows.length+' 人</b>'+(window.VisualTheme?'<span class="gb-rank-key">全场百分等级　低<i></i>高</span>':'');
+        '<b>'+rows.length+' 人</b>'+(window.VisualTheme?'<span class="gb-rank-key">全场百分等级　低<i aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></i>高</span>':'');
 }
 function drawDistribution(){
     const total=data.exam.totalScore,rows=currentScores(false),st=distribution(rows,total,state.binCount);
@@ -285,6 +299,11 @@ function drawDistribution(){
     };
     let start=null;
     function show(range){
+        for(const point of svg.querySelectorAll('[data-bin]')){
+            const bin=st.bins[+point.dataset.bin];
+            const selected=!!range&&bin.hi>range.lo&&bin.lo<range.hi;
+            point.setAttribute('aria-pressed',String(selected));
+        }
         brush.setAttribute('x',24+520*(range?.lo||0)/total);
         brush.setAttribute('width',range?520*(range.hi-range.lo)/total:0);
     }
@@ -319,10 +338,17 @@ function drawDistribution(){
     };
     svg.onpointercancel=()=>{start=null;show(state.range);rankTable();};
     svg.onkeydown=ev=>{
-        if(ev.target.dataset.bin!==undefined&&[' ','Enter'].includes(ev.key)){ev.preventDefault();pick(+ev.target.dataset.bin);}
+        const bin=ev.target.dataset.bin;
+        if(bin===undefined)return;
+        if([' ','Enter'].includes(ev.key)){ev.preventDefault();pick(+bin);}
+        if(ev.key==='ArrowLeft'||ev.key==='ArrowRight'){
+            ev.preventDefault();
+            svg.querySelector('[data-bin="'+(+bin+(ev.key==='ArrowLeft'?-1:1))+'"]')?.focus({preventScroll:true});
+        }
+        if(ev.key==='Escape'&&state.range){ev.preventDefault();state.range=null;show(null);rankTable();}
     };
     show(state.range);
-    $('gbBins').onchange=()=>{state.binCount=+$('gbBins').value;state.range=null;drawDistribution();};
+    $('gbBins').onchange=()=>{state.binCount=+$('gbBins').value;state.range=null;drawDistribution();$('gbBins').focus({preventScroll:true});};
     rankTable();
 }
 function body(){
@@ -333,14 +359,14 @@ function body(){
             tag,primary,table,line,field,input,select,points,pill,dialog,link,csv});
     }
     if(state.tab==='rank'){
-        host.innerHTML='<div class="gb-filter">'+input('gbName',state.name,'placeholder="姓名、学号" type="search"')+
+        host.innerHTML='<div class="gb-filter">'+input('gbName',state.name,'placeholder="姓名、学号" type="search" aria-label="搜索学生"')+
             select('gbGrade',choices('全部年级',scores.map(s=>s.grade)),state.grade)+
             select('gbGroup',choices('全部竞赛班',scores.map(s=>s.competitionClass)),state.group)+
             select('gbOrder',[['rank','按名次'],['rawScore','得分升序'],['name','按姓名'],['class','按班级']],state.order)+
             tag('clearRank','重置','','link')+tag('plots',state.collapsed?'展开图表':'收起图表')+
             '</div><div id="gbBands" '+(state.collapsed?'hidden':'')+'></div>'+
             '<div class="gb-rank-actions"><div id="gbChosen"></div>'+tag('quick',icon('paste')+' 粘贴补录')+
-            tag('editGrid',icon('pen-to-square')+' 编辑成绩表')+'</div><div id="gbBatch" hidden></div><div id="gbRanks"></div>';
+            tag('editGrid',icon('pen-to-square')+' 编辑成绩表')+'</div><div id="gbRanks"></div><div id="gbBatch" hidden></div>';
         host.querySelector('.gb-filter').oninput=ev=>{
             Object.assign(state,{name:$('gbName').value,group:$('gbGroup').value,grade:$('gbGrade').value,order:$('gbOrder').value});
             if(ev.target.id!=='gbOrder')state.range=null;
@@ -952,8 +978,9 @@ function pickedOrView(){
 }
 function resetPicks(){
     state.picks=[];
-    if(data)rankTable();
-    else listPage();
+    for(const box of root.querySelectorAll('input[data-pick]'))box.checked=false;
+    selectionBar(activeRows(),data?'studentId':'id');
+    root.querySelector('input[data-pick$="All"]')?.focus({preventScroll:true});
 }
 root.addEventListener('change',ev=>{
     const target=ev.target,key=target.dataset.pick;
@@ -1183,13 +1210,19 @@ async function action(name,v){
         case 'reviewSelected':
             state.reviewIds=v?[v]:pickedOrView().map(s=>s.studentId);
             state.tab='review';return detail();
-        case 'tab':delete state.reviewIds;state.tab=v;return detail();
+        case 'tab':delete state.reviewIds;state.tab=v;detail();
+            root.querySelector('.gb-tabs .chosen')?.focus({preventScroll:true});return;
         case 'clearRank':Object.assign(state,{name:'',group:'',grade:'',order:'',range:null,picks:[]});return body();
         case 'clearRange':state.range=null;return drawDistribution();
         case 'plots':state.collapsed=!state.collapsed;return body();
         case 'period':{
-            $('gbPeriod').hidden=!$('gbPeriod').hidden;
-            if($('gbPeriod').hidden){
+            const period=$('gbPeriod');
+            period.hidden=!period.hidden;
+            const toggle=root.querySelector('[data-act=period]');
+            toggle.setAttribute('aria-expanded',String(!period.hidden));
+            toggle.classList.toggle('chosen',!period.hidden);
+            if(!period.hidden)$('gbFrom').focus({preventScroll:true});
+            if(period.hidden){
                 $('gbFrom').value='';$('gbTo').value='';
                 $('gbFrom').dispatchEvent(new Event('input',{bubbles:true}));
             }

@@ -278,7 +278,7 @@ function heatmap(ctx){
         }).join('')}</tr>`;
     }).join('');
     const tone=o.metric==='rank'?'百分等级':o.metric==='raw'?'得分率':metricNames[o.metric];
-    return card('成绩热图',`<div class="iv-legend"><span>${tone}</span>低<i></i>高<span class="iv-gap">·</span>空缺</div>`+
+    return card('考试明细',`<div class="iv-legend"><span>${tone}</span>低<i aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></i>高<span class="iv-gap">·</span>空缺</div>`+
         scroll(`<table data-iv-chart="成绩热图" class="iv-matrix ${o.showNames?'':'iv-compact'}"><thead><tr><th>学生</th><th>场次</th><th>平均 T</th>${header.map(t=>'<th>'+t+'</th>').join('')}</tr></thead><tbody>${rows}</tbody></table>`,'iv-heat'),
         `<div class="iv-tools">${select('sort',sortNames,o.sort,'热图排序')}${button('names',o.showNames?'精简列名':'显示考试名')}</div>`);
 }
@@ -481,7 +481,58 @@ function refresh(ctx=current){
     const context=`<div class="iv-head iv-top"><div><h2>${H(title)}</h2></div>${buttons}</div>`;
     const kpis=`<div class="iv-kpis">${kpi('考试',ctx.exams.length+' 场','file-lines','pick','exams')}${kpi('学生',ctx.students.length+' 人','user-group','pick','students')}${kpi('成绩',ctx.n.toLocaleString()+' 条','chart-column','tab','compare')}${kpi('近期信号',alerts.length+' 人','wave-square','tab','signal')}</div>`;
     const toolbar=`<div class="iv-head iv-tabs">${chips('tab',tabNames,o.tab)}<div class="iv-tools">${['heat','compare'].includes(o.tab)?select('metric',metricNames,o.metric,'分析指标'):''}${select('minCount',Object.fromEntries(choices),String(o.minCount),'个人成绩场次')}</div></div>`;
+    const focused=host.contains(document.activeElement)?document.activeElement:null, selectKey=focused?.dataset.ivSelect;
+    const trigger=focused?.dataset.iv;
+    const previous=host.querySelector('.iv-heat');
+    const positions=previous&&[previous.scrollTop,previous.scrollLeft];
+    const point=focused?.closest('.iv-heat')&&focused.dataset.student?focused.dataset:null;
     host.innerHTML=context+kpis+toolbar+`<div class="iv-content">${ctx.n?({heat:heatmap,compare:compareView,map:mapView,signal:signalView})[o.tab](ctx):empty('所选范围内有效成绩 0 条')}</div>`;
+    const heat=host.querySelector('.iv-heat');
+    if(heat){
+        if(positions){[heat.scrollTop,heat.scrollLeft]=positions;}
+        const cells=[...heat.querySelectorAll('td button')];
+        const first=(point&&cells.find(n=>n.dataset.student===point.student&&n.dataset.id===point.id))||cells[0];
+        cells.forEach(el=>el.tabIndex=el===first?0:-1);
+        if(point)first?.focus({preventScroll:true});
+    }
+    if(selectKey)host.querySelector('[data-iv-select="'+selectKey+'"]')?.focus({preventScroll:true});
+    if(trigger==='tab')host.querySelector('.iv-tabs [aria-pressed=true]')?.focus({preventScroll:true});
+    if(['active','names','labels'].includes(trigger))host.querySelector('[data-iv="'+trigger+'"]')?.focus({preventScroll:true});
+}
+function heatFocus(event){
+    const cell=event.target.closest('.iv-matrix td button');
+    if(!cell)return;
+    const table=cell.closest('table');
+    const row=cell.closest('tr').cells[0], lastRow=table.querySelector('tbody th.iv-current');
+    if(lastRow!==row){lastRow?.classList.remove('iv-current');row.classList.add('iv-current');}
+    const old=table.querySelector('thead th.iv-current');
+    const col=table.tHead.rows[0].cells[cell.parentElement.cellIndex];
+    if(old!==col){old?.classList.remove('iv-current');col.classList.add('iv-current');}
+    if(event.type==='focusin'){
+        const last=table.querySelector('td button[tabindex="0"]');
+        if(last)last.tabIndex=-1;
+        cell.tabIndex=0;
+    }
+}
+function releaseHeat(event){
+    const heat=event.target.closest('.iv-matrix');
+    if(!heat||event.relatedTarget?.closest?.('.iv-matrix td button'))return;
+    heat.querySelectorAll('th.iv-current').forEach(el=>el.classList.remove('iv-current'));
+    if(event.type==='pointerout'&&heat.contains(document.activeElement))heatFocus({target:document.activeElement});
+}
+function heatKey(event){
+    const cell=event.target.closest('.iv-matrix td button');
+    if(!cell||event.altKey||event.ctrlKey||event.metaKey)return;
+    const step={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key];
+    if(!step)return;
+    event.preventDefault();
+    const [dy,dx]=step, row=cell.closest('tr'), rows=row.parentElement.rows;
+    let y=row.sectionRowIndex+dy,x=cell.parentElement.cellIndex+dx;
+    while(x>=3&&rows[y]?.cells[x]){
+        const next=rows[y].cells[x].querySelector('button');
+        if(next){next.focus({preventScroll:true});next.scrollIntoView({block:'nearest',inline:'nearest'});break;}
+        y+=dy;x+=dx;
+    }
 }
 function recalculate(positions=[]){
     const ctx=current=subset(state),saved=generation;
@@ -638,7 +689,11 @@ async function open(args={},view=null){
     state=null; current=null;
     host.innerHTML=empty('正在整理成绩…');
     host.onclick=eventClick;
-    host.onkeydown=e=>{if(e.target.matches('g[data-iv]')&&['Enter',' '].includes(e.key)){e.preventDefault();eventClick(e);}};
+    host.onpointerover=heatFocus;
+    host.addEventListener('focusin',heatFocus);
+    host.addEventListener('focusout',releaseHeat);
+    host.onpointerout=releaseHeat;
+    host.onkeydown=e=>{heatKey(e);if(e.target.matches('g[data-iv]')&&['Enter',' '].includes(e.key)){e.preventDefault();eventClick(e);}};
     host.onchange=e=>{
         if(e.target.closest('dialog'))return;
         const key=e.target.dataset.ivSelect;

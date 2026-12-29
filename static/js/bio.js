@@ -1267,6 +1267,25 @@
         }
     }
 
+    function mountShareDrop() {
+        const drop = byId('libraryImportDrop');
+        const input = byId('libraryImportFile');
+        if (!drop || !input) return;
+        drop.addEventListener('dragover', event => {
+            event.preventDefault();
+            drop.classList.toggle('is-over', !input.disabled);
+        });
+        drop.addEventListener('dragleave', () => drop.classList.remove('is-over'));
+        drop.addEventListener('drop', event => {
+            event.preventDefault();
+            drop.classList.remove('is-over');
+            if (input.disabled || !event.dataTransfer.files.length) return;
+            input.files = event.dataTransfer.files;
+            input.dispatchEvent(new Event('change', {bubbles:true}));
+        });
+    }
+    document.addEventListener('DOMContentLoaded', mountShareDrop, {once:true});
+
     function mountImport() {
         const form = byId('bioImportForm');
         const input = byId('bioImportFile');
@@ -1340,7 +1359,7 @@
             confirm.textContent = checked.length ? `确认导入（${checked.length} 份）` : '确认导入';
             queue.hidden = entries.length === 0;
             form.classList.toggle('has-files', !queue.hidden);
-            byId('studyUploadTitle').textContent = queue.hidden ? '选择试卷' : '继续添加试卷';
+            byId('studyUploadTitle').textContent = queue.hidden ? '选择或拖入 JSON 试卷文件' : '继续添加试卷';
             const fileInfo = byId('studyUploadInfo');
             if (fileInfo) {
                 fileInfo.hidden = queue.hidden;
@@ -1676,6 +1695,12 @@
 
     function addArchiveControls(reload, schedule) {
         const form = byId('bioPapersForm');
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || event.defaultPrevented || document.body.dataset.workspace !== 'originals') return;
+            if (document.querySelector('[aria-modal=true]:not([aria-hidden=true]):not(.hidden), dialog[open]')) return;
+            const focus = byId('phFocus');
+            if (focus?.getAttribute('aria-pressed') === 'true') focus.click();
+        });
         const head = node('div', '', 'ph-head');
         const scope = node('div', '', 'ph-tabs');
         scope.id = 'phScope';
@@ -1768,13 +1793,38 @@
         pick('考点范围', 'phRole', '主次考点合计', Object.entries(roles));
         range('图表题占比（%）', 'phRatio', '最低', '最高', 0, 100);
         range('匹配题数', 'phHits', '最少', '最多');
-        form.append(advanced);
+        const chips = node('div', '', 'ph-active-filters');
+        chips.id = 'phActiveFilters';
+        chips.setAttribute('role','group');
+        chips.setAttribute('aria-label','已选筛选条件');
+        form.append(advanced, chips);
         const batch = button('收藏所选', () => {
             const ids = [...byId('bioPapersList').querySelectorAll('.archive-checked [data-paper-id]')].map(el => el.dataset.paperId);
             setFavorite(ids, true);
         });
         batch.prepend(icon('star'));
         byId('archiveDeleteSelected').before(batch);
+    }
+
+    function syncArchiveChips() {
+        const fields = [...byId('phFilters').querySelectorAll('input[type=number], select')].filter(el => el.value);
+        const chips = byId('phActiveFilters');
+        const limits = {phCount:'题量',phCoefficient:'难度系数',phRatio:'图表占比',phHits:'匹配题数'};
+        chips.replaceChildren(...fields.map((field, index) => {
+            const base = field.id.replace(/(Min|Max)$/, '');
+            const label = field.tagName === 'SELECT' ? field.selectedOptions[0].textContent :
+                limits[base] + (field.id.endsWith('Min') ? ' ≥ ' : ' ≤ ') + field.value + (base === 'phRatio' ? '%' : '');
+            const chip = button('', () => {
+                field.value = '';
+                field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input', {bubbles:true}));
+                syncArchiveChips();
+                (chips.children[index] || chips.lastElementChild || byId('phMore')).focus({preventScroll:true});
+            });
+            chip.setAttribute('aria-label', '移除筛选 ' + label);
+            chip.append(node('span', label), icon('xmark'));
+            return chip;
+        }));
+        byId('phMore').replaceChildren(icon('sliders'), fields.length ? '更多筛选 · ' + fields.length : '更多筛选');
     }
 
     function archiveCriteria(params) {
@@ -1789,9 +1839,7 @@
         for (const input of byId('phFilters').querySelectorAll('input[type=number]')) {
             if (input.value) filter.set(input.id, input.value);
         }
-        const count = [...byId('phFilters').querySelectorAll('input[type=number], select')].filter(e=>e.value).length;
-        const more = byId('phMore');
-        more.replaceChildren(icon('sliders'), count ? '更多筛选 · ' + count : '更多筛选');
+        syncArchiveChips();
         return filter;
     }
 
@@ -2041,6 +2089,7 @@
 
     async function loadPapers({refreshDetail = true} = {}) {
         const restoring = pendingRestore;
+        if (refreshDetail) byId('originalsWorkspaceSection').classList.remove('ph-focus');
         if (refreshDetail) invalidateArchive();
         refreshDetail ||= archiveNeedsDetail || !!restoring || !!openRequested;
         clearTimeout(archiveSearchTimer);
@@ -2164,11 +2213,51 @@
         }
     }
 
+    // Searches use the current display number. The detail request uses the stable row ID.
+    let lastLocation = 0;
+    async function locateQuestion(q, source) {
+        const request = ++lastLocation;
+        const workspace = document.body.dataset.workspace;
+        const id = Number(q.id);
+        try {
+            const seq = Number(q.seq_num || (await getJson('/api/questions/' + id)).seq_num);
+            const current = () => request === lastLocation && workspace === document.body.dataset.workspace &&
+                (!source || source.isConnected);
+            if (!current()) return;
+            let proceed = false;
+            await window.checkAndSwitch(() => { proceed = true; });
+            if (!current() || !proceed) return;
+            selectWorkspace('bank', '题库管理');
+            window.clearBankFilters({}, seq ? '#' + seq : '');
+            if (activeSidebarTab !== 'bank') switchSidebarTab('bank');
+            const selected = await window.selectQuestion({id}, {silent:true});
+            if (request === lastLocation && document.body.dataset.workspace === 'bank') window.showBankDetail?.();
+            return selected;
+        } catch (error) {
+            if (request === lastLocation) showToast(error.message, 'error');
+        }
+    }
+
     function renderOriginalQuestion(host, q, {grouped = false} = {}) {
         const item = node('article', '', 'bio-original-question');
         const metadata = [getTypeText(q.question_type)];
         if (Number.isFinite(q.score)) metadata.push(`${q.score} 分`);
-        item.append(node('h3', metadata.filter(Boolean).join(' · ')));
+        const heading = node('div', '', 'ph-question-heading');
+        heading.append(node('h3', metadata.filter(Boolean).join(' · ')));
+        if (q.id) {
+            const locate = button('在题库中查看', async () => {
+                locate.disabled = true;
+                try {
+                    await locateQuestion(q, locate);
+                } finally {
+                    locate.disabled = false;
+                }
+            });
+            locate.prepend(icon('database'));
+            locate.dataset.archiveLocate = q.id;
+            heading.append(locate);
+        }
+        item.append(heading);
         const badges = node('div', '', 'bio-actions');
         const level = q.bio_difficulty || q.difficulty_estimate?.level || q.difficulty;
         const difficulty = node('span', paperLevels[level] || '待评估', 'bio-badge bb-question-level');
@@ -2204,7 +2293,7 @@
             add.dataset.archiveAdd = q.id;
             add.disabled = isInCart(q.id);
             const actions = node('div', '', 'bio-actions');
-            actions.append(add, button('查看试题', () => window.Campus.question(q.id)));
+            actions.append(add);
             item.append(actions);
         }
     }
@@ -2383,7 +2472,37 @@
         const jump = node('select', '', 'glass-select');
         jump.setAttribute('aria-label','定位原题号');
         const whole = button('整卷浏览', () => { continuous = !continuous; render(0, true); });
-        toolbar.append(toggle, jump, whole, previous, pages, next);
+        const workspace = byId('originalsWorkspaceSection');
+        let listTop = saved?.listTop || 0;
+        const focus = button('', () => {
+            const marker = [...host.querySelectorAll('[data-ph-question]')].find(row =>
+                row.getBoundingClientRect().bottom > toolbar.getBoundingClientRect().bottom);
+            const compact = getComputedStyle(detail).overflowY === 'visible';
+            const scroller = compact ? workspace : detail;
+            const previousTop = marker?.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+            const reading = scroller.scrollTop > 0;
+            const list = byId('bioPapersList');
+            if (!workspace.classList.contains('ph-focus')) listTop = list.scrollTop;
+            const enabled = workspace.classList.toggle('ph-focus');
+            refreshFocus();
+            if (!enabled) list.scrollTop = listTop;
+            if (marker && reading) {
+                scroller.scrollTop += marker.getBoundingClientRect().top - scroller.getBoundingClientRect().top - previousTop;
+            }
+            if (!compact && enabled) workspace.scrollTop = 0;
+            else if (!reading) focus.scrollIntoView({block:'nearest'});
+        });
+        function refreshFocus() {
+            const enabled = workspace.classList.contains('ph-focus');
+            focus.replaceChildren(icon(enabled ? 'compress' : 'expand'));
+            focus.title = enabled ? '返回双栏' : '专注阅读';
+            focus.setAttribute('aria-label', focus.title);
+            focus.setAttribute('aria-pressed', String(enabled));
+        }
+        focus.id = 'phFocus';
+        workspace.classList.toggle('ph-focus', Boolean(saved?.focus && questions.length));
+        refreshFocus();
+        toolbar.append(toggle, jump, whole, previous, pages, next, focus);
         const host = node('div', '', 'bio-original-questions');
         detail.append(toolbar, host);
         let page = 0, matchesOnly = false, continuous = false, matches = null, initialized = false;
@@ -2500,7 +2619,8 @@
         }
         refresh();
         const capture = () => ({
-            id, page, continuous, matchesOnly, top:detail.scrollTop, menu:menu.open, structure:overview.open,
+            id, page, continuous, matchesOnly, focus:workspace.classList.contains('ph-focus'), listTop,
+            top:detail.scrollTop, menu:menu.open, structure:overview.open,
             intro:Boolean(detail.querySelector('.ph-intro')?.open),
             answers:[...host.querySelectorAll('.bio-original-answer[open]')].map(el=>el.closest('[data-ph-question]').dataset.phQuestion),
         });
@@ -2586,7 +2706,7 @@
         appendQuestionBadges, editorCitation, validateEditorCitation, citationIssues, savedCitation,
         currentEditorOrigin: () => ({...editorOrigin, bio_topics: editorTopics, ...editorCitation(),
             source: byId('editSource')?.value.trim() || '手工录入'}),
-        loadPaper:openArchive, loadPapers, openDiscipline, openVisuals, withoutGroupMaterial,
+        loadPaper:openArchive, loadPapers, locateQuestion, openDiscipline, openVisuals, withoutGroupMaterial,
     };
 
     document.addEventListener('DOMContentLoaded', mountImport, {once: true});

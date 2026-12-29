@@ -23,6 +23,7 @@
             if (selected.has(id)) count++;
         });
         byId('bankPageSelection').hidden = !bank;
+        if (density) density.hidden = !bank;
         pageCheck.disabled = locked || !cards.size;
         pageCheck.checked = !!cards.size && count === cards.size;
         pageCheck.indeterminate = !!count && count < cards.size;
@@ -35,7 +36,10 @@
         remove.disabled = locked || !selected.size;
     }
 
+    // The range anchor belongs to this page and this ordering only.
+    let rangeAnchor = null;
     function suspend() {
+        rangeAnchor = null;
         fetching?.abort();
         fetching = null;
         ready = false;
@@ -65,9 +69,19 @@
         const input = document.createElement('input');
         input.type = 'checkbox';
         input.setAttribute('aria-label', `选择试题 #${item.seq_num}`);
+        input.title = '按住 Shift 连选本页试题';
+        let extend = false;
+        input.onclick = event => { extend = event.shiftKey; };
         input.onchange = () => {
-            if (input.checked) selected.add(id);
-            else selected.delete(id);
+            const ids = [...cards.keys()];
+            const from = extend && cards.has(rangeAnchor) ? ids.indexOf(rangeAnchor) : ids.indexOf(id);
+            const to = ids.indexOf(id);
+            for (const key of ids.slice(Math.min(from, to), Math.max(from, to) + 1)) {
+                if (input.checked) selected.add(key);
+                else selected.delete(key);
+            }
+            if (!extend || rangeAnchor === null) rangeAnchor = id;
+            extend = false;
             syncSelection();
         };
         label.append(input);
@@ -76,7 +90,22 @@
         mark(id, cards.get(id));
     }
 
+    const density = byId('bankCompact');
+    const list = byId('questionsList');
+    if (density) density.onclick = () => {
+        const edge = list.getBoundingClientRect().top;
+        const anchor = [...list.children].find(el => el.getBoundingClientRect().bottom > edge);
+        const previous = anchor?.getBoundingClientRect().top;
+        const compact = list.classList.toggle('bank-compact');
+        density.setAttribute('aria-pressed', String(compact));
+        density.title = compact ? '切换至完整列表' : '切换至精简列表';
+        density.firstElementChild.className = compact ? 'fa-solid fa-list' : 'fa-solid fa-file-lines';
+        if (anchor) list.scrollTop += anchor.getBoundingClientRect().top - previous;
+        if (!compact) window.adaptChoicesGridLayout?.(list);
+    };
+
     pageCheck.onchange = () => {
+        rangeAnchor = null;
         for (const id of cards.keys()) {
             if (pageCheck.checked) selected.add(id);
             else selected.delete(id);
@@ -84,6 +113,7 @@
         syncSelection();
     };
     clear.onclick = () => {
+        rangeAnchor = null;
         fetching?.abort();
         fetching = null;
         selected.clear();

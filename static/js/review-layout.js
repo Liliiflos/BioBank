@@ -35,6 +35,7 @@ function open({batch,format,studentIds}){
     const token=(k,label)=>'<button type="button" data-place="'+k+'">'+label+'</button>';
     const buttonLabel=(format==='pdf'?'PDF':'Word');
     dialog.innerHTML='<form><header><h2 id="retLayoutHeader">导出错题卷</h2><b>'+selected.length+' 份 · '+buttonLabel+'</b>'+
+        '<button type="button" class="rl-jump" data-preview>预览</button>'+
         '<button type="button" data-close aria-label="关闭"><i class="fa-solid fa-xmark"></i></button></header>'+
         '<div class="rl-content"><div class="rl-controls"><div class="rl-grid">'+
         field('试卷模板','<select name="paper_type">'+option('quiz','日常小练')+option('exam','常规试卷')+'</select>')+
@@ -145,6 +146,14 @@ function open({batch,format,studentIds}){
     };
     $('[data-reset]').onclick=()=>{fill(preset());paperType='quiz';refresh(0);};
     $('[data-refresh]').onclick=()=>{if(form.reportValidity())refresh(0);};
+    const pane=$('.rl-content'),jump=$('[data-preview]'),panel=$('.rl-preview');
+    const atPreview=()=>panel.getBoundingClientRect().top<pane.getBoundingClientRect().top+pane.clientHeight*.5;
+    pane.onscroll=()=>{jump.textContent=atPreview()?'排版':'预览';};
+    jump.onclick=()=>{
+        const edit=atPreview();
+        pane.scrollTop=edit?0:pane.scrollTop+panel.getBoundingClientRect().top-pane.getBoundingClientRect().top;
+        (edit?fields.paper_type:fields.sample).focus({preventScroll:true});
+    };
     for(const button of dialog.querySelectorAll('[data-place]')){
         button.onclick=()=>{
             const name=button.dataset.place;

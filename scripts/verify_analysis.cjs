@@ -15,6 +15,9 @@ class Element {
     replaceChildren(...items) {this.children=items;}
     add(item) {this.append(item);}
     setAttribute(name,value) {this[name]=value;}
+    getAttribute(name) {return this[name];}
+    focus() {this.onfocus?.();}
+    scrollIntoView() {}
     addEventListener(name,fn) {this['on'+name]=fn;}
     querySelectorAll() {return [];}
     showModal() {this.open=true;}
@@ -60,8 +63,27 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../static/js/analysis.js'),'
     assert.equal(el('anRanking').children.length,2);
     el('anRanking').children[1].onclick();
     assert.equal(el('anFocusTitle').textContent,'A');
+    const [firstPoint,nextPoint] = el('anFocusGraph').children[1].children[0].children;
+    firstPoint.onkeydown({key:'ArrowRight',preventDefault(){}});
+    assert.equal(nextPoint.tabIndex,0);
+    assert.equal(firstPoint.tabIndex,-1);
+    el('anFocusQuestions').onclick();
+    assert.equal(el('anQSubject').value,'A');
+    assert.equal(el('anQRole').value,'all');
+    assert.match(el('anQCount').textContent,/2 \/ 4 题/);
+    el('anQClear').onclick();
+    el('anStatsTab').onclick();
     el('anGraphTabs').children[1].onclick();
     assert.match(el('anFocusGraph').textContent,/困难.*100\.0%/);
+    const [ring,legend] = el('anFocusGraph').children[0].children;
+    const arc = ring.children[0].children[0];
+    arc.onpointerenter();
+    assert.equal(ring.dataset.viz, '困难');
+    assert.equal(legend.children[Number(arc.dataset.sector)].dataset.emphasis,'true');
+    ring.onclick({target:arc});
+    assert.match(document.body.children.at(-1)['aria-label'],/A · 困难/);
+    arc.onpointerleave();
+    assert.equal(ring.dataset.viz,'A');
     el('anGraphTabs').children[2].onclick();
     assert.match(el('anFocusGraph').textContent,/MTF/);
     for(const [i,label] of ['出现卷数','困难','MTF','图表题','跨学科题'].entries()){

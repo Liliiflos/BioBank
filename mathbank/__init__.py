@@ -1,6 +1,6 @@
 """BioBank backend, based on MathBank."""
 
-__version__ = "3.6.2"
+__version__ = "4.0.0"
 GITHUB_REPO = "Liliiflos/BioBank"
 
 # The last installer that required a build suffix reads this version of the

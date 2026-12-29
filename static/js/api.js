@@ -1049,8 +1049,8 @@
             toast.classList.remove('translate-y-12', 'opacity-0');
             toast.classList.add('translate-y-0', 'opacity-100');
             
-            // Hide after 3.5 seconds
-            setTimeout(() => {
+            clearTimeout(toast.dismissTimer);
+            toast.dismissTimer = setTimeout(() => {
                 toast.classList.add('translate-y-12', 'opacity-0');
                 toast.classList.remove('translate-y-0', 'opacity-100');
             }, 3500);
@@ -2421,7 +2421,7 @@
             updateDarkModeIcon(isDark);
             
             if (typeof showToast === 'function') {
-                showToast(isDark ? '已开启优雅夜间模式 🌙' : '已返回亮色模式 ☀️');
+                showToast(isDark ? '已切换至夜间模式' : '已切换至日间模式');
             }
         };
 

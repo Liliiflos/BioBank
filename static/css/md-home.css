@@ -1,0 +1,218 @@
+#dashboardWorkspaceSection .home-shell {
+ display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:var(--md-gap);margin:0 auto;max-width:1680px;
+ padding:8px var(--md-inset) 32px;font-size:15px;container:dashboard / inline-size
+}
+#dashboardWorkspaceSection .home-shell>section,#dashboardWorkspaceSection .md-activity>section {
+ background:var(--study-panel);border-radius:24px;border:0;padding:20px 24px;min-width:0;box-shadow:none
+}
+#dashboardWorkspaceSection .home-shell .md-inventory {
+ --md-leaf-vein:var(--md-sys-color-primary-container);position:relative;overflow:hidden;isolation:isolate;
+ display:flex;align-items:flex-start;flex-direction:column;justify-content:center;gap:18px;padding:28px 32px 20px;
+ background:color-mix(in srgb,var(--md-sys-color-primary-container) 78%,var(--study-panel));color:var(--md-sys-color-on-primary-container)
+}
+#mdFronds {position:absolute;right:-1%;bottom:0;height:100%;width:50%;z-index:-1;pointer-events:none;color:var(--md-sys-color-primary)}
+.md-library-counts,.md-assemble,.camp-home-actions {display:flex;align-items:center;flex-wrap:wrap;gap:16px}
+.md-library-counts {gap:clamp(20px,2.3vw,44px);align-items:flex-start}
+.md-library-counts button {display:grid;gap:8px;justify-items:start;border-radius:12px;font:500 15px/20px var(--md-font)}
+.md-library-counts strong {font:550 clamp(28px,2.4vw,40px)/52px var(--md-font);letter-spacing:-.025em}
+.md-library-counts button:first-child strong {font-size:clamp(40px,3.4vw,56px);font-weight:620;letter-spacing:-.04em}
+.md-library-counts button:hover strong {text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+#appContentShell #homeCartAction {font-size:16px;border-radius:40px;min-height:48px;padding:0 24px;gap:10px}
+#appContentShell #homeCartAction:active {border-radius:14px}
+#appContentShell #homeCartInfo {margin:0;font-size:14px;font-weight:500;color:inherit}
+#dashboardWorkspaceSection .camp-home-actions {margin-left:-12px;gap:4px}
+#dashboardWorkspaceSection .camp-home-actions button{color:inherit;white-space:nowrap}
+#dashboardWorkspaceSection .camp-home-actions i{font-size:20px}
+#appContentShell .home-shell h2 {font:550 20px/28px var(--md-font);margin:0;color:var(--study-ink)}
+.md-home-heading {display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+#appContentShell .md-home-heading>.md-text {margin-right:-8px;padding-inline:8px;gap:4px}
+#dashboardWorkspaceSection .md-text i {font-size:19px}
+.md-overview,.md-subjects {display:flex;flex-direction:column}
+.md-summary {display:grid;align-items:stretch;flex:auto}
+.md-summary button {display:flex;gap:14px;align-items:center;min-height:52px;text-align:left;padding:0 8px;margin-inline:-8px;border-radius:14px}
+.md-summary button i:first-child,#homeList button:first-child i {
+ border-radius:50%;font-size:22px;width:40px;line-height:40px;flex:none;background:var(--md-sys-color-surface-container);color:var(--study-accent);text-align:center
+}
+:root.dark :is(.md-summary button i:first-child,#homeList button:first-child i){background:var(--md-sys-color-surface-container-high)}
+.md-summary button i:last-child {font-size:18px;color:var(--study-muted)}
+.md-summary strong {margin-left:auto;font:550 22px/28px var(--md-font)}
+.md-summary button:hover,#homeSubjects button:hover,#homeList article:hover,#campRecent button:hover{background:var(--md-hover);transform:none}
+#appContentShell #homeSubjects {display:grid;grid-template-columns:minmax(0,1fr);flex:auto;gap:0}
+#appContentShell #homeSubjects button {grid-template-columns:6em 1fr 4em;gap:12px;
+ font-size:15px;padding:4px 8px;margin-inline:-8px;border-radius:12px;min-height:36px;transition:background .15s}
+#appContentShell #homeSubjects span:nth-child(2){height:12px;background:var(--md-sys-color-surface-container-high)}
+#appContentShell #homeSubjects span:nth-child(2)::before{
+ background:color-mix(in srgb,var(--study-accent) var(--emphasis),var(--md-sys-color-primary-container));animation:none;transition:background-color .15s}
+#appContentShell #homeSubjects button:hover span:nth-child(2)::before{background:var(--study-accent)}
+#appContentShell #homeSubjects strong {font-size:15px;font-weight:550}
+#appContentShell .md-subjects>.md-text {align-self:flex-start;margin:10px 0 -4px -12px}
+.md-activity {display:grid;gap:var(--md-gap);min-width:0}
+.md-activity .md-home-heading {margin-bottom:6px}
+#dashboardWorkspaceSection #homeList article {
+ padding:0 8px;gap:12px;margin:0 -8px;border:0;min-height:64px;border-radius:16px;font-size:15px
+}
+#homeList button:first-child {min-height:56px}
+#homeList button:first-child>span {display:grid;gap:4px;line-height:20px}
+#homeList button:first-child>span>span {display:block}
+#homeList button:first-child small {font:400 13px/18px var(--md-font);color:var(--study-muted)}
+#homeList article button.studio-link {width:40px;height:40px;display:grid;place-items:center;background:none;border-radius:50%;color:var(--study-muted);padding:0}
+#homeList article button.studio-link:hover {background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}
+#dashboardWorkspaceSection #campRecent button {width:calc(100% + 16px);margin-inline:-8px;padding:0 8px;min-height:44px;gap:12px;font-size:15px;border-radius:12px}
+#campRecent time,#campRecent b {font-size:14px}
+#campRecent i {font-size:18px}
+#campGroups,#homeStatus {grid-column:1/-1}
+#homeStatus:empty {display:none}
+#appContentShell #campGroups .cg-head>div {background:none;padding:0}
+#campHeat table {font-size:14px}
+#campHeat :is(td,th) button:focus-visible {outline-offset:-3px}
+@container dashboard (max-width:1040px){
+ #dashboardWorkspaceSection .home-shell>section,#dashboardWorkspaceSection .md-activity>section{padding:16px 20px}
+ #dashboardWorkspaceSection .home-shell .md-inventory {padding:20px 24px}
+ #mdFronds {width:45%;right:-5%}
+ .md-library-counts {gap:22px}
+}
+@container dashboard (max-width:870px){
+ .home-shell>* {grid-column:1/-1}
+ .md-summary {display:flex;gap:12px;flex-wrap:wrap}
+ .md-summary button {flex:auto;min-height:48px;gap:10px}
+ .md-summary button i:last-child {display:none}
+ #appContentShell #homeSubjects {grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}
+ #appContentShell #homeSubjects button {font-size:14px;grid-template-columns:5.5em 1fr 3.5em}
+ #mdFronds {right:0}
+}
+@container dashboard (max-width:620px){
+ #appContentShell #homeSubjects {grid-template-columns:1fr}
+ .md-summary {display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+ .md-summary button {align-items:flex-start;flex-direction:column;font-size:14px;margin:0;gap:6px}
+ .md-summary button i:first-child {display:none}
+ .md-summary strong {margin:0}
+ #dashboardWorkspaceSection .home-shell .md-inventory {gap:12px;padding:20px 20px 12px}
+ #mdFronds {width:43%;height:60%;right:-8%;bottom:-7%}
+ .md-library-counts {gap:20px}
+ .md-library-counts button {gap:4px;font-size:14px}
+ .md-library-counts strong {font-size:23px;line-height:40px}
+ .md-library-counts button:first-child strong {font-size:34px}
+ #appContentShell #homeCartAction {font-size:14px;min-height:42px;padding:0 16px}
+ #appContentShell #homeCartInfo {font-size:13px}
+ #appContentShell .home-shell h2 {font-size:18px}
+ #dashboardWorkspaceSection .camp-home-actions button {padding:0 8px}
+ #appContentShell .home-shell .md-options button {font-size:13px;padding-inline:10px}
+ #appContentShell #campGroups .cg-head {gap:8px}
+ #campGroups .cg-head .md-options{order:3;flex-basis:100%}
+}
+@container dashboard (max-width:400px){
+ #mdFronds {opacity:.4;right:-14%}
+ .md-library-counts {gap:14px}
+ .md-assemble {gap:8px}
+ #appContentShell .home-shell .md-home-heading h2{font-size:17px}
+ #dashboardWorkspaceSection .home-shell>section,#dashboardWorkspaceSection .md-activity>section {padding:12px 16px}
+ #dashboardWorkspaceSection #campRecent button {font-size:14px;gap:6px}
+ #campRecent time,#campRecent b {font-size:12px}
+}
+
+/* Statistics and preferences */
+#appContentShell #statsWorkspaceSection > .bio-workspace-content {padding-top:0;gap:var(--md-gap)}
+#appContentShell #statsWorkspaceSection .bio-stat-overview {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--md-sys-color-secondary-container);border-radius:24px;gap:4px;padding:4px 12px}
+#appContentShell #statsWorkspaceSection .bio-stat-overview>div {display:flex;flex-direction:column;gap:6px;min-width:0;padding:18px;background:none;border:0;color:var(--md-sys-color-on-secondary-container)}
+#appContentShell .bio-stat-overview dt {font:500 15px/22px var(--md-font);color:inherit}
+#appContentShell .bio-stat-overview dd {font:550 36px/44px var(--md-font);color:inherit;letter-spacing:-.03em}
+#statsWorkspaceSection .bio-stat-panels {grid-template-columns:minmax(340px,5fr) minmax(380px,7fr);align-items:stretch;gap:var(--md-gap)}
+#appContentShell #statsWorkspaceSection .bio-stat-panels>:is(.md-distribution,.md-calendar) {background:var(--study-panel);border:0;border-radius:24px;padding:24px;display:flex;flex-direction:column;gap:16px;min-width:0}
+#statsWorkspaceSection .bio-stat-panels .md-calendar>div:first-child {flex-wrap:wrap;gap:8px;border:0;padding:0}
+#statsWorkspaceSection .bio-stat-panels .md-calendar>div {margin:0}
+#statsWorkspaceSection .bio-stat-panels .md-calendar select {min-height:40px;font-size:14px;font-weight:500;padding:0 8px}
+#appContentShell #statsWorkspaceSection :is(.bio-stat-panels h2,.bio-stat-panels h4){font:550 20px/32px var(--md-font);color:var(--study-ink);margin:0}
+#statsWorkspaceSection h4 i {display:none}
+#statsWorkspaceSection .bio-stat-breakdown {display:grid;gap:4px;flex:1}
+#statsWorkspaceSection .bio-stat-breakdown>div {display:grid;position:relative;align-content:center;grid-template-columns:1fr auto;
+ border:0;padding:10px;gap:10px;border-radius:12px;isolation:isolate}
+#statsWorkspaceSection .bio-stat-breakdown>div:hover{background:var(--md-hover)}
+#statsWorkspaceSection .bio-stat-breakdown :is(dt,dd) {font:500 15px/20px var(--md-font);color:var(--study-ink)}
+#statsWorkspaceSection .bio-stat-breakdown dt button::after {content:'';position:absolute;inset:0}
+#statsWorkspaceSection .bio-stat-breakdown dd::after {content:attr(data-ratio);display:inline-block;color:var(--study-muted);text-align:right;min-width:64px}
+#statsWorkspaceSection .bio-stat-breakdown>div::before,#statsWorkspaceSection .bio-stat-breakdown>div::after {
+ content:'';display:block;grid-column:1/-1;grid-row:2;background:var(--md-sys-color-surface-container-high);border-radius:10px;height:10px;z-index:-1}
+#statsWorkspaceSection .bio-stat-breakdown>div::after {width:var(--fraction,0%);background:var(--study-accent)}
+#statsWorkspaceSection .bio-actions {margin-top:4px;display:flex;gap:4px;flex-wrap:wrap}
+#statsWorkspaceSection .bio-actions button.glass-btn {padding:0 12px;font-size:14px;min-height:40px}
+#appContentShell #statsCalendarGrid {gap:6px;min-height:270px}
+#appContentShell #statsCalendarGrid>div {border:0;border-radius:12px;gap:4px;padding:6px 0}
+#appContentShell #statsCalendarGrid>div:not([data-count]){background:none}
+#appContentShell #statsCalendarGrid>div span {font:500 14px/18px var(--md-font)}
+#appContentShell #statsCalendarGrid>div[data-count="0"] {background:var(--md-sys-color-surface-container-low)}
+#appContentShell #statsCalendarGrid>div[data-count="0"] span {color:var(--study-muted)}
+#statsWorkspaceSection :is(.calendar-legend,.calendar-weekdays) {font:500 14px/20px var(--md-font)}
+#statsWorkspaceSection .calendar-legend {justify-content:space-between}
+#appContentShell #statsWorkspaceSection #mdLatest[hidden] {display:none}
+#appContentShell #settingsWorkspaceSection {padding:8px var(--md-inset) 32px;container:settings / inline-size}
+#appContentShell #dataLocationView {max-width:1520px;margin-inline:auto;display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:var(--md-gap);font-size:15px}
+#appContentShell #dataLocationView .storage-card {padding:24px;background:var(--study-panel);border:0;border-radius:24px}
+#appContentShell #dataLocationView .storage-card:first-child {grid-row:span 2}
+#appContentShell #dataLocationView #githubUpdates {grid-column:1/-1}
+#appContentShell #dataLocationView .storage-heading h2 {font:550 20px/28px var(--md-font);color:var(--study-ink)}
+#appContentShell #dataLocationView .storage-heading h2 i {font-size:23px}
+#dataLocationView .storage-current {background:var(--md-sys-color-surface-container-low);color:var(--study-ink);border:0;border-radius:16px}
+#dataLocationView #activePath {font:500 17px/26px var(--md-font);overflow-wrap:anywhere}
+#appContentShell #dataLocationView :is(.storage-current-label,.storage-label){font-size:14px;font-weight:500;color:var(--study-muted)}
+#appContentShell #dataLocationView button {display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;min-height:40px;border-radius:24px;border:none;box-shadow:none;
+ color:var(--md-sys-color-on-secondary-container);background:var(--md-sys-color-secondary-container);font-weight:500}
+#appContentShell #dataLocationView button:enabled:hover{background:color-mix(in srgb,var(--md-sys-color-on-secondary-container) 8%,var(--md-sys-color-secondary-container))}
+#appContentShell #dataLocationView :is(#storageCopy,#storageOpen) {padding-inline:8px;color:var(--study-accent);background:none}
+#appContentShell #dataLocationView :is(#storageCopy,#storageOpen):hover {background:var(--md-hover)}
+#appContentShell #dataLocationView button.primary {background:var(--study-accent);color:var(--md-sys-color-on-primary)}
+#appContentShell #dataLocationView button.primary:hover {background:color-mix(in srgb,var(--study-accent) 91%,var(--md-sys-color-on-primary))}
+#appContentShell #dataLocationView button:disabled {background:var(--md-pressed);color:var(--study-muted)}
+#appContentShell #dataLocationView #storagePath {min-height:48px;font-size:15px;border-color:var(--md-sys-color-outline)}
+#appContentShell #dataLocationView #settingsNightMode {background:transparent;color:var(--study-muted);padding-inline:4px}
+#appContentShell #dataLocationView #settingsNightMode::after {content:'';display:block;width:48px;height:28px;border:6px solid var(--md-sys-color-surface-container-high);border-radius:28px;background:var(--study-muted);box-shadow:inset -20px 0 var(--md-sys-color-surface-container-high);outline:1px solid var(--md-sys-color-outline);transition:box-shadow .2s}
+#appContentShell #dataLocationView #settingsNightMode[aria-pressed=true]::after {border:4px solid var(--study-accent);background:var(--md-sys-color-on-primary);box-shadow:inset 20px 0 var(--study-accent);outline:0}
+#appContentShell #settingsThemes {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#appContentShell #dataLocationView #settingsThemes button {display:flex;flex-direction:column;gap:8px;background:transparent;padding:12px 4px;color:var(--study-ink);border-radius:20px}
+#appContentShell #dataLocationView #settingsThemes button:hover{background:var(--md-hover)}
+#appContentShell #dataLocationView #settingsThemes button[aria-pressed=true]{background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}
+#appContentShell #settingsThemes button::before {outline:none;display:grid;place-items:center;width:36px;height:36px;color:#fff;font:24px/1 "Material Symbols Outlined"}
+#appContentShell #settingsThemes button[aria-pressed=true]::before {content:'check'}
+#appContentShell #githubUpdates .gh-product {border-color:var(--study-line);box-shadow:none}
+@container settings (max-width:910px){
+ #appContentShell #dataLocationView {grid-template-columns:minmax(0,1fr)}
+ #appContentShell #dataLocationView .storage-card {padding:16px}
+}
+@container settings (min-width:580px) and (max-width:910px){
+ #appContentShell #settingsThemes {grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+@media(max-width:1110px){
+ #statsWorkspaceSection .bio-stat-panels {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){
+ #appContentShell #statsWorkspaceSection .bio-stat-overview {padding:12px 4px;gap:0}
+ #appContentShell #statsWorkspaceSection .bio-stat-overview>div {padding:4px 0;text-align:center}
+ #appContentShell .bio-stat-overview dt {font-size:12px}
+ #appContentShell .bio-stat-overview dd {font-size:23px;line-height:32px}
+ #appContentShell #statsWorkspaceSection .bio-stat-panels>:is(.md-distribution,.md-calendar) {padding:16px}
+ #appContentShell #statsCalendarGrid {gap:2px}
+ #appContentShell #statsCalendarGrid>div[data-count] span {font-size:12px}
+ #appContentShell #statsCalendarGrid>div[data-count] span:nth-child(2){font-size:10px}
+ #appContentShell #statsWorkspaceSection :is(.bio-stat-panels h2,.bio-stat-panels h4) {font-size:17px}
+}
+
+#appContentShell #statsWorkspaceSection .bio-stat-overview dd {margin:0}
+#appContentShell #statsWorkspaceSection .bio-stat-breakdown :is(dt,dd) {display:flex;align-items:center;margin:0}
+#appContentShell #statsWorkspaceSection .bio-stat-breakdown dt button{line-height:20px;padding:0;min-height:0}
+#appContentShell #statsWorkspaceSection .bio-stat-breakdown>div {min-height:60px;row-gap:8px}
+#appContentShell #statsWorkspaceSection header.bio-workspace-heading {margin-bottom:12px}
+#appContentShell #statsWorkspaceSection .md-calendar > div:first-child {display:flex;justify-content:space-between;align-items:center}
+#appContentShell #statsWorkspaceSection .md-calendar select {background:var(--study-panel)!important;color:var(--study-ink)!important}
+#appContentShell #statsWorkspaceSection .md-calendar #statsCalendarGrid {grid-auto-rows:1fr}
+#appContentShell #statsWorkspaceSection .md-calendar #statsCalendarGrid>div[data-count="0"] {background:var(--md-sys-color-surface-container-low)!important}
+:root.dark #appContentShell #statsWorkspaceSection .md-calendar #statsCalendarGrid>div[data-count="0"] {background:var(--md-sys-color-surface-container-high)!important}
+#appContentShell #statsWorkspaceSection .md-calendar #statsCalendarGrid>div:not([data-count]) {background:none!important}
+#dataLocationView #storagePath {background:var(--study-panel)!important;color:var(--study-ink)!important}
+
+#dashboardWorkspaceSection .md-empty-library :is(.md-options,.md-text) {display:none!important}
+#appContentShell .md-empty-library #homeSubjects {display:flex;flex-direction:column;gap:4px}
+#appContentShell .md-empty-library #homeSubjects button {display:flex;gap:16px;min-height:56px}
+#appContentShell .md-empty-library #homeSubjects i:first-child {color:var(--study-accent);padding:10px;background:var(--study-gentle);border-radius:50%}
+#appContentShell .md-empty-library #homeSubjects i:last-child {margin-left:auto;color:var(--study-muted)}
+#appContentShell #dashboardWorkspaceSection #campRecent button.md-start-exam {width:auto;margin:0;padding:0 18px;min-height:40px}
+#dashboardWorkspaceSection .md-activity section:has(>div>.md-tonal) .md-home-heading {margin-bottom:16px}
+#appContentShell .md-activity section:has(>div>.md-tonal) .md-home-heading>.md-text{display:none}

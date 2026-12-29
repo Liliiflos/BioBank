@@ -77,15 +77,15 @@ function refresh(){
     for(const b of swatches?.children||[])b.setAttribute('aria-pressed',String(b.dataset.theme===theme));
     document.getElementById('settingsNightMode')?.setAttribute('aria-pressed',String(dark));
     const read=getComputedStyle(root);
-    const color=(n,alt)=>{
-        const v=read.getPropertyValue('--brand-'+n+'-rgb').split(',').map(Number);
-        return v.length===3?v:alt;
+    const tone = (key,alt) => {
+        const hex = read.getPropertyValue('--md-sys-color-'+key).trim();
+        return /^#[a-f0-9]{6}$/i.test(hex) ? fromHex(hex.slice(1)) : alt;
     };
-    const mark=color(500,primary[theme]);
-    const accent=dark?color(200,mark):primary[theme];
-    const high=dark?mark:accent;
+    const accent=tone('primary',primary[theme]);
+    const mark=accent;
+    const high=accent;
     const low=fromHex(tones[theme][dark?1:0]);
-    const panel=dark?[27,33,43]:[255,255,255];
+    const panel=tone(dark?'surface-container':'surface-container-lowest',dark?[27,33,43]:[255,255,255]);
     // Keep the middle of the scale legible and subtly tinted, even for an all-50 T-score table.
     const center=mix(panel,high,dark?.12:.065);
     const base={surface:rgb([255,255,255]),ink:rgb([27,38,55]),muted:rgb([92,105,124]),
@@ -93,6 +93,9 @@ function refresh(){
     day={...base,accent:rgb(primary[theme]),soft:rgb(mix([255,255,255],primary[theme],.09)),mark:rgb(primary[theme])};
     active={...base,accent:rgb(accent),mark:rgb(mark),soft:rgb(mix(panel,mark,dark?.14:.09)),surface:rgb(panel)};
     if(dark)Object.assign(active,{ink:rgb([236,240,247]),muted:rgb([170,182,198]),line:rgb([48,57,69]),canvas:rgb([17,21,27])});
+    for(const [role,key] of Object.entries({ink:'on-surface',muted:'on-surface-variant',line:'outline-variant',canvas:dark?'surface':'surface-container-low'})){
+        active[role]=rgb(tone(key,accent));
+    }
     const tokens=['--viz-accent:'+active.accent,'--viz-0:'+rgb(mix(high,mark,.34)),'--viz-1:'+rgb(low)];
     tones[theme].slice(2).forEach((h,i)=>{
         const tone=dark?(i%2?74:67):(i%2?45:39);

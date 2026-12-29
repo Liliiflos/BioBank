@@ -23,7 +23,7 @@
         return '<option value="'+h(val)+'" '+(String(selected)===String(val)?'selected':'')+'>'+h(label)+'</option>';
     }).join('');
     const filter = (key,title,values) => '<select aria-label="'+title+'" data-filter="'+key+'">'+options([['',title],...values],state[key])+'</select>';
-    const choose = (list, key, value) => '<div class="rp-switch">'+list.map(([v,t])=>button(t,key,v,v===value?'is-picked':'')).join('')+'</div>';
+    const choose = (list, key, value) => '<div class="rp-switch">'+list.map(([v,t])=>button(t,key,v,v===value?'is-picked':'','','aria-pressed="'+(v===value)+'"')).join('')+'</div>';
     const empty = (label='暂无记录') => '<div class="rp-empty">'+icon('folder-open')+h(label)+'</div>';
     const current=s=>s.activeGrade||s.grade;
     const gradeNames = () => unique(state.people.map(current));
@@ -271,7 +271,7 @@
         const bar='<div class="rp-selection-strip">'+stats+actions+'</div>';
         const check='<input aria-label="全选筛选结果" type="checkbox" data-check-all="'+students.length+'">';
         const columns=allCols.filter(([k])=>visibleCols.has(k));
-        const rows=page(students).map(s=>row(['<input aria-label="选中'+h(s.name)+'" type="checkbox" data-check="'+h(s.id)+'" '+(selected.has(s.id)?'checked':'')+'>',
+        const rows=page(students).map(s=>row(['<input aria-label="选中'+h(s.name)+'" type="checkbox" title="按住 Shift 连选" data-check="'+h(s.id)+'" '+(selected.has(s.id)?'checked':'')+'>',
             fmtStudent(s),...columns.map(([k])=>studentCell(s,k)),button('编辑','edit',s.id,'rp-plain','pen')], 'class="'+(selected.has(s.id)?'rp-selected':'')+'"'));
         return bar+table([check,sort('name','姓名'),...columns.map(([k,label])=>['awardList','stagePath','signal'].includes(k)?label:sort(k,label)),''],rows)+pager(students.length);
     }
@@ -680,6 +680,7 @@
             if(t.checked)state.checked.add(t.dataset.check);else state.checked.delete(t.dataset.check);
             syncSelection();
         }else if(t.hasAttribute('data-check-all')) {
+            root().querySelector('[data-range-start]')?.removeAttribute('data-range-start');
             state.checked=t.checked?new Set(lists().map(s=>s.id)):new Set();syncSelection();
         }
     }
@@ -991,6 +992,19 @@
         return {title:person?person.name+' · 个人成长':sectionNames[tab],studentId:personId,studentIds:people.map(s=>s.id),examIds:exams.map(e=>e.id),tab,tables,charts};
     }
     async function handleClick(e) {
+        const box=e.target.closest('[data-check]');
+        if(box){
+            const list=box.closest('tbody');
+            const last=list.querySelector('[data-range-start]');
+            if(e.shiftKey&&last){
+                const inputs=[...list.querySelectorAll('[data-check]')];
+                const [a,b]=[inputs.indexOf(last),inputs.indexOf(box)].sort((x,y)=>x-y);
+                for(const item of inputs.slice(a,b+1))state.checked[box.checked?'add':'delete'](item.dataset.check);
+            }
+            last?.removeAttribute('data-range-start');
+            box.setAttribute('data-range-start','');
+            return;
+        }
         const t=e.target.closest('[data-r]');
         if(!t)return;
         const {r,id}=t.dataset;
@@ -1001,7 +1015,8 @@
               case 'paper': dialog?.close();return window.Campus.paper(id);
               case 'back': if(origin){const prior=origin;origin=null;return open('',prior);}return window.Campus.student('');
               case 'grade-filter':gradePicker();break;
-              case 'tab':if((state.tab==='awards')!==(id==='awards'))state.gradeSet.clear();state.tab=id;state.examSet=null;compareIds.clear();state.comparedPaper='';resetPage();state.start=state.end='';state.event=state.awardYear=state.level='';if(id==='awards')state.signal='';render();break;
+              case 'tab':if((state.tab==='awards')!==(id==='awards'))state.gradeSet.clear();state.tab=id;state.examSet=null;compareIds.clear();state.comparedPaper='';resetPage();state.start=state.end='';state.event=state.awardYear=state.level='';if(id==='awards')state.signal='';render();
+                root().querySelector('[data-r=tab].is-picked')?.focus({preventScroll:true});break;
               case 'compare-view':state.compareView=id;state.page=0;render(true);break;
               case 'heat-text':state.heatText=id;render(true);break;
               case 'mode':compareMode=id;state.page=0;render();break;
@@ -1034,7 +1049,7 @@
               case 'awards-of':{const s=find(id);reset();state.query=s.studentNo||s.name;state.tab='awards';render();break;}
               case 'award-level':state.level=state.level===id?'':id;resetPage();render();break;
               case 'reset':reset();render();break;
-              case 'clear':state.checked.clear();syncSelection();root().querySelector('[data-check-all]')?.focus({preventScroll:true});break;
+              case 'clear':root().querySelector('[data-range-start]')?.removeAttribute('data-range-start');state.checked.clear();syncSelection();root().querySelector('[data-check-all]')?.focus({preventScroll:true});break;
               case 'group-list':case 'group-growth':{
                   const s=find(id);state.tab=r==='group-list'?'students':'growth';state.gradeBasis='current';state.gradeSet=new Set([current(s)||'_']);state.group=s.competitionClass||'_';resetPage();render();break;
               }

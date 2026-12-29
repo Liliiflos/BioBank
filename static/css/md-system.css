@@ -1,0 +1,68 @@
+/* Component roles bridge the legacy view names to the MD3 scheme. */
+:root, :root:root[class] {
+ --md-font:Roboto,"Microsoft YaHei UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+ --md-motion:cubic-bezier(.2,0,0,1);
+ --md-hover:color-mix(in srgb,var(--md-sys-color-on-surface) 8%,transparent);
+ --md-pressed:color-mix(in srgb,var(--md-sys-color-on-surface) 12%,transparent);
+ --md-gap:16px;--md-inset:24px;
+ --study-canvas:var(--md-sys-color-surface-container-low);
+ --study-panel:var(--md-sys-color-surface-container-lowest);
+ --study-ink:var(--md-sys-color-on-surface);--study-text:var(--study-ink);
+ --study-muted:var(--md-sys-color-on-surface-variant);
+ --study-line:color-mix(in srgb,var(--md-sys-color-outline-variant) 56%,transparent);
+ --study-accent:var(--md-sys-color-primary);--study-mark:var(--study-accent);
+ --study-primary:var(--study-accent);
+ --study-gentle:color-mix(in srgb,var(--md-sys-color-primary-container) 43%,var(--study-panel));
+ --study-padding:var(--md-inset);--study-radius:20px;
+ --camp-shadow:none;--camp-alert:var(--md-sys-color-error);--camp-cta:var(--md-sys-color-primary);
+ --md-shadow:0 2px 6px #0002,0 1px 2px #0001;
+ --md-bar:72px;
+}
+:root.dark:root[class] {--study-panel:var(--md-sys-color-surface-container);--study-canvas:var(--md-sys-color-surface)}
+@media(max-width:1199px){:root:root[class]{--md-inset:16px;--md-bar:64px}}
+@media(max-width:599px){:root:root[class]{--md-inset:12px;--md-gap:12px;--study-radius:16px;--md-bar:60px}}
+html body,body #appContentShell,body #appNavigation,body dialog {font-family:var(--md-font);color:var(--study-ink);background:var(--study-canvas);-webkit-font-smoothing:antialiased}
+body :is(button,input,textarea,select,kbd){font-family:inherit}
+body :is(button,select,summary,[role=button],input[type=checkbox],input[type=radio]):not(:disabled){cursor:pointer}
+body :is(input,progress){accent-color:var(--study-accent)}
+html body :is(button,a[href],[role=button],summary,select,input,textarea,[tabindex]):focus-visible {
+ outline:3px solid var(--md-sys-color-primary)!important;outline-offset:2px;z-index:1;
+}
+html body :is(button,input,textarea,select):disabled {cursor:default}
+body #appContentShell :is(.glass-panel,.glass-card,.glass-btn,.glass-btn-primary,.glass-dropdown,.glass-input),
+body :is(dialog,.glass-modal,.glass-dropdown) {backdrop-filter:none!important;box-shadow:none;background-image:none}
+body #appContentShell :is(.glass-panel,.glass-card) {background-color:var(--study-panel);border-color:transparent}
+body :is(.glass-dropdown,dialog:not(.image-lightbox),.glass-modal) {background-color:var(--md-sys-color-surface-container-high);border:none;border-radius:24px;color:var(--study-ink)}
+body dialog::backdrop {background:rgb(0 0 0 / .34);backdrop-filter:none}
+body dialog[open] {animation:md-arrive .20s var(--md-motion)}
+@keyframes md-arrive {from {opacity:.25;translate:0 8px}}
+body :is(#appContentShell,dialog) :is(.glass-btn,.glass-btn-primary,.md-btn,.md-tonal,.md-text,.md-outline) {
+ font-size:14px;font-weight:550;letter-spacing:.01em;min-height:40px;padding:0 18px;line-height:20px;
+ border-radius:100px;box-shadow:none;border:0;vertical-align:middle;transition:background-color .15s var(--md-motion),border-radius .2s var(--md-motion);
+}
+body :is(#appContentShell,dialog) :is(.md-btn,.md-tonal,.md-text,.md-outline):not([hidden],.hidden) {display:inline-flex;gap:8px;align-items:center;justify-content:center}
+body :is(#appContentShell,dialog) :is(.glass-btn,.md-tonal) {background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}
+html:root body :is(#appContentShell,dialog) :is(.glass-btn-primary,.md-btn) {background:var(--study-accent)!important;color:var(--md-sys-color-on-primary)!important}
+html:root body :is(#appContentShell,dialog) :is(.glass-btn-primary,.md-btn):enabled:hover {background:color-mix(in srgb,var(--study-accent) 92%,var(--md-sys-color-on-primary))!important}
+body :is(#appContentShell,dialog) .md-text {color:var(--study-accent);background:transparent;padding:0 12px}
+body :is(#appContentShell,dialog) .md-outline {background:transparent;color:var(--study-ink);border:1px solid var(--md-sys-color-outline-variant)}
+body :is(#appContentShell,dialog) :is(.md-outline,.md-text):enabled:hover {background:var(--md-hover)}
+body :is(#appContentShell,dialog) :is(.glass-btn,.md-tonal):enabled:hover {background:color-mix(in srgb,var(--md-sys-color-secondary-container) 92%,var(--md-sys-color-on-secondary-container))}
+body :is(#appContentShell,dialog) :is(.glass-btn,.glass-btn-primary,.md-btn,.md-tonal,.md-text,.md-outline):active {border-radius:12px;transform:none}
+body :is(#appContentShell,dialog) :is(.glass-input,select:not([multiple])) {background-color:var(--study-panel);color:var(--study-ink);border-color:var(--md-sys-color-outline-variant);border-radius:8px;box-shadow:none}
+body :is(#appContentShell,dialog) .md-options {display:inline-flex;gap:2px;align-items:center;flex-shrink:0}
+body :is(#appContentShell,dialog) .md-options button {
+ background:var(--md-sys-color-surface-container-high);color:var(--study-muted);border:none;box-shadow:none;padding:0 16px;
+ font:500 14px/36px var(--md-font);border-radius:6px;transition:background-color .15s,border-radius .2s var(--md-motion)
+}
+body :is(#appContentShell,dialog) .md-options button:first-child{border-radius:24px 6px 6px 24px}
+body :is(#appContentShell,dialog) .md-options button:last-child{border-radius:6px 24px 24px 6px}
+body :is(#appContentShell,dialog) .md-options button:hover{background:var(--md-sys-color-surface-container-highest)}
+body :is(#appContentShell,dialog) .md-options button[aria-pressed=true] {background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container);border-radius:24px}
+body :is(#appContentShell,dialog) .md-options button[aria-pressed=true]::before{font:17px/1 "Material Symbols Outlined";content:"check";vertical-align:-.18em;margin-right:3px}
+body #chartDetail {font:500 15px/1.5 var(--md-font);background:var(--md-sys-color-inverse-surface);color:var(--md-sys-color-inverse-on-surface);border:0;border-radius:12px;box-shadow:none;padding:10px 16px}
+body #chartDetail * {color:inherit}
+@media(pointer:coarse){body :is(#appContentShell,dialog) :is(.md-btn,.md-text,.md-tonal,.glass-btn,.glass-btn-primary,.md-options button){min-height:48px}}
+@media(prefers-reduced-motion:reduce){
+ html:root body *,html:root body *::before,html:root body *::after {scroll-behavior:auto!important;transition-duration:0s!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
+}

@@ -615,12 +615,41 @@
         window.dispatchEvent(new Event('resize'));
     };
 
+    window.setRecordView = function (view) {
+        const panel = document.getElementById('savedPapersListContainer');
+        const rows = view === 'rows';
+        const top = panel.getBoundingClientRect().top;
+        const anchor = Array.from(panel.querySelectorAll('.saved-paper-card')).find(card => card.getBoundingClientRect().bottom > top);
+        panel.dataset.layout = rows ? 'rows' : 'cards';
+        document.querySelectorAll('.record-view button').forEach((button, index) => button.setAttribute('aria-pressed', String(rows === (index === 1))));
+        if (anchor && panel.scrollTop) panel.scrollTop += anchor.getBoundingClientRect().top - top;
+    };
+
+    // Keep the same panes mounted so active fields, selected questions and print proofs survive a layout change.
+    window.setPaperPaneLayout = function (mode) {
+        const body = document.querySelector('.paper-studio-body');
+        const view = ['questions', 'preview'].includes(mode) ? mode : 'split';
+        body.dataset.layout = view;
+        document.querySelectorAll('[data-paper-layout]').forEach(button => {
+            button.setAttribute('aria-pressed', String(button.dataset.paperLayout === view));
+        });
+        window.dispatchEvent(new Event('resize'));
+    };
     function initPaperSplitResizer() {
         const workspaceBody = document.querySelector('.paper-studio-body');
         const library = document.querySelector('.paper-library-column');
         const preview = document.querySelector('.paper-preview-column');
         const resizer = document.getElementById('paperSplitResizer');
         if (!workspaceBody || !library || !preview || !resizer) return;
+        resizer.addEventListener('dblclick', () => setPaperSplitRatio(defaultRatio, {notify:true}));
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || event.defaultPrevented || !workspaceBody.offsetWidth ||
+                !['questions', 'preview'].includes(workspaceBody.dataset.layout) ||
+                window.matchMedia('(max-width: 960px)').matches || document.querySelector('dialog[open]') ||
+                !event.target.closest('#paperWorkspaceSection') || event.target.closest('input,select,textarea,[contenteditable],.question-filter-popover')) return;
+            window.setPaperPaneLayout('split');
+            document.querySelector('[data-paper-layout="split"]')?.focus({preventScroll:true});
+        });
 
         const minRatio = Number(resizer.getAttribute('aria-valuemin')) || 36;
         const maxRatio = Number(resizer.getAttribute('aria-valuemax')) || 66;
@@ -1260,6 +1289,11 @@
                 <div class="workspace-command-bar paper-command-bar">
                     <button type="button" id="togglePaperFilterBtn" class="glass-btn" onclick="togglePaperFilterBar()" aria-controls="paperAdvancedFilters" aria-expanded="${!window.PaperStore.isFilterCollapsed}"><i id="paperFilterToggleIcon" class="fa-solid fa-filter" aria-hidden="true"></i><span id="paperFilterToggleTxt">筛选</span></button>
                     <label class="workspace-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="paperFilterKeyword" type="search" aria-label="搜索组卷题库" value="${escapeHtml(f.keyword)}" placeholder="搜索题干、解析、来源或标签（#题号）…" class="glass-input"></label>
+                    <div class="paper-pane-layout" role="group" aria-label="工作区布局">
+                        <button type="button" data-paper-layout="questions" onclick="setPaperPaneLayout('questions')" aria-label="仅选题" title="仅选题"><i class="fa-solid fa-list" aria-hidden="true"></i></button>
+                        <button type="button" data-paper-layout="split" onclick="setPaperPaneLayout('split')" aria-label="分栏组卷" title="分栏组卷"><i class="fa-solid fa-table-columns" aria-hidden="true"></i></button>
+                        <button type="button" data-paper-layout="preview" onclick="setPaperPaneLayout('preview')" aria-label="仅试卷" title="仅试卷"><i class="fa-solid fa-file-lines" aria-hidden="true"></i></button>
+                    </div>
                     <button type="button" id="autoPaperBtn" class="glass-btn-primary" onclick="BioAutoPaper.open()"><i class="fa-solid fa-shuffle" aria-hidden="true"></i>自动组卷</button>
                     <button type="button" id="togglePaperMetaBtn" class="glass-btn" onclick="togglePaperConfiguration()" aria-controls="paperMetaDetails" aria-expanded="${Boolean(window.PaperStore.isMetaExpanded)}"><i class="fa-solid fa-pen-ruler" aria-hidden="true"></i>卷首与字体</button>
                 </div>
@@ -1290,6 +1324,9 @@
                     ${paperLayoutControls(meta)}
                 </section>
             </div>`;
+        const currentLayout = document.querySelector('.paper-studio-body')?.dataset.layout || 'split';
+        container.querySelectorAll('[data-paper-layout]').forEach(button =>
+            button.setAttribute('aria-pressed', String(button.dataset.paperLayout === currentLayout)));
         const keywordInput = document.getElementById('paperFilterKeyword');
         const controls = document.getElementById('paperMetaDetails');
         controls.addEventListener('input', updateLayoutFromControl);
@@ -1587,7 +1624,7 @@
                         : `<button type="button" onclick="window.changePaperStreamPage('${tabName}', ${page})"
                             ${page === safeCurrentPage ? 'aria-current="page"' : ''}
                             class="${page === safeCurrentPage
-                                ? `${baseButtonClass} border-brand-500 bg-brand-600 text-white shadow-sm`
+                                ? `${baseButtonClass} md-current-page`
                                 : inactiveButtonClass}">
                             ${page}
                         </button>`).join('')}
@@ -2078,17 +2115,13 @@
             seedPaperAnswerCache(q);
             const { answerExpanded, answerLoading, hasAnswer, answerBodyHtml } = getPaperQuestionAnswerState(q);
 
-            const cardBorderClass = inCart 
-                ? 'border-brand-500 ring-2 ring-brand-500/20 bg-brand-50/10 dark:border-brand-500/60 dark:bg-brand-900/20'
-                : 'border-slate-200/80 hover:border-brand-200/80 bg-white/80 dark:bg-slate-800/80 dark:border-slate-700/70';
-
             html += `
-                <div data-paper-question-id="${q.id}" data-in-cart="${inCart}" class="paper-resource-card p-5 rounded-2xl border ${cardBorderClass} shadow-sm hover:shadow-md transition-all">
+                <div data-paper-question-id="${q.id}" data-in-cart="${inCart}" class="paper-resource-card p-5 rounded-2xl">
                     <!-- Card Top Controls Bar -->
                     <div class="paper-resource-header">
                         <div class="paper-resource-heading">
                             <span class="font-normal text-slate-800 dark:text-slate-100 text-sm">#${escapeHtml(q.seq_num !== undefined ? q.seq_num : q.id)}</span>
-                            <span class="px-2 py-0.5 rounded-lg text-xs font-semibold bg-brand-50 text-brand-600 border border-brand-200/50 dark:bg-brand-900/30 dark:text-brand-200 dark:border-brand-900/50">${escapeHtml(qTypeLabel)}</span>
+                            <span class="paper-question-type">${escapeHtml(qTypeLabel)}</span>
                             ${diffTag}
                                 ${inCart && currentTab === 'selected' ? `
                                     <button onclick="window.movePaperQuestion(${cartIndex}, 'up')" ${cartIndex === 0 ? 'disabled' : ''}
@@ -3476,12 +3509,11 @@
     window.exportPaperPdf = async function (target = 'paper', preview = target === 'sheet') {
         const cart = window.PaperStore.cart;
         if (cart.length === 0) {
-            if (window.showToast) window.showToast('卷面为空，无法导出 PDF', 'warning');
+            if (window.showToast) window.showToast('请先加入试题', 'warning');
             return;
         }
 
         const targetName = (target === 'sheet') ? '答题卡' : '试卷';
-        const iconEmoji = (target === 'sheet') ? '📝' : '📄';
         const actionKey = `pdf:${target}`;
         if (!beginPaperAction(actionKey, `导出${targetName} PDF`)) return;
         const expectedCartSignature = getPaperCartSignature();
@@ -3492,17 +3524,17 @@
             window.showToast?.('请允许浏览器打开预览窗口，或使用 “导出 PDF”。', 'warning');
             return;
         }
-        setPdfTabLoadingState(tab, `${iconEmoji} ${targetName} PDF 生成中`, iconEmoji, `正在本机生成 ${targetName} 高清 PDF...`);
+        setPdfTabLoadingState(tab, `正在生成${targetName} PDF…`);
 
         try {
             if (!await ensurePaperCartReady(`导出${targetName} PDF`, expectedCartSignature)) {
                 if (tab && !tab.closed) {
-                    setPdfTabErrorState(tab, `${targetName} PDF 暂不可导出`, null, '已选试题尚未完整加载，请返回工作台重新加载。');
+                    setPdfTabErrorState(tab, `${targetName} PDF 生成暂停`, null, '请返回组卷页，重新加载已选试题。');
                 }
                 return;
             }
-            if (window.showToast) {
-                window.showToast(`正在静默编译 ${targetName} PDF...`, 'info');
+            if (!preview && window.showToast) {
+                window.showToast(`正在生成${targetName} PDF…`, 'info');
             }
 
             const cartQuestions = buildCartQuestionsPayload();
@@ -3550,7 +3582,7 @@
             }
         } catch (e) {
             if (tab && !tab.closed) tab.close();
-            if (window.showToast) window.showToast('PDF 请求编译异常', 'error');
+            if (window.showToast) window.showToast('PDF 生成中断，请重试', 'error');
         } finally {
             finishPaperAction(actionKey);
         }
@@ -3561,86 +3593,35 @@
         return `<link rel="icon" type="image/svg+xml" href="${escapeHtml(href)}">`;
     }
 
-    function setPdfTabLoadingState(tab, title, iconEmoji, text) {
+    function pdfTabHead(title) {
+        const scheme = getComputedStyle(document.documentElement);
+        const colors = ['surface-container-low','surface-container-lowest','surface-container','on-surface','on-surface-variant','error','primary','on-primary']
+            .map(role => '--md-sys-color-' + role)
+            .map(name => [name, scheme.getPropertyValue(name).trim()])
+            .filter(([, value]) => /^#[\da-f]{6}$/i.test(value))
+            .map(([name, value]) => name + ':' + value).join(';');
+        return `<!DOCTYPE html><html lang="zh-CN"><head>
+            <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+            <title>${escapeHtml(title)}</title>${pdfTabIcon()}
+            <style>
+                :root{${colors}}
+                *{box-sizing:border-box}
+                body{margin:0;padding:24px;background:var(--md-sys-color-surface-container-low);
+                    color:var(--md-sys-color-on-surface);font:16px/1.5 "Microsoft YaHei UI",sans-serif}
+                h1{font-size:22px;line-height:28px;font-weight:500;margin:0}
+            </style>`;
+    }
+
+    function setPdfTabLoadingState(tab, title) {
         if (!tab) return;
         try {
-            const safeTitle = escapeHtml(title);
-            const safeIcon = escapeHtml(iconEmoji);
-            const safeText = escapeHtml(text);
-            tab.document.write(`
-                <!DOCTYPE html>
-                <html>
-                <head>
-                    <meta charset="utf-8">
-                    <title>${safeTitle}</title>
-                    ${pdfTabIcon()}
-                    <style>
-                        body {
-                            margin: 0;
-                            padding: 0;
-                            background-color: #0f172a;
-                            color: #f8fafc;
-                            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-                            display: flex;
-                            min-height: 100vh;
-                            align-items: center;
-                            justify-content: center;
-                        }
-                        .card {
-                            background: #1e293b;
-                            border: 1px solid #334155;
-                            border-radius: 16px;
-                            padding: 32px 40px;
-                            text-align: center;
-                            box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);
-                            max-width: 360px;
-                        }
-                        .icon-box {
-                            width: 56px;
-                            height: 56px;
-                            border-radius: 14px;
-                            background: rgba(99, 102, 241, 0.15);
-                            display: flex;
-                            align-items: center;
-                            justify-content: center;
-                            font-size: 28px;
-                            margin: 0 auto 16px auto;
-                        }
-                        h2 { margin: 0 0 8px 0; font-size: 18px; font-weight: 700; color: #ffffff; }
-                        p { margin: 0 0 20px 0; font-size: 13px; color: #94a3b8; line-height: 1.5; }
-                        .status {
-                            display: inline-flex;
-                            align-items: center;
-                            justify-content: center;
-                            gap: 8px;
-                            color: #818cf8;
-                            font-size: 13px;
-                            font-weight: 600;
-                        }
-                        @keyframes spin { 100% { transform: rotate(360deg); } }
-                        .spinner {
-                            width: 14px;
-                            height: 14px;
-                            border: 2px solid rgba(99, 102, 241, 0.3);
-                            border-top-color: #818cf8;
-                            border-radius: 50%;
-                            animation: spin 0.8s linear infinite;
-                        }
-                    </style>
-                </head>
-                <body>
-                    <div class="card">
-                        <div class="icon-box">${safeIcon}</div>
-                        <h2>${safeTitle}</h2>
-                        <p>${safeText}</p>
-                        <div class="status">
-                            <div class="spinner"></div>
-                            <span>LaTeX 引擎静默编译中...</span>
-                        </div>
-                    </div>
-                </body>
-                </html>
-            `);
+            tab.document.open();
+            tab.document.write(`${pdfTabHead(title)}
+                <style>
+                    body{min-height:100vh;display:grid;place-content:center;justify-items:center;gap:24px}
+                    progress{accent-color:var(--md-sys-color-primary);height:8px;width:100%}
+                </style></head>
+                <body><h1 role="status">${escapeHtml(title)}</h1><progress aria-label="生成进度"></progress></body></html>`);
             tab.document.close();
         } catch(e) {}
     }
@@ -3651,7 +3632,7 @@
             : report.source_candidate_count > 1 ? '题内候选片段（请逐处核对）'
             : report.source_match_line ? '题内候选片段' : '请核对这一处';
         const excerpt = report.error_excerpt
-            ? `<section class="section"><h2>${excerptLabel}</h2><pre class="overflow-auto whitespace-pre-wrap break-all">${escapeHtml(report.error_excerpt)}</pre><p>请在对应试题的编辑框中核对；此片段来自导出副本，题库原文尚未修改。</p></section>` : '';
+            ? `<section class="section"><h2>${excerptLabel}</h2><pre class="overflow-auto whitespace-pre-wrap break-all">${escapeHtml(report.error_excerpt)}</pre><p>请在试题编辑页核对这段内容。</p></section>` : '';
         const local = report.ai_used && (report.local_summary || report.local_cause || report.local_fixes)
             ? `<section class="section"><h2>编译日志确认的信息</h2><p>${escapeHtml(report.local_summary || '')}</p><p>${escapeHtml(report.local_cause || '')}</p><ol>${(report.local_fixes || []).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ol></section>` : '';
         const note = report.ai_note ? `<p>${escapeHtml(report.ai_note)}</p>` : '';
@@ -3689,45 +3670,30 @@
             : '';
         try {
             tab.document.open();
-            tab.document.write(`
-                <!DOCTYPE html>
-                <html lang="zh-CN">
-                <head>
-                    <meta charset="utf-8">
-                    <title>${escapeHtml(title)}</title>
-                    ${pdfTabIcon()}
+            tab.document.write(`${pdfTabHead(title)}
                     <style>
-                        * { box-sizing: border-box; }
-                        body { margin: 0; padding: 36px 20px; background: #f8fafc; color: #1e293b; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; }
-                        .card { max-width: 760px; margin: 0 auto; background: white; border: 1px solid #e2e8f0; border-radius: 18px; padding: 28px; box-shadow: 0 18px 45px rgba(15,23,42,.08); }
-                        .head { display: flex; gap: 14px; align-items: flex-start; }
-                        .icon { width: 46px; height: 46px; flex: 0 0 46px; border-radius: 13px; background: #fff1f2; color: #e11d48; display: grid; place-items: center; font-size: 23px; }
-                        h1 { margin: 0 0 6px; font-size: 20px; }
-                        .badge { display: inline-block; margin-top: 4px; padding: 3px 8px; border-radius: 999px; background: ${report.ai_used ? '#eef2ff' : '#f1f5f9'}; color: ${report.ai_used ? '#4f46e5' : '#64748b'}; font-size: 12px; }
-                        .section { margin-top: 22px; padding-top: 18px; border-top: 1px solid #e2e8f0; }
-                        h2 { margin: 0 0 8px; font-size: 14px; color: #475569; }
-                        p, li { font-size: 14px; line-height: 1.75; }
-                        p { margin: 0; }
-                        ol { margin: 6px 0 0; padding-left: 22px; }
-                        code { background: #f1f5f9; border-radius: 5px; padding: 2px 5px; }
-                        details { margin-top: 14px; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; }
-                        summary { cursor: pointer; color: #475569; font-size: 13px; font-weight: 600; }
-                        pre { margin: 10px 0 0; padding: 12px; border-radius: 8px; overflow: auto; background: #0f172a; color: #e2e8f0; font-size: 12px; line-height: 1.55; white-space: pre-wrap; }
-                        button { margin-top: 22px; border: 0; border-radius: 9px; padding: 10px 16px; background: #334155; color: white; cursor: pointer; }
+                        .card{max-width:760px;margin:auto;background:var(--md-sys-color-surface-container-lowest);border-radius:24px;padding:24px}
+                        .head{color:var(--md-sys-color-error)}
+                        .badge{color:var(--md-sys-color-on-surface-variant);font-size:14px}
+                        .section,details{margin-top:24px}
+                        h2{margin:0 0 8px;font-size:16px;font-weight:600}
+                        p,ol{margin:4px 0}
+                        summary{cursor:pointer;color:var(--md-sys-color-primary)}
+                        pre{margin:12px 0;padding:16px;border-radius:12px;background:var(--md-sys-color-surface-container);white-space:pre-wrap;overflow-wrap:anywhere}
+                        button{margin-top:24px;border:0;border-radius:24px;padding:10px 24px;background:var(--md-sys-color-primary);color:var(--md-sys-color-on-primary);cursor:pointer}
                     </style>
                 </head>
                 <body>
                     <main class="card">
                         <div class="head">
-                            <div class="icon">!</div>
                             <div>
                                 <h1>${escapeHtml(report.summary || fallbackMessage || title)}</h1>
                                 <p>${escapeHtml(report.location || '试卷公式或模板附近')}</p>
                                 <span class="badge">${report.ai_used ? 'AI 补充建议，请核对' : '本地诊断结果'}</span>
                             </div>
                         </div>
-                        <section class="section"><h2>为什么会这样</h2><p>${escapeHtml(report.cause || fallbackMessage || 'LaTeX 编译没有完成。')}</p></section>
-                        <section class="section"><h2>建议如何修复</h2><ol>${fixesHtml}</ol></section>
+                        <section class="section"><h2>原因</h2><p>${escapeHtml(report.cause || fallbackMessage || '排版中断，请核对编译日志。')}</p></section>
+                        <section class="section"><h2>修复步骤</h2><ol>${fixesHtml}</ol></section>
                         ${paperDiagnosticEvidenceHtml(report)}
                         ${sourceHtml}
                         ${technicalHtml}

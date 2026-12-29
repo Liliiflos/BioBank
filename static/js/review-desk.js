@@ -117,13 +117,23 @@ async function mount(host,ctx){
             (fallback.length?'<p class="gb-warning">'+fallback.length+' 人按个人失分选题 · 逐项作答待补</p>':'')+
             (skipped.length?'<details><summary>跳过 '+skipped.length+' 人</summary>'+H(skipped.join('，'))+'</details>':'')+
             '<input id="retFile" type="file" hidden accept=".xlsx,.xls,.csv,.tsv,.xlsm"><div id="retCheck"></div>'+
-            table(['姓名','个人卷号','选题 / 错题','原卷题序','复测分 / 满分','操作'],batch.papers.map(p=>{
+            '<div class="ret-head ret-filter">'+input('retFind','','type="search" placeholder="姓名、个人卷号" aria-label="搜索个人错题卷"')+
+            select('retStatus',[['','全部试卷'],['todo','待阅'],['done','已阅']],'','aria-label="阅卷状态"')+
+            '<span role="status" id="retFound"></span></div><div id="retPapers"></div>';
+        const drawPapers=()=>{
+            const query=norm($('retFind').value),status=$('retStatus').value;
+            const papers=batch.papers.filter(p=>(!status||!!results[p.studentId]===(status==='done'))&&norm(p.name+' '+p.paperCode).includes(query));
+            $('retFound').textContent=papers.length+' / '+batch.papers.length+' 份';
+            $('retPapers').innerHTML=table(['姓名','个人卷号','选题 / 错题','原卷题序','复测分 / 满分','操作'],papers.map(p=>{
                 const r=results[p.studentId],id=p.studentId;
                 return line(H(p.name),H(p.paperCode),p.count+' / '+p.available,
                     '<span class="ret-nums">'+p.items.map(sourcePos).join('、')+'</span>',
                     (r?'<b>'+points(r.rawScore)+'</b>':'待阅')+' / '+points(p.totalScore),
                     act('detail','试题与作答','link',id)+act('word','导出 Word','link',id)+act('pdf','导出 PDF','link',id));
             }).join(''));
+        };
+        $('retFind').oninput=$('retStatus').onchange=drawPapers;
+        drawPapers();
         $('retFile').onchange=()=>run('read');
     }
     async function history(current){
@@ -282,6 +292,7 @@ function renderCards(){
             '<div class="ret-card-meta"><span>'+H(g.created.replace('T',' ').slice(0,16))+'</span><span>'+g.total+' 人</span><span>每人 '+amount+' 题</span></div>'+
             '<details><summary>来源试卷 · '+g.sources.length+' 场</summary>'+
             g.sources.map((s,i)=>'<div>卷'+(i+1)+' · '+H(s.name)+(s.date?' · '+H(s.date):'')+'</div>').join('')+'</details>'+
+            '<progress class="ret-progress" aria-label="阅卷进度" max="'+Math.max(1,g.total)+'" value="'+g.marked+'"></progress>'+
             '<div class="ret-card-actions"><span>已阅 '+g.marked+' / '+g.total+'</span>'+
             '<button type="button" data-review-open="'+H(g.id)+'">查看与导出</button>'+
             '<button type="button" class="ret-main" data-review-file="'+H(g.id)+'">导入成绩</button></div></article>';

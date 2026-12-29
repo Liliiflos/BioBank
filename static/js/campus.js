@@ -219,7 +219,14 @@
                 btn.onclick=()=>results(e.id);
                 return btn;
             }));
-            if(!people.exams.length) rec.textContent='暂无成绩';
+            if(!people.exams.length) {
+                const add=document.createElement('button');
+                add.type='button';
+                add.className='md-tonal md-start-exam';
+                add.textContent='导入成绩';
+                add.onclick=()=>window.Campus.importScores();
+                rec.append(add);
+            }
         }catch(err){rec.textContent=err.message;}
     }
     // A history restore can outlive a slow data request. A newer visit or

@@ -2530,7 +2530,7 @@
                     if (typeof window.openTikzWorkbench === 'function') {
                         const editorSession = EditorState.snapshot();
                         const targetName = isContent ? '题干' : '解答';
-                        showToast(`🎉 检测到${targetName}中的 TikZ 代码！已自动提取并开始编译。`, 'info');
+                        showToast(`正在编译${targetName}中的 TikZ 图形`, 'info');
                         setTimeout(() => {
                             if (!EditorState.isCurrent(editorSession)) return;
                             window.openTikzWorkbench(isContent ? 'content' : 'answer');

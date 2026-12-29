@@ -1,0 +1,238 @@
+/* Teaching workspaces share a baseline, density, selection states and chart surfaces. */
+:is(#resultsView,#insightsView,#rosterView,#retRecords,#retRecordTabs) {
+    --camp-ink:var(--md-sys-color-on-surface,var(--study-ink));
+    --camp-muted:var(--md-sys-color-on-surface-variant,var(--study-muted));
+    --camp-surface:var(--study-panel);
+    --camp-bg:var(--md-sys-color-surface-container-low,var(--study-canvas));
+    --camp-edge:var(--md-sys-color-outline-variant,var(--study-line));
+    --camp-soft:var(--md-sys-color-secondary-container,var(--study-gentle));
+    --camp-accent:var(--md-sys-color-primary,var(--study-accent));
+    --camp-cta:var(--camp-accent);
+    --camp-alert:var(--md-sys-color-error,#ba1a1a);
+    --camp-shadow:none;
+    --teach-selected:var(--md-sys-color-on-secondary-container,var(--camp-ink));
+    --teach-hover:color-mix(in srgb,var(--camp-accent) 8%,var(--camp-surface));
+    --teach-divider:color-mix(in srgb,var(--camp-edge) 54%,transparent);
+    --teach-pad:var(--md-inset,24px);
+    --rp-red:var(--camp-alert);
+    --rp-shadow:none;
+}
+#resultsView,#insightsView,#rosterView .rp-wrap {max-width:1728px;margin-inline:auto;padding:var(--teach-pad);gap:16px;animation:none}
+#resultsView {container-type:inline-size}
+:is(#resultsView,#rosterView,#insightsView) {contain-intrinsic-inline-size:min(1120px,90vw)}
+#insightsView #iv-dialog[open] {display:flex;flex-direction:column;overflow:hidden}
+#insightsView #iv-dialog>.iv-head {flex:none}
+#insightsView #iv-dialog .iv-picker {overflow:auto;min-height:0}
+#insightsView #iv-dialog .iv-checks {flex:1 1 36vh;min-height:180px}
+#resultsView .gb-head,#rosterView .rp-heading,#insightsView .iv-head {gap:12px}
+#resultsView h1,#rosterView h2,#insightsView h2 {font-size:22px;line-height:28px;letter-spacing:0;font-weight:500}
+#resultsView h2,#rosterView h3,#insightsView h3 {font-size:18px;line-height:24px;font-weight:550}
+#resultsView :is(.gb-panel,.gb-bottom),#insightsView .iv-card,#rosterView .rp-box,#retGroupCards .ret-card {
+    border:0;box-shadow:none;border-radius:24px;background:var(--camp-surface);
+}
+#resultsView .gb-panel {overflow:clip;margin-bottom:16px}
+#insightsView .iv-card,#rosterView .rp-box,#resultsView .gb-ret,#retGroupCards .ret-card {padding:var(--teach-pad)}
+#rosterView .rp-box,#resultsView .ret-filter {margin-top:16px}
+#rosterView .rp-columns .rp-box {margin-top:0}
+#insightsView .iv-content,#insightsView .iv-pair {gap:16px}
+#resultsView :is(.gb-actions,.gb-filter),#insightsView .iv-tools,#rosterView :is(.rp-filters,.rp-actions),#retRecords .ret-card-filters {gap:8px}
+#rosterView .rp-btn,#resultsView .gb-btn,#insightsView button.iv-button,#retRecords button {
+    padding:8px 16px;min-height:40px;border:0;border-radius:999px;gap:8px;
+    background:var(--camp-bg);color:var(--camp-accent);font-size:14px;font-weight:550;line-height:20px;box-shadow:none;
+}
+#rosterView .rp-btn:hover:enabled,#resultsView .gb-btn:hover:enabled,#insightsView .iv-button:hover:enabled,#retRecords button:hover {
+    background:var(--teach-hover);color:var(--camp-accent);transform:none;box-shadow:none;text-decoration:none
+}
+#rosterView .rp-btn.rp-main:enabled,#resultsView .gb-btn.prime,#insightsView .iv-button.iv-main,#retRecords button.ret-main {
+    background:var(--camp-cta);color:var(--md-sys-color-on-primary,white);padding-inline:20px;box-shadow:none;
+}
+#rosterView .rp-btn.rp-main:hover:enabled,#resultsView .gb-btn.prime:hover:enabled,#insightsView .iv-button.iv-main:hover:enabled,#retRecords button.ret-main:hover {
+    filter:none;background:color-mix(in srgb,var(--camp-cta) 92%,var(--md-sys-color-on-primary,white));color:var(--md-sys-color-on-primary,white)
+}
+#resultsView .gb-btn.link,#insightsView .iv-button.iv-link,#rosterView .rp-btn:is(.rp-link,.rp-plain,.rp-sort) {min-height:28px;background:transparent;border:0;padding:4px 8px}
+#resultsView .gb-btn.danger:enabled,#rosterView .rp-btn.rp-danger {color:var(--camp-alert);background:transparent}
+#resultsView .gb-btn.danger:hover:enabled,#rosterView .rp-btn.rp-danger:hover:enabled {background:color-mix(in srgb,var(--camp-alert) 8%,transparent)}
+:is(#resultsView,#insightsView,#rosterView) :is(input[type="checkbox"],.gb-grid input[type="checkbox"]) {width:18px;height:18px;accent-color:var(--camp-accent);cursor:pointer}
+#rosterView :is(select,input:not([type=checkbox],[type=file])),#resultsView :is(select,input:not([type=checkbox],[type=file],[type=radio],[hidden])),#insightsView :is(select,input:not([type=checkbox])) {
+    padding:8px 12px;height:40px;min-height:40px;border-radius:8px;border:1px solid var(--camp-edge);
+    font:inherit;font-size:14px;line-height:20px;color:var(--camp-ink);background-color:var(--camp-surface);min-width:0
+}
+#rosterView .rp-search,#resultsView input[type=search]:not([hidden]),#insightsView input[type=search]:not([type=checkbox]),#appContentShell #retRecords input[type=search] {
+    background:var(--camp-bg);border:0;border-radius:999px;padding-inline:16px;min-height:44px
+}
+#rosterView .rp-search input[type=search]{padding:0;border:0;background:transparent;outline:none}
+#rosterView .rp-search:focus-within,#resultsView :is(button,select,input):focus-visible,#insightsView .iv-button:focus-visible {outline:2px solid var(--camp-accent);outline-offset:2px;box-shadow:none}
+
+/* Primary tabs and local button groups */
+#rosterView .rp-switch,#insightsView .iv-chips {gap:2px;background:transparent;padding:0;border:0}
+#rosterView .rp-switch .rp-btn,#insightsView .iv-chips .iv-button {box-shadow:none;border-radius:8px;min-height:40px;padding-inline:16px;background:var(--camp-bg)}
+#rosterView .rp-switch .rp-btn:first-child,#insightsView .iv-chips .iv-button:first-child {border-start-start-radius:24px;border-end-start-radius:24px}
+#rosterView .rp-switch .rp-btn:last-child,#insightsView .iv-chips .iv-button:last-child {border-start-end-radius:24px;border-end-end-radius:24px}
+#rosterView .rp-switch .rp-btn.is-picked,#insightsView .iv-chips .iv-button[aria-pressed=true] {background:var(--camp-soft);color:var(--teach-selected);border-radius:24px;font-weight:550}
+#rosterView .rp-heading>.rp-switch:has([data-r=tab]),#resultsView .gb-tabs,#insightsView .iv-tabs .iv-chips,#retRecordTabs {
+    display:flex;gap:0;max-width:100%;min-width:0;overflow-x:auto;scrollbar-width:thin;flex-wrap:nowrap;border:0;padding:0;background:transparent;
+}
+#resultsView .gb-tabs,#retRecordTabs {padding-inline:16px;border-bottom:1px solid var(--teach-divider)}
+#rosterView .rp-heading .rp-switch .rp-btn[data-r=tab],#insightsView .iv-tabs .iv-chips .iv-button,#resultsView .gb-tabs .gb-btn,#retRecordTabs button {
+    flex:none;position:relative;min-height:48px;padding:12px 16px;border:0;border-radius:0;box-shadow:none;
+    color:var(--camp-muted);background:transparent;font-size:14px;line-height:20px;font-weight:550;white-space:nowrap;
+}
+#rosterView .rp-heading .rp-switch .rp-btn[data-r=tab][aria-pressed=true],#insightsView .iv-tabs .iv-chips .iv-button[aria-pressed=true],#resultsView .gb-tabs .gb-btn.chosen,#retRecordTabs button[aria-pressed=true] {color:var(--camp-accent);box-shadow:none}
+#rosterView [data-r=tab][aria-pressed=true]::after,#insightsView .iv-tabs [aria-pressed=true]::after,#resultsView .gb-tabs .chosen::after,#retRecordTabs [aria-pressed=true]::after {
+    content:"";position:absolute;inset:auto 16px 0;height:3px;border-radius:3px 3px 0 0;background:var(--camp-accent)
+}
+#rosterView .rp-heading .rp-switch .rp-btn[data-r=tab]:hover,#insightsView .iv-tabs .iv-chips .iv-button:hover,#retRecordTabs button:hover {background:var(--teach-hover)}
+:is(#rosterView,#insightsView,#resultsView,#retRecordTabs) :is(.rp-switch,.gb-tabs,.iv-chips) button:focus-visible {outline-offset:-3px}
+
+/* Readouts share one surface. Selection occupies exactly the same grid slot. */
+#resultsView .gb-stats,#insightsView .iv-kpis,#rosterView .rp-kpis {gap:0;background:var(--camp-surface);padding:8px;border-radius:20px}
+#rosterView .rp-kpis {background:var(--camp-bg)}
+#resultsView .gb-stats,#resultsView .gb-head {margin-bottom:16px}
+#rosterView .rp-selection-strip {margin-block:16px}
+#resultsView .gb-stats article,#rosterView .rp-kpis .rp-kpi,#insightsView .iv-kpis .iv-button.iv-kpi {padding:8px 16px;gap:4px 12px;border:0;box-shadow:none;background:transparent;border-radius:16px;color:var(--camp-ink)}
+#resultsView .gb-stats article:nth-child(3) b {color:var(--camp-accent)}
+#insightsView .iv-kpis .iv-kpi:hover:enabled {background:var(--teach-hover)}
+#rosterView .rp-kpis .rp-kpi i,#insightsView .iv-kpi i {background:transparent;color:var(--camp-accent);font-size:20px}
+#rosterView .rp-kpi b,#insightsView .iv-kpi b,#resultsView .gb-stats b {font-size:22px;font-weight:550;line-height:28px}
+#rosterView .rp-table,#resultsView .gb-grid,#insightsView .iv-scroll {border:0;overscroll-behavior-y:auto;scrollbar-width:thin}
+#rosterView .rp-table :is(td,th),#resultsView .gb-grid :is(td,th),#insightsView table:not(.iv-matrix) :is(td,th) {border-bottom-color:var(--teach-divider)}
+#rosterView .rp-table tbody tr:hover,#insightsView table tbody tr:hover,#resultsView .gb-grid tbody tr:hover {background:var(--teach-hover)}
+#rosterView .rp-table tbody tr.rp-selected,#resultsView .gb-grid tbody tr:has([data-pick]:checked) {background:color-mix(in srgb,var(--camp-soft) 64%,var(--camp-surface))}
+#rosterView .rp-trend-top {border:0;background:var(--camp-bg);padding:16px;gap:16px;border-radius:16px}
+#rosterView .rp-actions,#resultsView #gbBatch {background:var(--camp-soft);color:var(--teach-selected);border-radius:16px;padding:12px 16px;gap:8px}
+#rosterView .rp-trend-top .rp-actions {background:transparent;padding:0}
+#resultsView #gbBatch {position:sticky;bottom:0;z-index:4;border-radius:20px 20px 0 0}
+#resultsView .gb-filter,#resultsView .gb-rank-actions {padding:16px var(--teach-pad)}
+#resultsView .gb-scope,#resultsView #gbMode {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#resultsView .gb-scope {padding:0 var(--teach-pad) 16px;justify-content:space-between}
+#resultsView #gbLinkedPapers {min-width:0;max-width:100%}
+#resultsView #gbMode button {display:inline-flex;align-items:center;justify-content:center;gap:8px;height:32px;padding:4px 12px;background:transparent;color:var(--camp-muted);border-radius:8px;border:1px solid var(--camp-edge);font-size:14px;cursor:pointer}
+#resultsView #gbMode button:hover {background:var(--teach-hover)}
+#resultsView #gbMode [aria-pressed=true] {color:var(--teach-selected);background:var(--camp-soft);border-color:transparent}
+#resultsView #gbMode [aria-pressed=true]::before {content:"";width:6px;height:11px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-inline:2px 4px}
+#resultsView .gb-plots {gap:16px;padding:0 var(--teach-pad);align-items:stretch}
+#resultsView .gb-plots article {background:var(--camp-bg);border:0;border-radius:16px;padding:16px}
+#resultsView .gb-plot text {font-weight:500}
+#resultsView .gb-measures div {border:0;background:transparent}
+
+/* Discrete heat ramp uses exactly the same palette as score cells. */
+#insightsView .iv-legend,#resultsView .gb-rank-key {font-size:13px;gap:8px;color:var(--camp-muted)}
+#insightsView .iv-legend i,#resultsView .gb-rank-key i {display:flex;gap:2px;height:12px;width:104px;background:none}
+:is(#insightsView .iv-legend,#resultsView .gb-rank-key) i b {flex:1;border-radius:3px;background:var(--heat-0)}
+:is(#insightsView .iv-legend,#resultsView .gb-rank-key) i b:nth-child(2) {background:var(--heat-10)}
+:is(#insightsView .iv-legend,#resultsView .gb-rank-key) i b:nth-child(3) {background:var(--heat-20)}
+:is(#insightsView .iv-legend,#resultsView .gb-rank-key) i b:nth-child(4) {background:var(--heat-30)}
+:is(#insightsView .iv-legend,#resultsView .gb-rank-key) i b:nth-child(5) {background:var(--heat-40)}
+#insightsView .iv-heat {scroll-padding:64px 4px 4px 120px}
+#insightsView .iv-matrix tr th.iv-current {background:var(--camp-soft)}
+#insightsView .iv-matrix .iv-current .iv-heat-head {color:var(--teach-selected)}
+#insightsView .iv-matrix tbody td button:is(:hover,:focus-visible) {box-shadow:none;outline:2px solid currentColor;outline-offset:-3px}
+#insightsView .iv-matrix tbody td button {font-variant-numeric:tabular-nums}
+#insightsView #iv-dialog,#rosterView .rp-dialog,#resultsView #gbDialog {background:var(--md-sys-color-surface-container-high,var(--camp-surface));border:0;border-radius:28px;box-shadow:none}
+#insightsView #iv-dialog::backdrop,#rosterView .rp-dialog::backdrop,#resultsView #gbDialog::backdrop {background:rgb(0 0 0/.32);backdrop-filter:none}
+#insightsView .iv-picker {gap:16px}
+#insightsView .iv-picker>section {padding:16px;border-radius:16px;background:var(--camp-surface)}
+
+/* Practice and retests */
+#resultsView .gb-ret :is(.ret-head,.ret-overview) {gap:12px}
+#resultsView .ret-overview {padding:16px;background:var(--camp-bg);border-radius:16px}
+#resultsView .ret-filter input {flex:1 1 180px;max-width:360px}
+#retFound {color:var(--camp-muted)}
+#resultsView .ret-form {gap:16px}
+#resultsView #retStudentGrid {gap:8px}
+#resultsView #retStudentGrid label {min-height:48px;padding:8px 12px;border:0;border-radius:12px;background:var(--camp-bg)}
+#resultsView #retStudentGrid label:has(input:checked) {background:var(--camp-soft);color:var(--teach-selected)}
+#retGroupCards .ret-card {gap:16px}
+#retGroupCards .ret-card-actions {border-top:0;padding-top:0}
+#retGroupCards .ret-progress {border:0;height:6px;display:block;appearance:none;border-radius:6px;width:100%;accent-color:var(--camp-accent);background:var(--camp-soft);overflow:hidden}
+#retGroupCards .ret-progress::-webkit-progress-bar {background:var(--camp-soft)}
+#retGroupCards .ret-progress::-webkit-progress-value {background:var(--camp-accent);border-radius:6px}
+@container (max-width:940px) {
+    #resultsView .gb-stats {grid-template-columns:repeat(3,minmax(0,1fr))}
+    #resultsView .gb-plots {grid-template-columns:minmax(0,1fr)}
+    #resultsView .ret-form {grid-template-columns:repeat(2,minmax(0,1fr))}
+    #resultsView .gb-list-filters select {max-width:none;flex:1 1 25%}
+    #resultsView .gb-list-filters input[type=search] {max-width:none;flex-basis:100%}
+}
+@container (max-width:680px) {
+    #resultsView .gb-list-filters select {flex-basis:40%}
+    #rosterView .rp-selection-strip .rp-student-actions {flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding:8px}
+    #rosterView .rp-selection-strip .rp-student-actions>* {flex:none}
+    #rosterView .rp-heading .rp-switch .rp-btn[data-r=tab],#insightsView .iv-tabs .iv-chips .iv-button,#resultsView .gb-tabs .gb-btn {padding-inline:8px}
+    #rosterView .rp-heading .rp-switch .rp-btn[data-r=tab]{font-size:13px;padding-inline:6px}
+    #resultsView .gb-head .gb-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+    #resultsView .gb-head .gb-actions>* {min-width:0;padding-inline:8px}
+    #resultsView .gb-head .gb-actions>.gb-btn:last-child:nth-child(odd) {grid-column:1/-1}
+    #resultsView .gb-stats article,#insightsView .iv-kpis .iv-button.iv-kpi,#rosterView .rp-kpis .rp-kpi {padding:8px;gap:4px}
+    #insightsView .iv-kpis,#rosterView .rp-kpis {grid-template-columns:repeat(2,minmax(0,1fr))}
+    #resultsView .ret-form {grid-template-columns:minmax(0,1fr)}
+    #resultsView .gb-stats b,#insightsView .iv-kpi b,#rosterView .rp-kpi b {font-size:18px;line-height:24px}
+    #insightsView .iv-picker>section,#insightsView #iv-dialog {padding:12px}
+    #resultsView #gbBatch {flex-wrap:nowrap;overflow:auto;scrollbar-width:thin}
+    #resultsView #gbBatch>* {flex:none}
+    #resultsView #gbMode {gap:4px}
+    #resultsView #gbMode button {padding-inline:8px;font-size:13px;gap:4px;min-height:36px;height:auto}
+}
+@media(max-width:960px) {
+    #rosterView .rp-heading>.rp-switch {flex-basis:100%}
+}
+@media(prefers-reduced-motion:reduce) {
+    :is(#resultsView,#insightsView,#rosterView) * {animation:none;transition:none}
+}
+
+.dark :is(#resultsView,#insightsView,#rosterView,#retRecords,#retRecordTabs) {--camp-bg:var(--md-sys-color-surface-container-high)}
+#resultsView .gb-filter .gb-btn.chosen {background:var(--camp-soft);color:var(--teach-selected)}
+#resultsView #gbHistogram:has([aria-pressed=true]) [aria-pressed=false] .gb-column {opacity:.36}
+#resultsView #gbHistogram [aria-pressed=true] .gb-column {opacity:1}
+#resultsView #gbHistogram [data-bin]:is(:hover,:focus-visible) .gb-column {opacity:1}
+#insightsView .iv-checks {border:0;overscroll-behavior-y:auto}
+#insightsView .iv-picker .iv-button {padding:6px 12px;min-height:36px;font-size:14px}
+#insightsView .iv-checks label+label {border-color:var(--teach-divider)}
+#insightsView .iv-tabs .iv-chips .iv-button:focus-visible,#rosterView .rp-switch .rp-btn:focus-visible {outline-offset:-3px}
+#insightsView .iv-matrix tbody td button:focus-visible {outline-color:currentColor!important;outline-offset:-3px}
+
+#rosterView .rp-dialog form {padding:var(--teach-pad)}
+#rosterView .rp-dialog :is(.rp-column-choice,.rp-grade-options) label {border:0;background:var(--camp-surface);min-height:44px;padding:8px 12px}
+#rosterView .rp-dialog :is(.rp-column-choice,.rp-grade-options) label:has(input:checked) {background:var(--camp-soft);color:var(--teach-selected)}
+#resultsView #gbDialog :is(.gb-dialog-head,.gb-dialog-actions) {background:var(--md-sys-color-surface-container-high);border:0;padding:16px var(--teach-pad)}
+#resultsView #gbDialog .gb-dialog-body {padding:8px var(--teach-pad)}
+@container roster (max-width:680px) {
+    #rosterView .rp-selection-strip .rp-kpis {grid-template-columns:repeat(4,minmax(64px,1fr));overflow:auto}
+    #rosterView .rp-selection-strip .rp-kpis .rp-kpi {display:flex;flex-direction:column;gap:0;align-items:center;padding:4px}
+    #rosterView .rp-selection-strip .rp-kpi span {font-size:12px;white-space:nowrap}
+    #rosterView .rp-heading>.rp-btn {padding-inline:12px;font-size:13px}
+    #rosterView .rp-heading {gap:8px}
+}
+
+body dialog.review-layout {border-radius:28px;background:var(--md-sys-color-surface-container-high);box-shadow:none}
+body .review-layout :is(header,footer) {padding:16px 24px;gap:8px;border:0}
+body .review-layout header b {font-size:14px;font-weight:500;background:transparent;color:var(--study-muted)}
+body .review-layout header h2 {font-size:20px;font-weight:500}
+body .review-layout header button {width:40px}
+body .review-layout .rl-controls {background:var(--study-panel);padding:20px}
+body .review-layout .rl-preview {background:var(--study-canvas);border:0}
+body .review-layout .rl-grid {gap:16px}
+body .review-layout .rl-page {box-shadow:none}
+body .review-layout .rl-checks {gap:8px 16px}
+body .review-layout .rl-checks label {min-height:32px}
+body .review-layout .rl-checks input {width:18px;height:18px}
+body .review-layout .rl-sample {padding:16px}
+body .review-layout button {background:transparent;color:var(--study-accent);border-radius:24px;min-height:40px;border:0;padding-inline:12px}
+body .review-layout .rl-row button {min-height:32px;padding-inline:12px}
+body .review-layout button[data-review-confirm] {background:var(--study-accent);color:var(--md-sys-color-on-primary)}
+body .review-layout button.rl-jump {display:none;font-size:14px;font-weight:550}
+@media(max-width:720px) {
+    body dialog.review-layout {border-radius:0;max-height:100dvh;max-width:100vw;width:100vw;height:100dvh}
+    body .review-layout :is(header,footer) {padding:8px 12px;gap:4px}
+    body .review-layout button.rl-jump {width:auto;display:inline-flex;margin-left:auto}
+    body .review-layout header button[data-close] {margin-left:0}
+    body .review-layout header h2 {font-size:18px}
+    body .review-layout .rl-grid {gap:12px}
+    body .review-layout .rl-controls {padding:16px}
+    body .review-layout button {padding-inline:8px}
+    body .review-layout .rl-preview {min-height:80dvh}
+}
+@media(max-width:465px) {
+    body .review-layout footer {display:grid;grid-template-columns:1fr 1fr}
+    body .review-layout footer [data-close] {margin:0}
+}

@@ -1628,8 +1628,8 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             document.getElementById('bankWorkspaceSection')?.classList.toggle('bank-has-filter-summary', count > 0);
             fitBankFilterPopover();
         }
-        function clearBankFilters(initialBioFilters) {
-            document.getElementById('searchInput').value = '';
+        function clearBankFilters(initialBioFilters, query = '', difficulty = '') {
+            document.getElementById('searchInput').value = query;
             window.BioBank.clearFilters('bank', initialBioFilters);
             window.BioBank.mountFilters('bank', document.getElementById('bankBioFilters'), window.refreshBankBioFilters);
             KnowledgePointState.setFilter('bank', {knowledge_point_codes: [], knowledge_point_mode:'any',
@@ -1639,6 +1639,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 const element = document.getElementById(id);
                 if (element) element.value = '';
             });
+            document.getElementById('filterDifficulty').value = difficulty;
             document.getElementById('bankSearchRules').replaceChildren();
             updateBankSearchRuleControls();
             renderSubKnowledgeOptions('filter', []);
@@ -2379,6 +2380,27 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                     document.getElementById(id).textContent = Number.isFinite(count) ? count.toLocaleString('zh-Hans') : '—';
                 }
 
+                const levels = ['easy','medium','hard','expert','unrated'];
+                const rows = document.querySelectorAll('#statsWorkspaceSection .bio-stat-breakdown>div');
+                rows.forEach((row,i)=>{
+                    const level=levels[i], count=byDifficulty[level]||0;
+                    const percent=data.total_count ? 100*count/data.total_count : 0;
+                    row.style.setProperty('--fraction',percent+'%');
+                    const term=row.querySelector('dt');
+                    const name=term.textContent;
+                    const drill=document.createElement('button');
+                    drill.type='button';
+                    drill.textContent=name;
+                    drill.title='查看'+name+'试题';
+                    drill.setAttribute('aria-label',drill.title+'，'+count+' 题');
+                    drill.onclick=()=>{
+                        selectWorkspace('bank','题库管理');
+                        clearBankFilters({},'',level);
+                        if(activeSidebarTab!=='bank')switchSidebarTab('bank');
+                    };
+                    term.replaceChildren(drill);
+                    row.querySelector('dd').dataset.ratio=percent.toFixed(1)+'%';
+                });
                 const yearSelect = document.getElementById('statsYearSelect');
                 const monthSelect = document.getElementById('statsMonthSelect');
                 const now = new Date();
@@ -2425,6 +2447,18 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             // Daily additions data
             const dailyAdds = (globalStatsData && globalStatsData.daily_adds) ? globalStatsData.daily_adds : {};
             
+            const prefix = year+'-'+String(month).padStart(2,'0')+'-';
+            const monthCount = Object.entries(dailyAdds).reduce((total,[date,count]) => total+(date.startsWith(prefix)?Number(count):0),0);
+            document.getElementById('mdMonthly').textContent = '当月入库 '+monthCount.toLocaleString('zh-Hans')+' 题';
+            const latest = Object.keys(dailyAdds).filter(d=>dailyAdds[d]>0).sort().at(-1);
+            const jump = document.getElementById('mdLatest');
+            jump.hidden = !latest;
+            jump.onclick = () => {
+                document.getElementById('statsYearSelect').value=latest.slice(0,4);
+                document.getElementById('statsMonthSelect').value=String(Number(latest.slice(5,7)));
+                renderStatsCalendar();
+                grid.querySelector('[data-viz="'+latest+'"]')?.focus();
+            };
             const peak=Math.max(1,...Array.from({length:daysInMonth},(_,i)=>dailyAdds[year+'-'+String(month).padStart(2,'0')+'-'+String(i+1).padStart(2,'0')]||0));
             // Generate cells
             for (let day = 1; day <= daysInMonth; day++) {
@@ -2718,6 +2752,18 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                         const itemCard = document.createElement('div');
                         itemCard.className = `question-card bank-question-card p-3.5 mx-1.5 flex flex-col space-y-2 select-none group relative ${EditorState.questionId === item.id ? 'active' : ''}`;
                         itemCard.dataset.id = item.id;
+                        itemCard.tabIndex = 0;
+                        itemCard.setAttribute('aria-label', '查看试题 #' + item.seq_num);
+                        itemCard.onkeydown = event => {
+                            if (event.target !== itemCard) return;
+                            if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                itemCard.click();
+                            } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                                event.preventDefault();
+                                (event.key === 'ArrowDown' ? itemCard.nextElementSibling : itemCard.previousElementSibling)?.focus();
+                            }
+                        };
                         
                         const cleanContent = parseMarkdownWithMath(item.content || '', item.image_layouts || {});
                         

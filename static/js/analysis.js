@@ -186,6 +186,17 @@
             list.replaceChildren(...rows);
         }
     }
+    const expandSelection = el('anExpandSelection');
+    function setExpanded(open) {
+        const list = el('anSelected');
+        const canFold = selected.length > 3;
+        expandSelection.hidden = !canFold;
+        expandSelection.setAttribute('aria-expanded', String(canFold && open));
+        expandSelection.textContent = open ? '收起' : '展开全部';
+        list.dataset.expanded = String(canFold && open);
+        if (!open) list.scrollTop = 0;
+    }
+    expandSelection.onclick = () => setExpanded(el('anSelected').dataset.expanded !== 'true');
     async function loadCoverage() {
         const revision = ++generation;
         window.Campus?.analysisLinks(selected.map(p=>p.key));
@@ -206,6 +217,7 @@
             chip.setAttribute('aria-label',chip.title);
             return chip;
         }));
+        setExpanded(el('anSelected').dataset.expanded === 'true');
         // Retain the report's geometry until the replacement is ready.
         // Collapsing it midway through a pick clamps the entire page's scroll.
         el('anReport').setAttribute('aria-busy', selected.length ? 'true' : 'false');
@@ -685,7 +697,12 @@
             const heading = make('span', title);
             heading.prepend(make('i', '', 'fa-solid ' + icon));
             card.append(heading, make('strong', value ?? subset.length + ' 题'));
-            if (!value && questions.length) card.append(make('span', percentage(subset.length * 100 / questions.length)));
+            if (!value && questions.length) {
+                card.append(make('span', percentage(subset.length * 100 / questions.length)));
+                const track = make('span', '', 'an-share-track');
+                track.style.setProperty('--share', subset.length * 100 / questions.length + '%');
+                card.append(track);
+            }
             card.disabled = !subset.length;
             kpis.append(card);
         }
@@ -732,6 +749,23 @@
             const items = current ? current.cells.flatMap(c => c.questions) : questions;
             el('anFocusTitle').textContent = title;
             el('anFocusTitle').title = title;
+            const filterButton = el('anFocusQuestions');
+            filterButton.hidden = !current || current.code === 'pending';
+            filterButton.textContent = '筛题 · ' + items.length;
+            filterButton.setAttribute('aria-label', '筛选' + title + ' · ' + items.length + ' 题');
+            filterButton.onclick = () => {
+                if (filterButton.hidden || el('anReport').getAttribute('aria-busy') === 'true') return;
+                const code = current.code.split('.');
+                resetQuestions();
+                questionFilter.role = el('anRole').value;
+                questionFilter.subject = code[0];
+                if (depth >= 2) questionFilter.section = code.slice(0,2).join('.');
+                if (depth === 3) questionFilter.codes = [current.code];
+                questionMode = true;
+                render();
+                el('anQuestionsTab').focus({preventScroll:true});
+                el('anModes').scrollIntoView({block:'nearest'});
+            };
             for (const button of el('anGraphTabs').children) {
                 button.hidden = !multi && button.dataset.graph === 'trend';
                 button.setAttribute('aria-pressed', String(button.dataset.graph === view));
@@ -753,8 +787,31 @@
         const columns = breakdown(view, items);
         const cells = splitCells(items, columns, metric);
         const legend = make('div', null, 'an-legend');
-        const ring = action('', () => showQuestions(null, title, items), 'an-ring');
+        const ring = action('', event => {
+            const i = event.target.dataset.sector;
+            if (i != null) return showQuestions(null, title + ' · ' + columns[i].title, cells[i].questions);
+            showQuestions(null, title, items);
+        }, 'an-ring');
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox','0 0 100 100');
+        svg.setAttribute('aria-hidden','true');
+        ring.setAttribute('aria-label', title + '，' + fmt(total) + ' ' + unit);
+        const center = make('strong'), caption = make('span');
         const sectors = [];
+        let highlighted = null;
+        function highlight(index = null) {
+            if (highlighted === index && ring.dataset.viz) return;
+            highlighted = index;
+            const key = index == null ? null : legend.children[index];
+            center.textContent = key ? fmt(cells[index].amount) : fmt(total);
+            caption.textContent = key ? columns[index].title : metric === 'score' ? '已标分值' : '题数';
+            ring.dataset.viz = key?.dataset.viz || title;
+            ring.dataset.stat = key?.dataset.stat || fmt(total)+' '+unit;
+            sectors.forEach((arc,i) => {
+                arc.dataset.emphasis = key ? String(i === index) : '';
+                legend.children[i].dataset.emphasis = String(i === index);
+            });
+        }
         let start = 0;
         cells.forEach((cell, i) => {
             const col = columns[i];
@@ -767,28 +824,21 @@
             label.append(make('span', col.title), make('strong', missing ? '待定分' : fmt(cell.amount) + ' ' + unit),
                          make('b', percentage(missing ? null : cell.share)));
             legend.append(label);
-            sectors.push(color + ' ' + start + '% ' + (start += cell.share) + '%');
+            const arc = document.createElementNS('http://www.w3.org/2000/svg','circle');
+            for (const [name, value] of Object.entries({
+                cx:50, cy:50, r:42, pathLength:100, fill:'none', stroke:color,
+                'stroke-dasharray':Math.max(0,cell.share - Math.min(cell.share * .15, cell.share < 100 ? .65 : 0)) + ' 100',
+                'stroke-dashoffset':-start, transform:'rotate(-90 50 50)'
+            })) arc.setAttribute(name,String(value));
+            start += cell.share;
+            arc.dataset.sector = String(i);
+            arc.onpointerenter = label.onpointerenter = label.onfocus = () => highlight(i);
+            arc.onpointerleave = label.onpointerleave = label.onblur = () => highlight();
+            sectors.push(arc);
+            if (cell.share) svg.append(arc);
         });
-        ring.style.background = 'conic-gradient(' + sectors.join(',') + ')';
-        ring.append(make('strong', fmt(total)), make('span', metric === 'score' ? '已标分值' : '题数'));
-        const reset=()=>{
-            ring.dataset.viz=title;
-            ring.dataset.stat=fmt(total)+' '+unit;
-        };
-        reset();
-        ring.onpointermove=e=>{
-            const rect=ring.getBoundingClientRect();
-            const x=(e.clientX-rect.left)/rect.width-.5,y=(e.clientY-rect.top)/rect.height-.5;
-            if(Math.hypot(x,y)<.35||Math.hypot(x,y)>.5)return reset();
-            const position=((Math.atan2(x,-y)/(2*Math.PI)+1)%1)*100;
-            let edge=0;
-            const index=cells.findIndex(c=>(edge+=c.share)>position);
-            const item=legend.children[index];
-            if(!item)return reset();
-            ring.dataset.viz=item.dataset.viz;
-            ring.dataset.stat=item.dataset.stat;
-        };
-        ring.onpointerleave=reset;
+        ring.append(svg, center, caption);
+        highlight();
         const content = make('div', null, 'an-donut');
         content.append(ring, legend);
         main.append(content);
@@ -818,6 +868,17 @@
         svg.setAttribute('viewBox', '0 0 100 100');
         svg.setAttribute('preserveAspectRatio','none');
         svg.setAttribute('aria-hidden', 'true');
+        for (const y of [0, 25, 50, 75]) {
+            const guide = document.createElementNS(svg.namespaceURI,'line');
+            guide.setAttribute('x1','0'); guide.setAttribute('x2','100');
+            guide.setAttribute('y1',y); guide.setAttribute('y2',y);
+            guide.setAttribute('vector-effect','non-scaling-stroke');
+            svg.append(guide);
+        }
+        plot.style.setProperty('--series-length', String(cells.length));
+        plot.setAttribute('role','group');
+        plot.setAttribute('aria-label', title + '逐卷占比');
+        const points = [];
         let path = '', start = true;
         cells.forEach(({paper,items,value,share},i) => {
             const x = 100 * (i + .5) / cells.length, y = share == null ? 100 : 100 - 100 * share / peak;
@@ -826,6 +887,15 @@
             column.dataset.viz = paper.title;
             column.dataset.stat = stat;
             column.setAttribute('aria-label',paper.title+' · '+stat);
+            column.tabIndex = i === 0 ? 0 : -1;
+            column.onfocus = () => points.forEach(node => node.tabIndex = node === column ? 0 : -1);
+            column.onkeydown = event => {
+                const next = {ArrowLeft:i-1, ArrowRight:i+1, Home:0, End:cells.length-1}[event.key];
+                if (!Number.isInteger(next)) return;
+                event.preventDefault();
+                points[next]?.focus();
+            };
+            points.push(column);
             column.style.setProperty('--y', y + '%');
             if (share !== null) {
                 path += (start ? 'M' : 'L') + x + ' ' + y;

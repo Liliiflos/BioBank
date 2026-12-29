@@ -326,6 +326,11 @@ function draw(){
     $('otMain').innerHTML=`<div class="ot-lead"><div><h3>${h(ctx.title)}</h3>${summary(ctx.info)}</div>${links}</div>
        <div class="ot-options">${types.map(([k,[t,i]])=>btn('format',icon(i)+t,k===format?'active':'',k)).join('')}</div>
        ${blocks.join('')}<div class="ot-file"><span>文件名</span><input id="otName" maxlength="95" value="${h(model.fileName||nice(ctx.title)+'_'+dateText())}"></div>`;
+    const options = view.querySelector('.ot-options');
+    options.setAttribute('role','group');
+    options.setAttribute('aria-label','导出格式');
+    for(const button of options.children)button.setAttribute('aria-pressed',String(button.dataset.key===format));
+    $('otName').setAttribute('aria-label','文件名');
     if($('otScope'))$('otScope').onchange=()=>switchArea(area,$('otScope').value);
     $('otName').oninput=()=>model.fileName=$('otName').value;
     const exportLabel={xlsx:'导出 Excel',csv:'导出 CSV',html:'导出离线报告',png:'导出图片',zip:'导出组合包',individual:'导出个人总结',file:'导出试卷'};
@@ -484,12 +489,26 @@ view.addEventListener('change',e=>{
     else{const k=el.dataset.box+':'+el.value;if(el.checked)model.skip.delete(k);else model.skip.add(k);}
     totals();
 });
+view.addEventListener('keydown',e=>{
+    const button=e.target.closest('[data-ot="format"],[data-ot="nav"]');
+    if(!button||busy||e.ctrlKey||e.metaKey||e.altKey)return;
+    const choices=[...button.parentElement.querySelectorAll('button:enabled')];
+    const i=choices.indexOf(button);
+    const index={Home:0,End:choices.length-1,ArrowLeft:i-1,ArrowRight:i+1}[e.key];
+    if(!Number.isInteger(index))return;
+    e.preventDefault();
+    choices[(index+choices.length)%choices.length].focus();
+});
 view.addEventListener('click',async e=>{
     const b=e.target.closest('[data-ot]');if(!b||busy)return;
     const {ot,key}=b.dataset;
     if(ot==='cancel')return Campus.back();
     if(ot==='nav'){model.fileName='';return switchArea(key);}
-    if(ot==='format'){model.format=key;return draw();}
+    if(ot==='format'){
+        model.format=key;draw();
+        view.querySelector('[data-ot="format"][aria-pressed="true"]')?.focus({preventScroll:true});
+        return;
+    }
     if(ot==='toggle'){
         const boxes=[...view.querySelectorAll('[data-box="'+key+'"]')],val=boxes.some(x=>!x.checked);
         for(const box of boxes){

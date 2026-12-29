@@ -1,0 +1,273 @@
+/* M3 library workspaces. Local names also support the embedded offline shell. */
+#appContentShell :is(#bankWorkspaceSection,#originalsWorkspaceSection,#importWorkspaceSection) {
+    --lib-ink:var(--md-sys-color-on-surface,var(--study-ink));
+    --lib-sub:var(--md-sys-color-on-surface-variant,var(--study-muted));
+    --lib-key:var(--md-sys-color-primary,var(--study-accent));
+    --lib-card:var(--md-sys-color-surface-container-lowest,var(--study-panel));
+    --lib-low:var(--md-sys-color-surface-container-low,var(--study-canvas));
+    --lib-mid:var(--md-sys-color-surface-container,var(--study-canvas));
+    --lib-selected:var(--md-sys-color-secondary-container,var(--study-gentle));
+    --lib-on-selected:var(--md-sys-color-on-secondary-container,var(--study-accent));
+    --lib-line:var(--md-sys-color-outline-variant,var(--study-line));
+    --ph-panel:var(--lib-card); --ph-soft:var(--lib-selected);
+    --ph-muted:var(--lib-sub); --ph-bg:var(--lib-low); --ph-accent:var(--lib-key);
+}
+#appContentShell #bankWorkspaceSection :is(#sidebarSection,#previewSection,.bank-management-header),
+#appContentShell #originalsWorkspaceSection :is(#bioPapersList,#bioPaperDetail,#bioPapersForm),
+#appContentShell #importWorkspaceSection .bio-box {
+    background:var(--lib-card)!important;
+    border:none!important; border-radius:20px; box-shadow:none;
+}
+/* The question list keeps actions above the fold at narrow splitter widths. */
+#appContentShell #bankWorkspaceSection .bank-management-header { padding:8px 12px; gap:12px }
+#appContentShell #bankWorkspaceSection .bank-sidebar-tabs .glass-tab,
+#appContentShell #originalsWorkspaceSection #phScope {
+    display:flex; align-items:center; gap:4px; background:var(--lib-low);
+    padding:4px; border:0; border-radius:24px; box-shadow:none;
+}
+#appContentShell #bankWorkspaceSection .bank-sidebar-tabs button,
+#appContentShell #originalsWorkspaceSection #phScope button {
+    background:transparent!important; margin:0; border:0!important; border-radius:22px;
+    box-shadow:none!important; min-height:36px; padding:0 12px; font-size:14px;
+    color:var(--lib-sub)!important; font-weight:500;
+}
+#appContentShell #bankWorkspaceSection .bank-sidebar-tabs button:is(.active,.active-green),
+#appContentShell #originalsWorkspaceSection #phScope button[aria-pressed=true],
+#appContentShell #bankWorkspaceSection #bankCompact[aria-pressed=true],
+#appContentShell #originalsWorkspaceSection #phFocus[aria-pressed=true] {
+    background:var(--lib-selected)!important; color:var(--lib-on-selected)!important;
+}
+#appContentShell #bankWorkspaceSection .bank-search-row #searchInput {
+    background:var(--lib-low)!important; border:none; border-radius:32px; min-height:44px;
+    font-size:14px; padding-inline:40px 16px;
+}
+#appContentShell #bankWorkspaceSection #sidebarSection {container:question-list / inline-size}
+#appContentShell #bankWorkspaceSection #questionsList {
+    background:var(--lib-card)!important; gap:4px; padding:4px 8px 12px!important;
+    overflow-anchor:none; scroll-padding:8px;
+}
+#appContentShell #bankWorkspaceSection :is(.bank-list-toolbar,.bank-preview-toolbar,#sidebarPagination) {
+    padding:8px 16px!important; background:var(--lib-card)!important;
+    border:none!important; box-shadow:none;
+}
+#appContentShell #bankWorkspaceSection #bankCompact,
+#appContentShell #originalsWorkspaceSection #phFocus {
+    width:36px; min-width:36px; height:36px; padding:0; border-radius:50%;
+    background:transparent; border:0; color:var(--lib-key);
+}
+#appContentShell #bankWorkspaceSection #bankBatchCart {border:0; border-radius:24px; min-height:36px}
+#appContentShell #bankWorkspaceSection #bankPageSelection {color:var(--lib-sub); min-height:36px}
+#appContentShell #bankWorkspaceSection .bank-list-toolbar {gap:4px 8px}
+@container question-list (max-width:480px) {
+    #appContentShell #bankWorkspaceSection .bank-list-toolbar>div {flex-basis:calc(100% - 164px)}
+    #appContentShell #bankWorkspaceSection #bankPageSelection {order:1; margin-right:auto}
+    #appContentShell #bankWorkspaceSection #bankBatchCart {order:2}
+}
+#appContentShell #bankWorkspaceSection #questionsList .bank-question-card {
+    padding:12px 16px; border:0!important; border-radius:16px; gap:8px;
+    color:var(--lib-ink); box-shadow:none!important; transform:none;
+    transition:background-color .15s ease;
+}
+#appContentShell #bankWorkspaceSection #questionsList .bank-question-card::before {display:none}
+#appContentShell #questionsList .bank-question-card>div {margin:0!important}
+#appContentShell #bankWorkspaceSection #questionsList .bank-question-card:is(:hover,:focus-visible),
+#appContentShell #originalsWorkspaceSection #bioPapersList .archive-row:hover {background:var(--lib-low)!important}
+#appContentShell #bankWorkspaceSection #questionsList .bank-question-card:is(.active,.bank-checked),
+#appContentShell #originalsWorkspaceSection #bioPapersList .archive-row:is(.archive-checked,:has([aria-current=true])) {
+    background:var(--lib-selected)!important; color:var(--lib-on-selected)!important;
+}
+#appContentShell #bankWorkspaceSection #questionsList .bank-question-card:focus-visible {
+    outline:2px solid var(--lib-key); outline-offset:-2px;
+}
+#appContentShell #questionsList .bank-question-card-header {align-items:center; min-height:28px}
+#appContentShell #questionsList :is(.bank-question-type,.bank-question-badges>span),
+#appContentShell :is(#bankWorkspaceSection,#originalsWorkspaceSection) .bio-actions .bio-badge {
+    background:none!important; border:none!important; box-shadow:none!important;
+    color:var(--lib-sub)!important; font-size:12px; line-height:20px; padding:0; font-weight:500;
+}
+#appContentShell #questionsList .bank-question-type {font-size:14px; color:var(--lib-ink)!important}
+#appContentShell #questionsList .bank-question-badges {gap:12px}
+#appContentShell #questionsList .bank-question-badges>.level-badge,
+#appContentShell #originalsWorkspaceSection .bio-actions .bb-question-level {color:var(--lib-key)!important}
+#appContentShell #questionsList .bank-question-excerpt {font-size:15px; line-height:24px}
+#appContentShell :is(#bankWorkspaceSection,#originalsWorkspaceSection) .bio-actions {gap:6px 12px}
+#appContentShell #questionsList.bank-compact .bank-question-card>.bio-actions,
+#appContentShell #questionsList.bank-compact .bank-question-excerpt :is(.choices-grid,figure,table,img) {display:none!important}
+#appContentShell #questionsList.bank-compact .bank-question-excerpt {
+    display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;
+    max-height:72px; overflow:hidden;
+}
+#appContentShell #questionsList.bank-compact .bank-question-card {gap:4px}
+#appContentShell #bankWorkspaceSection #previewSection .bank-document-body {padding:16px 24px!important}
+#appContentShell #bankWorkspaceSection #previewSection .paper-card {border:0; box-shadow:none}
+#appContentShell #bankWorkspaceSection #bankFilterFields {border:0; border-radius:24px; background:var(--lib-card)}
+#appContentShell #bankWorkspaceSection #bankSelectionBar,
+#appContentShell #originalsWorkspaceSection #archiveSelectionBar {gap:8px; border:0; border-radius:16px; background:var(--lib-low)}
+/* Archive. Hide the two control bands only in the reversible reading mode. */
+#appContentShell #originalsWorkspaceSection .bio-workspace-content {gap:8px; padding:16px 24px}
+#appContentShell #originalsWorkspaceSection #bioPapersForm {padding:16px; gap:12px 16px}
+#appContentShell #originalsWorkspaceSection #bioPapersForm .ph-head .archive-filter-actions button {
+    padding-inline:12px; border-radius:24px; min-height:40px; border:0; gap:8px;
+}
+#appContentShell #originalsWorkspaceSection #bioPapersForm .archive-filter-actions i {margin:0}
+#appContentShell #originalsWorkspaceSection #phMore[aria-expanded=true] {background:var(--lib-selected)!important; color:var(--lib-on-selected)!important}
+#appContentShell #originalsWorkspaceSection #bioPapersForm :is(input:not([type=checkbox]),select,.ph-source-trigger) {
+    height:40px; background:var(--lib-low)!important; border:0!important; border-radius:12px;
+    color:var(--lib-ink)!important; font-size:14px;
+}
+#appContentShell #originalsWorkspaceSection #bioPapersForm .ph-filters {gap:12px 16px}
+#appContentShell #phActiveFilters {display:flex; grid-column:1/-1; flex-wrap:wrap; gap:8px}
+#appContentShell #phActiveFilters:empty,#appContentShell #phFilters:not([hidden]) + #phActiveFilters {display:none}
+#appContentShell #bioPapersForm #phActiveFilters button {
+    display:inline-flex; align-items:center; gap:8px; padding:4px 12px; max-width:100%;
+    height:32px; background:var(--lib-selected)!important; border:none; border-radius:8px;
+    color:var(--lib-on-selected)!important; font-size:14px;
+}
+#phActiveFilters span {white-space:nowrap; text-overflow:ellipsis; overflow:hidden}
+#appContentShell #originalsWorkspaceSection .archive-batch-tools {background:var(--study-canvas); min-height:36px}
+#appContentShell #originalsWorkspaceSection .archive-title-search button {display:grid;place-items:center;width:32px;height:36px}
+#appContentShell #originalsWorkspaceSection .bio-originals-grid {gap:16px}
+#appContentShell #originalsWorkspaceSection #bioPapersList {padding:8px;gap:4px}
+#appContentShell #originalsWorkspaceSection #bioPapersList .archive-row {
+    border:0; padding:0 0 0 8px; border-radius:16px; transition:background-color .15s ease;
+}
+#appContentShell #originalsWorkspaceSection #bioPapersList .archive-row > button.bio-paper-result {
+    background:transparent!important; box-shadow:none!important; border:0!important; border-radius:16px;
+    color:var(--lib-ink)!important; padding:12px 8px; line-height:20px; gap:4px;
+}
+#appContentShell #originalsWorkspaceSection #bioPapersList .ph-kind {
+    background:none; border:0; padding:0; color:var(--lib-sub);
+}
+#appContentShell #originalsWorkspaceSection #bioPapersList .ph-card-meta {gap:4px 8px}
+#appContentShell #originalsWorkspaceSection #bioPaperDetail .ph-caption h2 {font-size:20px; line-height:28px; font-weight:600}
+#appContentShell #originalsWorkspaceSection #bioPaperDetail .ph-toolbar {
+    gap:8px; background:var(--lib-card); border:0; padding:8px 0;
+}
+#appContentShell #originalsWorkspaceSection #bioPaperDetail .ph-toolbar :is(button,select) {
+    min-height:36px; border:none; border-radius:20px; background:var(--lib-low)!important;
+}
+#appContentShell #originalsWorkspaceSection #bioPaperDetail .ph-toolbar button:hover {color:var(--lib-key)!important}
+#appContentShell #originalsWorkspaceSection #bioPaperDetail .ph-actions > button:not(.glass-btn-primary),
+#appContentShell #originalsWorkspaceSection #bioPaperDetail .ph-menu > summary {
+    border:0; border-radius:24px; background:var(--lib-low)!important; color:var(--lib-key)!important;
+    min-height:40px; padding-inline:12px;
+}
+#appContentShell #originalsWorkspaceSection .ph-question-heading {display:flex;align-items:center;justify-content:space-between;gap:8px}
+#appContentShell #originalsWorkspaceSection .ph-question-heading button {
+    display:inline-flex; align-items:center; gap:8px; border:none; padding:4px 12px; min-height:36px;
+    background:transparent!important; color:var(--lib-key)!important; border-radius:20px; font-size:14px;
+}
+#appContentShell #originalsWorkspaceSection .ph-question-heading button:hover {background:var(--lib-low)!important}
+#appContentShell #originalsWorkspaceSection .bio-original-question {padding-block:16px; border-color:var(--lib-line)}
+#appContentShell #originalsWorkspaceSection.ph-focus :is(#bioPapersForm,.archive-batch-tools,#bioPapersList) {display:none!important}
+#appContentShell #originalsWorkspaceSection.ph-focus .bio-workspace-content {
+    grid-template-rows:minmax(0,1fr); max-width:1080px;
+}
+#appContentShell #originalsWorkspaceSection.ph-focus .bio-originals-grid {grid-template-columns:minmax(0,1fr)}
+@container archive (max-width:730px) {
+    #appContentShell #originalsWorkspaceSection .bio-workspace-content {padding:12px}
+    #appContentShell #originalsWorkspaceSection #bioPapersForm {padding:12px; gap:8px}
+    #appContentShell #originalsWorkspaceSection .archive-batch-tools {position:static}
+    #appContentShell #originalsWorkspaceSection #bioPaperDetail .ph-toolbar {top:0;gap:4px}
+    #appContentShell #originalsWorkspaceSection #bioPaperDetail .ph-toolbar select {order:-1;flex-basis:100%;max-width:none}
+    #appContentShell #originalsWorkspaceSection #bioPaperDetail .ph-links > button {min-width:max-content;white-space:nowrap;flex-shrink:0}
+    #appContentShell #originalsWorkspaceSection #phFocus {margin-inline-start:auto}
+    #appContentShell #originalsWorkspaceSection #phScope {flex-wrap:wrap; border-radius:16px}
+    #appContentShell #originalsWorkspaceSection #phScope button {padding-inline:8px; font-size:13px}
+    #appContentShell #originalsWorkspaceSection #bioPapersForm .ph-head .archive-filter-actions button {padding-inline:8px}
+}
+/* Import destinations and task area, independent from the file queue. */
+#appContentShell #importWorkspaceSection .md-import-layout {
+    display:grid; grid-template-columns:224px minmax(0,1fr); gap:16px; align-items:start;
+    width:100%; padding:24px; max-width:1560px; margin-inline:auto;
+}
+#appContentShell #importWorkspaceSection .camp-import-tabs {
+    padding:16px 8px; margin:0; display:grid; grid-template-columns:minmax(0,1fr);
+    gap:4px; background:var(--lib-card); border-radius:20px; align-content:start;
+}
+#appContentShell #importWorkspaceSection .camp-import-tabs h2 {
+    font-size:14px; line-height:20px; padding:8px 16px; color:var(--lib-sub); font-weight:500;
+}
+#appContentShell #importWorkspaceSection .camp-import-tabs h2:not(:first-child) {margin-top:12px}
+#appContentShell #importWorkspaceSection .camp-import-tabs button {
+    display:flex; gap:12px; align-items:center; justify-content:flex-start; margin:0; min-height:48px;
+    border:0; border-radius:24px; padding:8px 16px; background:transparent;
+    color:var(--lib-ink); font-size:15px; font-weight:500; transform:none;
+}
+#appContentShell #importWorkspaceSection .camp-import-tabs button:hover {background:var(--lib-low)}
+#appContentShell #importWorkspaceSection .camp-import-tabs button[aria-current] {
+    color:var(--lib-on-selected); background:var(--lib-selected);
+}
+#appContentShell #importWorkspaceSection .camp-import-tabs button i {width:24px; font-size:20px}
+#appContentShell #importWorkspaceSection .bio-import-grid {margin:0; padding:0; max-width:none; width:100%; min-width:0}
+#appContentShell #importWorkspaceSection .bio-box {padding:24px}
+#appContentShell #importWorkspaceSection :is(.study-import-head>span,.mb-transfer-import-heading>i) {display:none}
+#appContentShell #importWorkspaceSection :is(.study-import-head,.mb-transfer-import-heading) h2 {font-size:20px; line-height:28px}
+#appContentShell #importWorkspaceSection .study-drop {
+    display:flex; min-height:240px; margin:24px 0; background:var(--lib-low); border:0; border-radius:16px;
+    font-size:16px; color:var(--lib-key); transition:background-color .2s ease;
+}
+#appContentShell #importWorkspaceSection .study-drop i {font-size:40px}
+#appContentShell #importWorkspaceSection .study-drop:is(.is-over,:hover,:focus-within),
+#appContentShell #importWorkspaceSection .mb-transfer-file-picker:focus-within .study-drop {
+    background:var(--lib-selected); outline:2px solid var(--lib-key); outline-offset:-2px;
+}
+#appContentShell #importWorkspaceSection .mb-transfer-file-picker {display:block; margin:0; padding:0; border:0; background:transparent}
+#appContentShell #importWorkspaceSection #libraryImportFile {position:absolute; width:1px; height:1px; min-height:0; opacity:0; pointer-events:none}
+#appContentShell #importWorkspaceSection #bioImportForm.has-files .study-drop {min-height:72px; margin:16px 0}
+#appContentShell #importWorkspaceSection #bioImportForm:not(.has-files) .bio-actions,
+#appContentShell #importWorkspaceSection #bioImportForm.has-files .bio-actions:has(#bioPreviewBtn:enabled) #bioCommitBtn:disabled {display:none}
+#appContentShell #importWorkspaceSection #bioImportForm #bioPreviewBtn:enabled {
+    background:var(--lib-key)!important; color:var(--md-sys-color-on-primary,white)!important;
+}
+@media (max-width:1250px) {
+    #appContentShell #importWorkspaceSection .bio-import-grid.has-preview {grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:950px) {
+    #appContentShell #importWorkspaceSection .md-import-layout {grid-template-columns:minmax(0,1fr);padding:16px}
+    #appContentShell #importWorkspaceSection .camp-import-tabs {display:flex;flex-wrap:wrap;gap:4px;padding:8px}
+    #appContentShell #importWorkspaceSection .camp-import-tabs h2 {display:none}
+    #appContentShell #importWorkspaceSection .camp-import-tabs button {min-height:40px;padding:4px 8px;font-size:14px;gap:8px}
+    #appContentShell #importWorkspaceSection .camp-import-tabs button i {font-size:16px;width:18px}
+    #appContentShell #importWorkspaceSection .bio-box {padding:16px}
+}
+
+/* Readable metadata and uniform action targets in both colour schemes. */
+#appContentShell #originalsWorkspaceSection #bioPapersForm .ph-mode :is(#phMulti,#bioPapersPeriod) {
+    display:inline-flex; align-items:center; justify-content:center; min-width:40px;
+    height:24px; min-height:24px; padding:0 8px; border-radius:12px;
+    background:transparent!important; color:var(--lib-key)!important; line-height:20px;
+}
+#appContentShell #originalsWorkspaceSection #bioPapersForm .ph-mode button:is(:hover,[aria-pressed=true]) {
+    background:var(--lib-selected)!important;
+}
+#appContentShell #originalsWorkspaceSection #bioPaperDetail .ph-actions > button.glass-btn-primary {
+    min-height:40px; padding-inline:16px; border-radius:24px;
+}
+#appContentShell #bankWorkspaceSection :is(.bank-sidebar-tabs,#sidebarTopPanel) {background:transparent!important}
+#appContentShell #bankWorkspaceSection .bank-preview-content,
+#appContentShell #bankWorkspaceSection #previewSection :is(.paper-card,.bank-document-body,#paperContent),
+#appContentShell #originalsWorkspaceSection #bioPaperDetail .preview-box {
+    background:var(--lib-card)!important; color:var(--lib-ink)!important;
+}
+#appContentShell #bankWorkspaceSection #paperBadges {gap:4px 12px;align-items:center}
+#appContentShell #bankWorkspaceSection #paperBadges>span {
+    padding:0; background:transparent!important; color:var(--lib-sub)!important;
+    border:none; font-size:13px; font-weight:500; line-height:24px;
+}
+#appContentShell #bankWorkspaceSection #paperBadges>span:first-child {color:var(--lib-key)!important}
+#appContentShell #bankWorkspaceSection :is(#paperBadges .bio-usage,#copyContentBtn,#copyAnalysisBtn,#toggleAnalysisBtn),
+#appContentShell #originalsWorkspaceSection #bioPaperDetail .bio-actions .bio-usage {
+    background:var(--lib-low)!important; color:var(--lib-key)!important;
+    border:0!important; border-radius:24px; min-height:32px; padding:4px 12px;
+    font-size:13px; box-shadow:none;
+}
+#appContentShell #bankWorkspaceSection #paperAnalysisWrapper {border:0}
+#appContentShell #bankWorkspaceSection #paperAnalysisWrapper h5 {font-size:14px; color:var(--lib-ink)}
+#appContentShell #bankWorkspaceSection #paperAnalysisContent {
+    background:var(--lib-low)!important; color:var(--lib-ink)!important; border:none; border-radius:16px;
+}
+#appContentShell #bankWorkspaceSection #bankFilterFields :is(input[type=search],input[type=text],select) {
+    background:var(--lib-low)!important; border:none; border-radius:12px; min-height:40px;
+    color:var(--lib-ink)!important;
+}
