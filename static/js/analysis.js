@@ -527,11 +527,13 @@
         for (const text of [types[row.question_type],difficulties[row.difficulty],row.score!=null ? row.score+' 分' : '']) {
             if (text) tags.append(make('span',text));
         }
+        const filtered = questionFilter.role !== 'all' || questionFilter.subject || questionFilter.section ||
+            questionFilter.codes.length || questionFilter.query.trim();
         for (const topic of row.topics) {
-            const tag = make('span', (topic.role==='primary'?'主考点':'次考点')+' · '+(names.get(topic.id)||topic.id),
-                row.hits.includes(topic)?'an-hit':'');
-            tag.title = topic.id+' · '+(descriptions.get(topic.id)||'');
-            tags.append(tag);
+            tags.append(window.BioBank.topicBadge(names.get(topic.id) || topic.id, topic.role, {
+                match: filtered && row.hits.includes(topic) ? '匹配当前筛选' : '',
+                detail: [topic.id, descriptions.get(topic.id)].filter(Boolean).join(' · ')
+            }));
         }
         card.append(head,tags);
         if (!body) {
@@ -937,9 +939,11 @@
           more.remove();
           for (const question of questions.slice(offset, offset + 60)) {
             const row = make('article');
-            const tags = question.topics.map(topic => names.get(topic.id)).join(' · ');
+            const tags = make('span', null, 'md-topic-line');
+            tags.append([difficulties[question.difficulty], types[question.question_type], question.visual ? '图表题' : ''].filter(Boolean).join(' · '));
+            for (const t of question.topics) tags.append(window.BioBank.topicBadge(names.get(t.id) || t.id, t.role));
             row.append(make('strong', (paper ? '' : shortLabel(question.paper) + ' · ') + `第 ${question.number} 题`),
-                make('span', [difficulties[question.difficulty], types[question.question_type], question.visual ? '图表题' : '', tags].filter(Boolean).join(' · ')));
+                tags);
             row.append(action('查看试题', () => {
                 dialog.close();
                 window.Campus.question(question.id);

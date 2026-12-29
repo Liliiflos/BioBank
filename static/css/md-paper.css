@@ -268,3 +268,56 @@
 #appContentShell #exportView button.ot-btn.primary:hover {
     background:color-mix(in srgb,var(--md-sys-color-primary) 92%,var(--md-sys-color-on-primary))!important;
 }
+
+/* The editor sheet is white in both schemes. Give its controls their own opaque surface. */
+#a4PaperPreviewSheet .paper-figure-tools .paper-figure-trigger,
+#figureAlignPopoverMenu button {
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    font:500 14px/20px var(--md-font);letter-spacing:0;min-height:40px;
+    color:var(--md-sys-color-on-surface);background:transparent;
+    padding:8px 12px;border:0;border-radius:20px;box-shadow:none;cursor:pointer;
+}
+#a4PaperPreviewSheet .paper-figure-tools .paper-figure-trigger {
+    font-size:13px;line-height:18px;min-height:32px;padding:6px 10px;gap:4px;
+    background:var(--md-sys-color-primary-container);color:var(--md-sys-color-on-primary-container);
+    max-width:100%;text-align:center;vertical-align:middle;
+}
+#a4PaperPreviewSheet .paper-figure-trigger i,#figureAlignPopoverMenu button i {
+    color:inherit!important;font-size:18px;line-height:1
+}
+#a4PaperPreviewSheet .paper-figure-trigger:hover,
+#a4PaperPreviewSheet .paper-figure-trigger:focus-visible {
+    background:var(--md-sys-color-primary);color:var(--md-sys-color-on-primary);
+}
+#figureAlignPopoverMenu {
+    position:fixed;inset:auto;margin:0;box-sizing:border-box;
+    width:min(272px,100vw - 16px);max-width:none;max-height:calc(100dvh - 16px);
+    overflow:auto;overscroll-behavior:contain;
+    padding:12px;border:0;border-radius:24px;
+    background:var(--md-sys-color-surface-container-high);
+    color:var(--md-sys-color-on-surface);font-family:var(--md-font);
+    box-shadow:0 3px 12px rgb(0 0 0 / .2);
+}
+#figureAlignPopoverMenu::backdrop {background:rgb(0 0 0 / .12);backdrop-filter:none}
+#figureAlignPopoverMenu header {
+    display:flex;justify-content:space-between;align-items:center;
+    padding:0 0 4px 12px;
+}
+#figureAlignPopoverMenu h3 {font:500 18px/24px var(--md-font)}
+#figureAlignPopoverMenu h4 {margin:12px 0 6px 12px;font:500 14px/20px var(--md-font)}
+#figureAlignPopoverMenu [data-close] {width:40px;padding:0}
+#figureAlignPopoverMenu .figure-positions button {
+    width:100%;justify-content:flex-start;gap:12px;margin-block:1px
+}
+#figureAlignPopoverMenu .fa-check {margin-inline-start:auto}
+#figureAlignPopoverMenu .figure-sizes {display:flex;gap:4px}
+#figureAlignPopoverMenu .figure-sizes button {
+    flex:1 1 0;padding-inline:4px;background:var(--md-sys-color-surface-container-lowest);
+}
+#figureAlignPopoverMenu button:hover:enabled {
+    background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)
+}
+#figureAlignPopoverMenu button[aria-pressed=true]:enabled {
+    background:var(--md-sys-color-primary);color:var(--md-sys-color-on-primary)
+}
+#figureAlignPopoverMenu button:focus-visible {outline-offset:1px}

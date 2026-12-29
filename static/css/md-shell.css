@@ -19,7 +19,7 @@ html body #appNavigation .app-nav-item.app-nav-danger:hover{color:var(--md-sys-c
  html #appNavigation {--rail-width:224px;flex:0 0 var(--rail-width);width:var(--rail-width);padding:0 12px 16px;gap:0;scrollbar-width:none;overflow:auto}
  html #appNavigation .app-nav-brand {flex:0 0 var(--md-bar);align-items:center;padding:0 4px;gap:8px;min-height:var(--md-bar);margin:0;position:sticky;top:0;background:var(--study-canvas);z-index:2}
  html #appNavigation .app-nav-brand strong {font:650 23px/28px var(--md-font);color:var(--study-ink);letter-spacing:-.7px}
- html #appNavigation .app-nav-logo {width:36px;height:36px;flex:0 0 36px;background-color:var(--study-accent);border-radius:28.125%}
+ html #appNavigation .app-nav-logo {width:36px;height:36px;flex:0 0 36px;background-color:var(--study-accent);border-radius:34.375%}
  html #appNavigation :is(.app-nav-primary,.app-nav-utilities){display:flex;flex:none;flex-direction:column;gap:2px;padding:0;margin:0;border:0}
  html #appNavigation .app-nav-section-label {padding:0 18px;line-height:32px;font:500 12px/32px var(--md-font);margin:8px 0 0;color:var(--study-muted);letter-spacing:.03em}
  html #appNavigation .app-nav-item {border-radius:32px;min-height:clamp(40px,5.1vh,52px);padding:0 18px;gap:16px;font-size:15px}

@@ -380,7 +380,7 @@
             saveCartToStorage();
             const seqNum = (q && q.seq_num !== undefined) ? q.seq_num : qid;
             if (window.showToast) window.showToast(`已将试题 #${seqNum} 加入试题篮`, 'success');
-            refreshPaperCartAfterChange();
+            refreshPaperCartAfterChange(false, qid);
         }
     };
 
@@ -468,7 +468,7 @@
         } : null);
     }
 
-    function refreshPaperCartAfterChange(batch = false) {
+    function refreshPaperCartAfterChange(batch = false, toggledId = null) {
         if (window.PaperStore.cart.length) window.PrintProof?.warm();
         if (window.PaperStore.activeWorkspace !== 'paper') {
             if (batch) prepareBasketPreview();
@@ -476,7 +476,7 @@
             return;
         }
         const pending = getMissingCartQuestionIds().length ? ensureCartQuestionsLoaded() : null;
-        renderPart3QuestionStream();
+        if (pending || !patchPaperCartAction(toggledId)) renderPart3QuestionStream();
         window.renderPaperCanvas();
         pending?.then(() => {
             if (window.PaperStore.activeWorkspace !== 'paper') return;
@@ -550,7 +550,7 @@
         window.PaperStore.cart = window.PaperStore.cart.filter(item => item.id !== qid);
         saveCartToStorage();
         if (window.PaperStore.activeWorkspace === 'paper') {
-            renderPart3QuestionStream();
+            if (!patchPaperCartAction(qid)) renderPart3QuestionStream();
             window.renderPaperCanvas();
         }
         const q = window.PaperStore.questionsMap[qid];
@@ -1958,6 +1958,73 @@
     let paperStreamLayoutRevision = 0;
     let paperStreamLayoutFrame = null;
 
+    function paperResourceActions(q, cartItem, answerState) {
+        const inCart = Boolean(cartItem);
+        const currentScore = normalizePaperScore(cartItem?.score, sourcePaperScore(q));
+        const { answerExpanded, answerLoading, hasAnswer } = answerState;
+        return `
+            <div class="paper-resource-actions">
+                ${inCart ? `<button type="button" class="paper-answer-toggle paper-choice-action" onclick="PaperChoices.replace(${q.id})">换题</button>` : ''}
+                <button type="button" class="paper-answer-toggle paper-choice-action" onclick="PaperChoices.edit(${q.id})">编辑试题</button>
+                <button type="button" id="paper-answer-toggle-${q.id}"
+                    onclick="window.togglePaperQuestionAnswer(${q.id})"
+                    aria-expanded="${answerExpanded ? 'true' : 'false'}"
+                    aria-controls="paper-q-answer-${q.id}" aria-busy="${answerLoading ? 'true' : 'false'}"
+                    ${!hasAnswer && !answerExpanded ? 'disabled' : ''}
+                    title="${answerExpanded ? '收起答案' : (hasAnswer ? '查看答案' : '本题暂无答案')}"
+                    class="paper-answer-toggle ${answerExpanded ? 'is-expanded' : ''}">
+                    <i class="fa-solid ${answerLoading ? 'fa-spinner fa-spin' : (answerExpanded ? 'fa-eye-slash' : 'fa-eye')}" aria-hidden="true"></i>
+                    <span>${answerLoading ? '加载中' : (answerExpanded ? '收起答案' : (hasAnswer ? '查看答案' : '暂无答案'))}</span>
+                </button>
+
+                ${inCart ? `
+                    <!-- Score Selector -->
+                    <label class="paper-score-pill">
+                        <input type="number" min="0" max="1000" step="any" value="${currentScore}"
+                            onchange="window.updatePaperQuestionScore(${q.id}, this.value, this)"
+                            aria-label="试题 #${escapeHtml(q.seq_num !== undefined ? q.seq_num : q.id)} 的分值"
+                            class="text-center text-xs font-semibold rounded-md">
+                        <span aria-hidden="true">分</span>
+                    </label>
+
+                    <!-- Remove Button -->
+                    <button onclick="window.removeFromCart(${q.id})"
+                        class="paper-cart-action is-selected" title="移出试题篮" aria-label="移出试题篮">
+                        <i class="fa-solid fa-minus text-xs" aria-hidden="true"></i>
+                        <span>移出试题篮</span>
+                    </button>
+                ` : `
+                    <!-- Add Button -->
+                    <button onclick="window.addToCart(${q.id})"
+                        class="paper-cart-action">
+                        <i class="fa-solid fa-plus text-xs"></i>
+                        <span>加入试题篮</span>
+                    </button>
+                `}
+            </div>
+        `;
+    }
+
+    // A single toggle in the result list changes only its action row and
+    // the selected count. Keep the remaining cards, answers and math intact.
+    function patchPaperCartAction(qid) {
+        const store = window.PaperStore;
+        if (!qid || store.filters.tab === 'selected' || store.streamPagination.all.loading) return false;
+        const stream = document.getElementById('paperQuestionStream');
+        const count = stream?.querySelector('[data-selected-count]');
+        const card = stream?.querySelector('[data-paper-question-id="' + qid + '"]');
+        const row = card?.querySelector('.paper-resource-actions');
+        const q = store.bankQuestions.find(item => item.id === qid);
+        if (!q || !row || !count) return false;
+        const cartItem = store.cart.find(item => item.id === qid);
+        const focused = row.contains(document.activeElement);
+        card.dataset.inCart = String(Boolean(cartItem));
+        count.textContent = store.cart.length.toLocaleString('zh-Hans');
+        row.outerHTML = paperResourceActions(q, cartItem, getPaperQuestionAnswerState(q));
+        if (focused) card.querySelector('.paper-cart-action')?.focus({preventScroll:true});
+        return true;
+    }
+
     // Render Part 3: Full-Width Question Stream
     function renderPart3QuestionStream(restoreTop = null) {
         const container = document.getElementById('paperQuestionStream');
@@ -2017,7 +2084,7 @@
                         ${candidateLabel} <span>${Number.isInteger(pagination.all.total) ? pagination.all.total.toLocaleString('zh-Hans') : '—'}</span>
                     </button>
                     <button type="button" onclick="switchPaperStreamTab('selected')" aria-pressed="${currentTab === 'selected'}">
-                        已选试题 <span>${cart.length.toLocaleString('zh-Hans')}</span>
+                        已选试题 <span data-selected-count>${cart.length.toLocaleString('zh-Hans')}</span>
                     </button>
                 </div>
 
@@ -2108,11 +2175,11 @@
             const cartIndex = entry.cartIndex;
             const inCart = window.isInCart(q.id);
             const cartItem = cart.find(it => it.id === q.id);
-            const currentScore = normalizePaperScore(cartItem?.score, sourcePaperScore(q));
             const qTypeLabel = getQuestionTypeCn(q.question_type);
             const diffTag = getDifficultyBadge(q.bio_difficulty || (q.source_paper ? 'unrated' : q.difficulty));
             seedPaperAnswerCache(q);
-            const { answerExpanded, answerLoading, hasAnswer, answerBodyHtml } = getPaperQuestionAnswerState(q);
+            const answerState = getPaperQuestionAnswerState(q);
+            const { answerExpanded, answerBodyHtml } = answerState;
 
             html += `
                 <div data-paper-question-id="${q.id}" data-in-cart="${inCart}" class="paper-resource-card p-5 rounded-2xl">
@@ -2137,45 +2204,7 @@
 
                         </div>
 
-                        <div class="paper-resource-actions">
-                            ${inCart ? `<button type="button" class="paper-answer-toggle paper-choice-action" onclick="PaperChoices.replace(${q.id})">换题</button>` : ''}
-                            <button type="button" class="paper-answer-toggle paper-choice-action" onclick="PaperChoices.edit(${q.id})">编辑试题</button>
-                            <button type="button" id="paper-answer-toggle-${q.id}"
-                                onclick="window.togglePaperQuestionAnswer(${q.id})"
-                                aria-expanded="${answerExpanded ? 'true' : 'false'}"
-                                aria-controls="paper-q-answer-${q.id}" aria-busy="${answerLoading ? 'true' : 'false'}"
-                                ${!hasAnswer && !answerExpanded ? 'disabled' : ''}
-                                title="${answerExpanded ? '收起答案' : (hasAnswer ? '查看答案' : '本题暂无答案')}"
-                                class="paper-answer-toggle ${answerExpanded ? 'is-expanded' : ''}">
-                                <i class="fa-solid ${answerLoading ? 'fa-spinner fa-spin' : (answerExpanded ? 'fa-eye-slash' : 'fa-eye')}" aria-hidden="true"></i>
-                                <span>${answerLoading ? '加载中' : (answerExpanded ? '收起答案' : (hasAnswer ? '查看答案' : '暂无答案'))}</span>
-                            </button>
-
-                            ${inCart ? `
-                                <!-- Score Selector -->
-                                <label class="paper-score-pill">
-                                    <input type="number" min="0" max="1000" step="any" value="${currentScore}"
-                                        onchange="window.updatePaperQuestionScore(${q.id}, this.value, this)"
-                                        aria-label="试题 #${escapeHtml(q.seq_num !== undefined ? q.seq_num : q.id)} 的分值"
-                                        class="text-center text-xs font-semibold rounded-md">
-                                    <span aria-hidden="true">分</span>
-                                </label>
-
-                                <!-- Remove Button -->
-                                <button onclick="window.removeFromCart(${q.id})" 
-                                    class="paper-cart-action is-selected" title="移出试题篮" aria-label="移出试题篮">
-                                    <i class="fa-solid fa-minus text-xs" aria-hidden="true"></i>
-                                    <span>移出试题篮</span>
-                                </button>
-                            ` : `
-                                <!-- Add Button -->
-                                <button onclick="window.addToCart(${q.id})" 
-                                    class="paper-cart-action">
-                                    <i class="fa-solid fa-plus text-xs"></i>
-                                    <span>加入试题篮</span>
-                                </button>
-                            `}
-                        </div>
+                        ${paperResourceActions(q, cartItem, answerState)}
                     </div>
 
                     <!-- Full Question Render Content -->
@@ -2207,6 +2236,11 @@
         // Render a few full cards per frame when entering a page at its top.
         // Rebuilds that preserve a scrolled viewport stay synchronous so a later
         // callback cannot overwrite scrolling performed after an add/remove.
+        const choiceRoots = [];
+        const measureChoices = () => {
+            if (choiceRoots.length) window.adaptChoicesGridLayout?.(choiceRoots);
+            choiceRoots.length = 0;
+        };
         const layoutQuestion = q => {
             const el = document.getElementById(`paper-q-render-${q.id}`);
             if (el) {
@@ -2231,9 +2265,7 @@
                         ],
                         throwOnError: false
                     });
-                    if (typeof window.adaptChoicesGridLayout === 'function') {
-                        window.adaptChoicesGridLayout(el);
-                    }
+                    choiceRoots.push(el);
                 } catch (e) { }
             }
 
@@ -2241,6 +2273,7 @@
         };
         if (savedScrollTop > 0 || displayList.length <= 6 || typeof requestAnimationFrame !== 'function') {
             displayList.forEach(layoutQuestion);
+            measureChoices();
             initializeAutoFigureSizing(container);
             container.scrollTop = savedScrollTop;
         } else {
@@ -2261,6 +2294,7 @@
                     const card = document.getElementById(`paper-q-render-${question.id}`);
                     if (card) initializeAutoFigureSizing(card);
                 }
+                measureChoices();
                 if (nextIndex < displayList.length) paperStreamLayoutFrame = requestAnimationFrame(renderNextCards);
                 else {
                     const state = window.PaperStore;
@@ -2418,6 +2452,12 @@
         const sheet = document.getElementById('a4PaperPreviewSheet');
         sheet.dataset.totalCount = String(totalCount);
         sheet.dataset.totalScore = String(totalScore);
+        // Reuse the preceding scale for the initial layout, then check it
+        // against the new pane width (resizing and split-view changes).
+        if (!printing && oldSheet?.dataset?.paperPreviewZoom) {
+            sheet.dataset.paperPreviewZoom = oldSheet.dataset.paperPreviewZoom;
+            sheet.style.setProperty('--paper-preview-zoom', oldSheet.dataset.paperPreviewZoom);
+        }
         applyPaperFonts(sheet, meta);
         renderPaperExportPreflightHistory();
         window.PrintProof.mount(sheet, hasPaper ? currentPrintDraft : null);
@@ -2425,7 +2465,6 @@
         // Reserve the preview's real figure layout before the first scroll.
         // The shared helper limits eager loads to 20 local image sources.
         window.prepareQuestionPageImages?.(sheet);
-        applyPaperPreviewZoom(sheet);
         prepareEditableParagraphs(sheet);
         if (sheet && typeof renderMathInElement === 'function') {
             try {
@@ -2438,11 +2477,11 @@
                     ],
                     throwOnError: false
                 });
-                if (typeof window.adaptChoicesGridLayout === 'function') {
-                    window.adaptChoicesGridLayout(sheet);
-                }
             } catch (e) { }
         }
+        // Populate fonts, option widths and formulas before the first geometry read.
+        applyPaperPreviewZoom(sheet);
+        window.adaptChoicesGridLayout?.(sheet);
         initializeAutoFigureSizing(sheet);
         enablePaperImageControls(sheet);
         if (typeof ResizeObserver !== 'undefined') {
@@ -2545,7 +2584,8 @@
                 const width = Number(image.dataset.widthCm || 0);
                 columns = Math.min(columns, width > 7.5 ? 1 : width > 3.3 ? 2 : 4);
             });
-            grid.dataset.preferredColumns = String(columns);
+            grid.dataset.preferredColumns = grid.dataset.choiceColumns = String(columns);
+            grid.style.setProperty('--choices-columns', String(columns));
         });
     }
 
@@ -4778,7 +4818,7 @@
         syncCurrentEditorFigureLayout(qid, requestedLayout);
 
         const existingPopover = document.getElementById('figureAlignPopoverMenu');
-        if (existingPopover) existingPopover.remove();
+        if (existingPopover?.open) existingPopover.close();
         rerenderFigureLayoutPreviews();
 
         const formData = new FormData();
@@ -4892,75 +4932,68 @@
         const currentAlign = getQuestionFigAlign(q);
         const currentSize = getQuestionFigSize(q);
 
-        // Remove existing popover
-        const existingPopover = document.getElementById('figureAlignPopoverMenu');
-        if (existingPopover) existingPopover.remove();
-
-        const popover = document.createElement('div');
+        const origin = event.target.closest('button, img') || event.target;
+        const trigger = origin.closest('.paper-figure-tools')?.querySelector('.paper-figure-trigger') || origin;
+        const align = trigger.dataset.align || currentAlign;
+        const size = trigger.dataset.size || currentSize;
+        document.getElementById('figureAlignPopoverMenu')?.close();
+        const popover = document.createElement('dialog');
         popover.id = 'figureAlignPopoverMenu';
-        popover.setAttribute('role', 'dialog');
-        popover.setAttribute('aria-label', '调整插图排版');
-        popover.className = 'fixed z-50 w-56 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200 shadow-xl p-2 font-sans text-xs flex flex-col space-y-1 animate-in fade-in zoom-in-95 duration-150 dark:bg-slate-800 dark:border-slate-700 text-slate-800 dark:text-slate-100';
-
-        // Position popover near mouse cursor
-        let left = event.clientX + 5;
-        let top = event.clientY + 5;
-
-        // Keep inside viewport bounds
-        if (left + 220 > window.innerWidth) left = window.innerWidth - 230;
-        if (top + 265 > window.innerHeight) top = window.innerHeight - 275;
-
-        popover.style.left = `${left}px`;
-        popover.style.top = `${top}px`;
-
+        popover.setAttribute('aria-labelledby', 'paperFigureTitle');
+        const choices = [
+            ['right', '题干右侧', 'align-right'],
+            ['bottom_left', '题干下方居左', 'align-left'],
+            ['center', '题干下方居中', 'align-center'],
+            ['bottom_right', '题干下方居右', 'align-right']
+        ];
         popover.innerHTML = `
-            <div class="px-2 py-1 text-[11px] font-bold text-slate-400 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
-                <span><i class="fa-solid fa-sliders text-brand-500 mr-1"></i> 调整插图排版</span>
-                <button onclick="document.getElementById('figureAlignPopoverMenu').remove()" aria-label="关闭插图排版" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"><i class="fa-solid fa-xmark"></i></button>
+            <header><h3 id="paperFigureTitle">插图排版</h3>
+                <button type="button" aria-label="关闭插图排版" data-close><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </header>
+            <div class="figure-positions" role="group" aria-label="插图位置">
+                ${choices.map(([id, label, icon]) => `
+                    <button type="button" data-position="${id}" aria-label="插图位置：${label}" aria-pressed="${id === align}">
+                        <i class="fa-solid fa-${icon}" aria-hidden="true"></i>${label}
+                        ${id === align ? '<i class="fa-solid fa-check" aria-hidden="true"></i>' : ''}
+                    </button>`).join('')}
             </div>
-            <button onclick="window.setFigureAlign(${qid}, 'right')" aria-label="插图位置：题干右侧" aria-pressed="${currentAlign === 'right' ? 'true' : 'false'}" class="w-full text-left px-3 py-1.5 rounded-xl hover:bg-brand-50 hover:text-brand-600 transition-colors flex items-center justify-between ${currentAlign === 'right' ? 'bg-brand-50 font-bold text-brand-600' : ''}">
-                <span><i class="fa-solid fa-align-right text-xs mr-2 text-brand-500"></i> 题干右侧 (默认)</span>
-                ${currentAlign === 'right' ? '<i class="fa-solid fa-check text-xs"></i>' : ''}
-            </button>
-            <button onclick="window.setFigureAlign(${qid}, 'bottom_left')" aria-label="插图位置：题干下方居左" aria-pressed="${currentAlign === 'bottom_left' ? 'true' : 'false'}" class="w-full text-left px-3 py-1.5 rounded-xl hover:bg-brand-50 hover:text-brand-600 transition-colors flex items-center justify-between ${currentAlign === 'bottom_left' ? 'bg-brand-50 font-bold text-brand-600' : ''}">
-                <span><i class="fa-solid fa-align-left text-xs mr-2 text-brand-500"></i> 题干下方居左</span>
-                ${currentAlign === 'bottom_left' ? '<i class="fa-solid fa-check text-xs"></i>' : ''}
-            </button>
-            <button onclick="window.setFigureAlign(${qid}, 'center')" aria-label="插图位置：题干下方居中" aria-pressed="${currentAlign === 'center' ? 'true' : 'false'}" class="w-full text-left px-3 py-1.5 rounded-xl hover:bg-brand-50 hover:text-brand-600 transition-colors flex items-center justify-between ${currentAlign === 'center' ? 'bg-brand-50 font-bold text-brand-600' : ''}">
-                <span><i class="fa-solid fa-align-center text-xs mr-2 text-brand-500"></i> 题干下方居中</span>
-                ${currentAlign === 'center' ? '<i class="fa-solid fa-check text-xs"></i>' : ''}
-            </button>
-            <button onclick="window.setFigureAlign(${qid}, 'bottom_right')" aria-label="插图位置：题干下方居右" aria-pressed="${currentAlign === 'bottom_right' ? 'true' : 'false'}" class="w-full text-left px-3 py-1.5 rounded-xl hover:bg-brand-50 hover:text-brand-600 transition-colors flex items-center justify-between ${currentAlign === 'bottom_right' ? 'bg-brand-50 font-bold text-brand-600' : ''}">
-                <span><i class="fa-solid fa-align-right text-xs mr-2 text-brand-500"></i> 题干下方居右</span>
-                ${currentAlign === 'bottom_right' ? '<i class="fa-solid fa-check text-xs"></i>' : ''}
-            </button>
-            <div class="mt-1 border-t border-slate-100 px-1 pt-2 dark:border-slate-700">
-                <div class="mb-1 flex items-center justify-between px-1 text-[10px] text-slate-400">
-                    <span>尺寸</span>
-                </div>
-                <div class="flex items-center gap-1">
-                    ${FIGURE_SIZE_VALUES.map(size => `
-                        <button type="button" onclick="window.setFigureSize(${qid}, '${size}')"
-                            class="min-w-0 flex-1 rounded-md border px-1.5 py-1 text-center text-[10px] transition-colors ${currentSize === size ? 'border-brand-200 bg-brand-50 font-bold text-brand-700' : 'border-slate-200 bg-white text-slate-500 hover:border-brand-200 hover:text-brand-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'}"
-                            title="${currentAlign === 'right' && ['medium', 'large'].includes(size) ? '为避免挤压题干，将自动改为下方居右' : `插图尺寸：${FIGURE_SIZE_LABELS[size]}`}"
-                            aria-label="插图尺寸：${FIGURE_SIZE_LABELS[size]}" aria-pressed="${currentSize === size ? 'true' : 'false'}">${FIGURE_SIZE_LABELS[size]}</button>
-                    `).join('')}
-                </div>
-            </div>
-        `;
-
-        document.body.appendChild(popover);
-
-        // Click outside listener
-        const closeHandler = function (e) {
-            if (!popover.contains(e.target)) {
-                popover.remove();
-                document.removeEventListener('click', closeHandler);
+            <h4>尺寸</h4>
+            <div class="figure-sizes" role="group" aria-label="插图尺寸">
+                ${FIGURE_SIZE_VALUES.map(id => `
+                    <button type="button" data-size="${id}" aria-pressed="${id === size}"
+                        title="${align === 'right' && ['medium', 'large'].includes(id) ? '插图将移到题干下方居右' : '插图尺寸：' + FIGURE_SIZE_LABELS[id]}"
+                        aria-label="插图尺寸：${FIGURE_SIZE_LABELS[id]}">${FIGURE_SIZE_LABELS[id]}</button>`).join('')}
+            </div>`;
+        popover.addEventListener('close', () => {
+            window.removeEventListener('resize', place);
+            popover.remove();
+        }, {once:true});
+        popover.addEventListener('click', e => {
+            const button = e.target.closest('button');
+            if (!button) {
+                const r = popover.getBoundingClientRect();
+                if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) popover.close();
+                return;
             }
+            popover.close();
+            if (button.dataset.position) window.setFigureAlign(qid, button.dataset.position);
+            if (button.dataset.size) window.setFigureSize(qid, button.dataset.size);
+        });
+        document.body.appendChild(popover);
+        const bounds = origin.getBoundingClientRect();
+        popover.showModal();
+        const place = () => {
+            const gap = 8;
+            const w = popover.offsetWidth, h = popover.offsetHeight;
+            const left = bounds.left + (bounds.width - w) / 2;
+            const top = bounds.bottom + gap + h <= window.innerHeight - gap
+                ? bounds.bottom + gap : bounds.top - gap - h;
+            popover.style.left = Math.max(gap, Math.min(left, window.innerWidth - w - gap)) + 'px';
+            popover.style.top = Math.max(gap, Math.min(top, window.innerHeight - h - gap)) + 'px';
         };
-        setTimeout(() => {
-            document.addEventListener('click', closeHandler);
-        }, 50);
+        place();
+        window.addEventListener('resize', place);
+        popover.querySelector('.figure-positions [aria-pressed=true]')?.focus({preventScroll:true});
     };
 
     function handleFigureAlignImageEvent(event) {
@@ -5465,14 +5498,16 @@
 
             const btnHtml = showControls ? `
                 <div class="mt-1 ${effectiveAlign === 'center' ? 'text-center' : (effectiveAlign === 'bottom_left' ? 'text-left' : 'text-right')}">
-                    <button onclick="event.stopPropagation(); window.showFigureAlignPopover(event, ${qidAttr})" class="inline-flex items-center text-[10px] font-sans text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200/80 rounded-md px-1.5 py-0.5 transition-colors shadow-sm">
-                        <i class="fa-solid ${iconClass} text-[9px] mr-1 text-brand-500"></i> ${currentLabel} · ${currentSizeLabel}${countTag} <i class="fa-solid fa-chevron-down text-[8px] ml-1 opacity-70"></i>
+                    <button type="button" class="paper-figure-trigger" onclick="window.showFigureAlignPopover(event, ${qidAttr})"
+                        aria-haspopup="dialog" data-align="${window.MathBankSafe.escapeAttribute(effectiveAlign)}" data-size="${normalizeFigureSize(figSize)}"
+                        aria-label="调整插图排版，${currentLabel}，${currentSizeLabel}${countTag}">
+                        <i class="fa-solid ${iconClass}" aria-hidden="true"></i>${currentLabel} · ${currentSizeLabel}${countTag}<i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
                     </button>
                 </div>
             ` : '';
 
             const imgControlHtml = `
-                <div class="inline-block max-w-full relative group/fig">
+                <div class="inline-block max-w-full relative group/fig paper-figure-tools">
                     <div class="flex flex-wrap items-center ${effectiveAlign === 'center' ? 'justify-center' : (effectiveAlign === 'bottom_left' ? 'justify-start' : 'justify-end')} gap-2">
                         ${imgsHtml}
                     </div>
@@ -5505,7 +5540,7 @@
                 }).join('');
 
                 const rightImgControlHtml = `
-                    <div class="inline-block max-w-full relative group/fig">
+                    <div class="inline-block max-w-full relative group/fig paper-figure-tools">
                         <div class="flex flex-wrap items-center justify-end gap-1.5">
                             ${rightImgsHtml}
                         </div>

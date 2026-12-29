@@ -3260,12 +3260,13 @@ def list_categories(db: Session = Depends(get_db)):
         for chap, sections in chapters.items():
             hierarchy[comp][chap] = list(sections)
             
-    # Also fetch any custom entries from DB
+    # Seek past empty legacy categories on the existing compulsory index.
+    # Otherwise SQLite fetches the question text pages just to discard these rows.
     results = db.query(
         Question.category_compulsory,
         Question.category_chapter,
         Question.category_knowledge
-    ).distinct().all()
+    ).filter(Question.category_compulsory > "").distinct().all()
     
     for comp, chap, know in results:
         if not comp:

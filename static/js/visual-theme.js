@@ -54,7 +54,7 @@ function paintIcon(){
     ctx.scale(canvas.width/64,canvas.height/64);
     ctx.fillStyle=active.accent;
     ctx.beginPath();
-    ctx.roundRect(0,0,64,64,18);
+    ctx.roundRect(0,0,64,64,22);
     ctx.fill();
     ctx.fillStyle=getComputedStyle(root).getPropertyValue('--md-sys-color-on-primary').trim()||'#fff';
     ctx.fill(logo,'evenodd');

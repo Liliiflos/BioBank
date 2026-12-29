@@ -36,7 +36,7 @@ for (const [id,key] of [['anGraphTabs','graph'],['anDimensions','by']]) {
         el(id).append(node);
     }
 }
-const document = {getElementById:el,createElement:()=>new Element(),createElementNS:()=>new Element(),body:new Element(),querySelectorAll:()=>[]};
+const document = {addEventListener(){},getElementById:el,createElement:()=>new Element(),createElementNS:()=>new Element(),body:new Element(),querySelectorAll:()=>[]};
 const papers = [2025,2026].map(year=>({year,kind:'source',count:2,key:'source:'+year,title:String(year)}));
 const q = {number:'1',id:1,visual:true,group:2,difficulty:'hard',score:2,question_type:'mtf',
     topics:[{id:'A.1.1',role:'primary'},{id:'B.1.1',role:'secondary'},{id:'A.1.2',role:'secondary'}]};
@@ -51,6 +51,8 @@ const fetch = async path => ({ok:true,json:async()=>path.startsWith('/api/paper/
     ? {data:[q,other].map(item=>({...item,content:'题干'+item.id,answer_markdown:'答案'}))}
     : responses[path.split('/').at(-1)]});
 const window={Campus:{refresh:async()=>{}, paperCode:key=>key, analysisLinks(){}}};
+window.BioSources = {normalize:require('../static/js/bio-sources.js').normalize};
+vm.runInNewContext(fs.readFileSync(require.resolve('../static/js/bio.js'),'utf8'),{window,document,fetch});
 window.renderQuestionPreviewContent=(box,text)=>{box.textContent=text};
 window.PaperStore={cart:[]};
 window.addQuestionsToCart=items=>{window.PaperStore.cart.push(...items);return true;};
@@ -106,6 +108,11 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../static/js/analysis.js'),'
     await new Promise(resolve=>setImmediate(resolve));
     assert.match(el('anQCount').textContent,/2 \/ 4 题/);
     assert.match(el('anQList').textContent,/题干1/);
+    const badges = el('anQList').children[0].children[1].children.filter(n=>n.dataset.topicRole);
+    assert.deepEqual(badges.map(n=>n.dataset.topicRole),['primary','secondary','secondary']);
+    assert.deepEqual(badges.map(n=>n.textContent),['A 核心','B 核心','A 辅助']);
+    assert.match(badges[0].getAttribute('aria-label'), /主考点/);
+    assert.match(badges[1].title, /次考点.*匹配当前筛选/);
     assert.doesNotMatch(el('anQList').textContent,/题干2/);
     assert.equal(window.BioAnalysis.exportContext().tables[0].rows.length,3);
     el('anQAdd').onclick();

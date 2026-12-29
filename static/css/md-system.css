@@ -34,8 +34,6 @@ body :is(dialog,.glass-modal,.glass-dropdown) {backdrop-filter:none!important;bo
 body #appContentShell :is(.glass-panel,.glass-card) {background-color:var(--study-panel);border-color:transparent}
 body :is(.glass-dropdown,dialog:not(.image-lightbox),.glass-modal) {background-color:var(--md-sys-color-surface-container-high);border:none;border-radius:24px;color:var(--study-ink)}
 body dialog::backdrop {background:rgb(0 0 0 / .34);backdrop-filter:none}
-body dialog[open] {animation:md-arrive .20s var(--md-motion)}
-@keyframes md-arrive {from {opacity:.25;translate:0 8px}}
 body :is(#appContentShell,dialog) :is(.glass-btn,.glass-btn-primary,.md-btn,.md-tonal,.md-text,.md-outline) {
  font-size:14px;font-weight:550;letter-spacing:.01em;min-height:40px;padding:0 18px;line-height:20px;
  border-radius:100px;box-shadow:none;border:0;vertical-align:middle;transition:background-color .15s var(--md-motion),border-radius .2s var(--md-motion);

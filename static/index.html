@@ -70,6 +70,8 @@
     <link rel="stylesheet" href="/static/css/md-teaching.css">
     <link rel="stylesheet" href="/static/css/md-editor.css">
     <link rel="stylesheet" href="/static/css/md-layout.css">
+    <link rel="stylesheet" href="/static/css/md-topics.css">
+    <link rel="stylesheet" href="/static/css/md-motion.css">
 </head>
 <body class="h-screen overflow-hidden text-slate-800 font-sans antialiased flex">
 
@@ -79,7 +81,7 @@
         <div class="app-nav-brand">
             <button type="button" id="mdRail" aria-label="收起导航" aria-controls="appNavigation" aria-expanded="true"><i class="md-icon" aria-hidden="true">menu</i></button>
             <span class="app-nav-logo" aria-hidden="true">
-                <svg class="biobank-emblem" viewBox="0 0 64 64" aria-hidden="true"><path id="brandLeaf" fill="currentColor" fill-rule="evenodd" d="M14 14Q14 10 18 10H33C48 10 53 24 43 30C57 36 51 54 35 54H18Q14 54 14 50Z M23 28H32C41 28 41 18 32 18H23Z M23 45L34 39L26 47C37 48 42 44 43 35C33 34 24 34 23 45Z"/></svg>
+                <svg class="biobank-emblem" viewBox="0 0 64 64" aria-hidden="true"><path id="brandLeaf" fill="currentColor" fill-rule="evenodd" d="M11 45C16 45 20 47 25 51Q32 57 39 51C43 47 48 45 53 45Q57 45 57 41L57 33C45 33 36 37 32 46C28 37 19 33 7 33V41Q7 45 11 45Z M31 36C24 31 22 24 26 19Q30 13 46 9Q49 29 35 35Q34 27 39 20Q31 25 31 36Z"/></svg>
             </span>
             <span class="app-nav-brand-copy">
                 <strong>BioBank</strong>
@@ -1102,7 +1104,7 @@
                     </div>
                     <div id="storageExportStatus" role="status"></div>
                 </section>
-                <section id="githubUpdates" data-ui-version="4.0.1" class="storage-card" aria-labelledby="githubUpdateTitle">
+                <section id="githubUpdates" data-ui-version="4.0.2" class="storage-card" aria-labelledby="githubUpdateTitle">
                     <div class="storage-heading">
                         <h2 id="githubUpdateTitle"><i class="fa-brands fa-github" aria-hidden="true"></i> GitHub 更新</h2>
                         <button id="githubUpdateCheck" type="button" class="primary">检查更新</button>
@@ -1552,6 +1554,7 @@
     <script src="/static/js/github-updates.js"></script>
     <script src="/static/js/visual-theme.js"></script>
     <script src="/static/js/study-export.js"></script>
+    <script src="/static/js/md-motion.js"></script>
     <script src="/static/js/workspace.js"></script>
     <script src="/static/js/live-sync.js"></script>
     <script src="/static/js/md-shell.js"></script>

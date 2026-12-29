@@ -954,8 +954,8 @@ function renderKnowledgePointBadges(host, value, f = null, compact = false) {
     if (!filtered.length) return;
     const container = knowledgePointNode('div', '', 'mb-kp-badges');
     if (f?.knowledge_point_codes.length) container.append(knowledgePointNode('span','命中考点：','mb-kp-info'));
-    (compact ? filtered.slice(0,3) : filtered).forEach(item => container.append(knowledgePointNode('span',
-        (item.name || knowledgePointName(item.code)) + ' · ' + (item.role === 'auxiliary' ? '次考点' : '主考点'),'mb-kp-badge')));
+    (compact ? filtered.slice(0,3) : filtered).forEach(item => container.append(window.BioBank.topicBadge(
+        item.name || knowledgePointName(item.code), item.role === 'auxiliary' ? 'secondary' : 'primary')));
     if (compact && filtered.length > 3) container.append(knowledgePointNode('span',`+${filtered.length - 3}`,'mb-kp-badge'));
     host.append(container);
 }
@@ -2236,8 +2236,8 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 };
                 
                 qListContainer.appendChild(itemCard);
-                adaptChoicesGridLayout(itemCard);
             });
+            adaptChoicesGridLayout(qListContainer);
             
             renderSidebarPagination(totalItems, currentDraftPage, 'drafts');
         }
@@ -2757,8 +2757,8 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                         window.BioBank.appendQuestionBadges(bioLabels, item);
                         if (bioLabels.childElementCount) itemCard.append(bioLabels);
                         qListContainer.appendChild(itemCard);
-                        adaptChoicesGridLayout(itemCard);
                     });
+                    adaptChoicesGridLayout(qListContainer);
 
                     window.prepareQuestionPageImages?.(qListContainer);
                     const target = focusId && qListContainer.querySelector('[data-id="' + focusId + '"]');
@@ -2969,7 +2969,11 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             for (const grid of live) {
                 choicesGridPending.delete(grid);
                 grid.querySelectorAll('.choices-math-scroll').forEach(math => math.classList.remove('choices-math-scroll'));
-                grid.dataset.choicesMeasuring = 'true';
+                // The A4 sheet always uses normal wrapping and sets its starting
+                // columns before the first layout. Keep that layout for the fit check.
+                if (!grid.closest('#a4PaperPreviewSheet .paper-choice-options-row')) {
+                    grid.dataset.choicesMeasuring = 'true';
+                }
             }
             // Write every pending grid before reading any candidate. The
             // browser resolves at most one layout per candidate for this batch.
@@ -2983,13 +2987,13 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
                 if (!pending.length) continue;
                 void live[pending[0]].offsetWidth;
                 for (const index of pending) {
-                    if (!choicesGridOverflows(live[index]) || columns === 1) selected[index] = columns;
+                    if (columns === 1 || !choicesGridOverflows(live[index])) selected[index] = columns;
                 }
             }
             for (let index = 0; index < live.length; index++) {
                 const grid = live[index];
                 grid.style.setProperty('--choices-columns', String(selected[index]));
-                grid.dataset.choiceColumns = String(selected[index]);
+                if (grid.dataset.choiceColumns !== String(selected[index])) grid.dataset.choiceColumns = String(selected[index]);
                 delete grid.dataset.choicesMeasuring;
             }
             // Only indivisible inline formulas need horizontal scrolling. Use
@@ -3049,8 +3053,11 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
         function adaptChoicesGridLayout(root) {
             if (!root) return;
             const grids = [];
-            if (root.matches && root.matches('.choices-grid')) grids.push(root);
-            if (root.querySelectorAll) grids.push(...root.querySelectorAll('.choices-grid'));
+            // Batch a frame of cards so each column candidate needs a single layout pass.
+            for (const node of Array.isArray(root) ? root : [root]) {
+                if (node.matches?.('.choices-grid')) grids.push(node);
+                if (node.querySelectorAll) grids.push(...node.querySelectorAll('.choices-grid'));
+            }
             ensureChoicesGridResizeObserver();
             pruneDetachedChoicesGridTargets();
             adaptChoicesGridsBatch(grids);

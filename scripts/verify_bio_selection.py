@@ -81,6 +81,40 @@ def check(work):
             test.assertEqual(len(coverage[0]["topics"]),2)
             for index,name in enumerate(["联赛题目","校本","校本专题"]):
                 test.assertEqual(ingest(trial_package(str(index),name))[0],1)
+            # Opening the source panel repeatedly should reuse a private copy.
+            from mathbank import question_search
+            db.commit()
+            with patch.object(question_search, "_read_filter_options",
+                              wraps=question_search._read_filter_options) as read:
+                options = bio_filter_options(db)
+                expected = options["sources"].copy()
+                options["sources"].clear()
+                test.assertEqual(bio_filter_options(db)["sources"], expected)
+                test.assertEqual(read.call_count, 1)
+                # A commit through another connection invalidates the projection.
+                with database.SessionLocal() as writer:
+                    item = writer.query(database.Question).filter_by(source="校本").one()
+                    item.source = "轮换来源"
+                    writer.commit()
+                    test.assertIn("轮换来源", bio_filter_options(db)["sources"])
+                    item.source = "校本"
+                    writer.commit()
+                test.assertEqual(bio_filter_options(db)["sources"], expected)
+                test.assertEqual(read.call_count, 3)
+            with patch.object(main, "get_current_curriculum", return_value={}):
+                rows = db.query(database.Question).order_by(database.Question.id).all()
+                for row, (book, chapter, topic) in zip(rows, [
+                    (None,"甲","乙"), ("","甲","乙"), ("册一","章节","主题"), ("册二","","")
+                ]):
+                    row.category_compulsory = book
+                    row.category_chapter = chapter
+                    row.category_knowledge = topic
+                rows[0].source = "事务内来源"
+                db.flush()
+                test.assertIn("事务内来源", bio_filter_options(db)["sources"])
+                test.assertEqual(main.list_categories(db), {"册一":{"章节":["主题"]},"册二":{}})
+                db.rollback()
+                test.assertEqual(bio_filter_options(db)["sources"], expected)
             stats=main.get_db_stats(db)
             test.assertEqual(stats["bio_difficulty_counts"]["medium"],4)
             test.assertEqual(main.get_db_stats(db,summary=True),

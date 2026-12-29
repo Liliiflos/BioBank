@@ -251,9 +251,6 @@
         const token=restoreToken={};
         const mayRestore=()=>entry===current && token===restoreToken;
         if(section) section.scrollTop=entry.scroll || 0;
-        if(section && !matchMedia('(prefers-reduced-motion: reduce)').matches){
-            section.animate([{opacity:.55,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:205,easing:'ease-out'});
-        }
         if(id==='export')await ExportCenter.render(entry.args);
         if(id==='insights') await window.Insights.open(entry.args,entry.view);
         if(id==='analysis'){

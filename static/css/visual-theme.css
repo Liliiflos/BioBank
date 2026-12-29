@@ -4,7 +4,7 @@
 #appNavigation .app-nav-logo,#appContentShell #appLogoMark{
     background:var(--viz-accent)!important;
     color:var(--md-sys-color-on-primary,#fff);
-    border-radius:28.125%;
+    border-radius:34.375%;
     overflow:hidden;
 }
 #appNavigation .app-nav-logo .biobank-emblem,#appContentShell #appLogoMark .biobank-emblem{width:100%;height:100%}

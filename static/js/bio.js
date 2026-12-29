@@ -566,8 +566,24 @@
         openBank({has_visual: {value: 'true', label: '图表题'}});
     }
 
+    // Static topic names carry their role in the shape and accessibility tree.
+    function topicBadge(name, role, {match = '', detail = ''} = {}) {
+        const badge = node('b', name, 'md-topic');
+        badge.dataset.topicRole = role;
+        badge.setAttribute('role', 'note');
+        const label = [roles[role], name, match].filter(Boolean).join(' · ');
+        badge.setAttribute('aria-label', label);
+        badge.title = detail ? label + '\n' + detail : label;
+        if (match) badge.classList.add('md-topic-match');
+        return badge;
+    }
+
+    function topicName(topic) {
+        return editorCatalog?.get(topic.id)?.title || topic.title || topic.id;
+    }
+
     function topicLabel(topic) {
-        return `${roles[topic.role]} · ${editorCatalog?.get(topic.id)?.title || topic.title || topic.id}`;
+        return `${roles[topic.role]} · ${topicName(topic)}`;
     }
 
     function questionIdentity(question) {
@@ -974,7 +990,7 @@
         }
         const topics = question?.bio_topics || [];
         for (const topic of topics) {
-            if (isCurrentEditorTopic(topic)) host.append(node('span', topicLabel(topic), 'bio-badge'));
+            if (isCurrentEditorTopic(topic)) host.append(topicBadge(topicName(topic), topic.role));
         }
         if (question?.bio_topic_status === 'pending') {
             host.append(node('span', '知识点待复核', 'bio-badge bio-topic-review-badge'));
@@ -2707,7 +2723,7 @@
         getTaxonomy, taxonomyData, mountFilters, appendParams, filterChips, clearFilters, hydrateEditor, editorValue,
         matchesSource: (scope, name) => BioSources.matches(sourceFilters[scope], name),
         editorDraftValue, editorAssessment, validateAssessment, validateEditorTopics, focusEditorTopicPicker: () => focusEditorTopicPicker(),
-        appendQuestionBadges, editorCitation, validateEditorCitation, citationIssues, savedCitation,
+        appendQuestionBadges, topicBadge, editorCitation, validateEditorCitation, citationIssues, savedCitation,
         currentEditorOrigin: () => ({...editorOrigin, bio_topics: editorTopics, ...editorCitation(),
             source: byId('editSource')?.value.trim() || '手工录入'}),
         loadPaper:openArchive, loadPapers, locateQuestion, openDiscipline, openVisuals, withoutGroupMaterial,

@@ -114,7 +114,9 @@
         for (const id of workspaceIds) {
             document.getElementById(`${id}WorkspaceSection`)?.classList.toggle('hidden', id !== target);
         }
-        return window.Campus.show(target);
+        const ready = window.Campus.show(target);
+        window.BioMotion?.navigate(target, ready);
+        return ready;
     };
 
     const mainWorkspaceContainer = document.querySelector('#appContentShell > main');

@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const {rankCandidates} = require('../static/js/paper-choices.js');
+const {rankCandidates,filterCandidates,candidateBatch} = require('../static/js/paper-choices.js');
 const sources = require('../static/js/bio-sources.js');
 const source = name => fs.readFileSync(require.resolve('../static/js/' + name + '.js'), 'utf8');
 
@@ -20,6 +20,22 @@ function checkRanking() {
     const result = rankCandidates(current, items, [current, items[2]], catalog);
     assert.deepEqual(result.map(m => m.q.id), [4,2,10,8,9,11,5,6,7]);
     assert.deepEqual(result.map(m => m.rank), [0,0,1,1,1,1,2,3,4]);
+}
+
+function checkBatches() {
+    const all = Array.from({length:131}, (_,i)=>({
+        q:{seq_num:i+1}, sameType:i%2===0, sameLevel:i%3===0, rank:i%5,
+        text:i===130?'细胞':'遗传'
+    }));
+    const query = v => filterCandidates(all,v,4,false,false,()=>true);
+    const full = query('');
+    assert.equal(full.length,131);
+    assert.equal(candidateBatch(full,0).length,60);
+    assert.deepEqual([0,60,120,131].flatMap(n=>candidateBatch(full,n)), all);
+    assert.deepEqual(query(' #131 '),[all[130]]);
+    assert.deepEqual(query('细胞'),[all[130]]);
+    assert.deepEqual(query('#132'),[]);
+    assert.deepEqual(filterCandidates(all,'',0,true,true,q=>q.seq_num>100),[all[120]]);
 }
 
 async function checkCartAndEditor() {
@@ -135,4 +151,5 @@ function checkSourceFilters() {
 }
 checkSourceFilters();
 checkRanking();
+checkBatches();
 checkCartAndEditor().then(()=>console.log('Paper choices and bulk basket passed.'));

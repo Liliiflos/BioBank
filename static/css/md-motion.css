@@ -1,0 +1,83 @@
+/* Material motion. Fast state changes, decelerating entry and restrained
+   spatial feedback. Paper geometry, chart values and scroll offsets stay fixed. */
+#mdLoadProgress {
+    position:absolute;bottom:0;inset-inline:var(--md-inset);height:3px;
+    border-radius:4px;overflow:hidden;pointer-events:none;
+    background:var(--md-sys-color-primary-container);
+}
+#mdLoadProgress[hidden] {display:none}
+#mdLoadProgress::before {
+    content:"";display:block;width:100%;height:100%;border-radius:inherit;
+    background:var(--md-sys-color-primary);
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+    :root {
+        --md-enter:cubic-bezier(.05,.7,.1,1);
+        --md-bounce:cubic-bezier(.24,1.38,.36,1);
+    }
+    #mdLoadProgress::before {animation:bb-load 1.25s cubic-bezier(.4,0,.2,1) infinite}
+    @keyframes bb-load {
+        from {transform:translateX(-60%) scaleX(.12)}
+        46% {transform:translateX(-12%) scaleX(.56)}
+        to {transform:translateX(69%) scaleX(.28)}
+    }
+
+    /* A tap begins at the pointer, or at the center for a keyboard command. */
+    :where(button[data-md-ink]) {position:relative}
+    button[data-md-ink]::after {
+        content:"";pointer-events:none;position:absolute;inset:0;
+        background:currentColor;border-radius:inherit;opacity:0;
+        animation:bb-ink 340ms var(--md-motion);
+    }
+    @keyframes bb-ink {
+        0% {opacity:.16;clip-path:circle(0 at var(--md-origin,center))}
+        50% {opacity:.12}
+        100% {opacity:0;clip-path:circle(145% at var(--md-origin,center))}
+    }
+    html #appNavigation .app-nav-item {
+        transition:background-color .17s var(--md-motion),color .14s var(--md-motion),border-radius .18s var(--md-motion);
+    }
+    #appNavigation .app-nav-brand-copy {animation:bb-label .24s var(--md-enter)}
+    @keyframes bb-label {from {opacity:0;translate:-8px 0}}
+    #appContentShell :is(.md-segments,.md-options)>button[aria-pressed=true]::before {
+        animation:bb-check .25s var(--md-bounce);
+    }
+    @keyframes bb-check {from {scale:.5;rotate:-15deg;opacity:.15}}
+    #rosterView [data-r=tab][aria-pressed=true]::after,
+    #insightsView .iv-tabs [aria-pressed=true]::after,
+    #resultsView .gb-tabs .chosen::after,#retRecordTabs button[aria-pressed=true]::after {
+        animation:bb-under .24s var(--md-enter);
+    }
+    @keyframes bb-under {from {scale:.4 1;opacity:.45}}
+    #appContentShell #homeSubjects span:nth-child(2)::before {
+        transform-origin:left center;animation:bb-bar .42s var(--md-enter);
+    }
+    @keyframes bb-bar {from {transform:scaleX(.12);opacity:.4}}
+    #appContentShell #questionsList .bank-question-card.active,
+    #appContentShell #bioPapersList .archive-row[aria-current=true] {
+        animation:bb-pick .26s var(--md-motion);
+    }
+    @keyframes bb-pick {from {background-color:var(--md-sys-color-primary-container)}}
+
+    /* Expand the floating surface only. Keep its measurement anchor stable. */
+    body dialog[open]:not(:where(.image-lightbox,#imageLightbox)),body #editorSection:not(.hidden)>.question-editor-modal-surface {
+        animation:bb-dialog .25s var(--md-enter);
+    }
+    body dialog[open]::backdrop {animation:bb-scrim .18s linear}
+    body #imageLightbox[open] {animation:bb-in .15s linear}
+    @keyframes bb-dialog {from {opacity:.15;translate:0 10px;scale:.975}}
+    @keyframes bb-scrim {from {background-color:transparent}}
+    #appContentShell :is(.question-filter-popover:not([hidden]),#themeDropdownMenu:not(.hidden),#workspaceDropdownMenu:not(.hidden)),
+    #headerMoreActions[open]>div,body #figureAlignPopoverMenu[open] {
+        transform-origin:top center;animation:bb-menu .21s var(--md-enter);
+    }
+    @keyframes bb-menu {from {opacity:.2;scale:.99 .94;translate:0 -3px}}
+    body #toast {transition:opacity .15s linear,transform .25s var(--md-enter)}
+    #appContentShell :is(.bank-filter-conditions,.rp-student-actions):not(:empty):not([hidden]) {
+        animation:bb-in .2s var(--md-enter);
+    }
+    @keyframes bb-in {from {opacity:.5}}
+    #appContentShell :is(button,input[type=checkbox]):active:not(:disabled) > i:not(.fa-spin) {scale:.9}
+    #appContentShell :is(button,summary)>i:not(.fa-spin) {transition:scale .17s var(--md-motion)}
+}
+@media print {#mdLoadProgress,button[data-md-ink]::after{display:none}}

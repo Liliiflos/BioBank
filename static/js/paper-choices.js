@@ -27,6 +27,20 @@
             b.shared.length - a.shared.length || b.sameLevel - a.sameLevel || a.q.seq_num - b.q.seq_num);
     }
 
+    // Search the entire ranked pool before limiting DOM work to the next batch.
+    function filterCandidates(matches, value, scope, kind, level, sourceMatches) {
+        const keyword = value.trim().toLowerCase();
+        const number = keyword.startsWith('#') ? keyword.slice(1) : null;
+        return matches.filter(({q, rank, sameType, sameLevel, text}) =>
+            rank <= scope && (!kind || sameType) && (!level || sameLevel) &&
+            (!keyword || (number !== null ? String(q.seq_num) === number : text.includes(keyword))) &&
+            sourceMatches(q));
+    }
+
+    function candidateBatch(filtered, offset) {
+        return filtered.slice(offset, offset + 60);
+    }
+
     function node(tag, text, className) {
         const element = document.createElement(tag);
         if (text) element.textContent = text;
@@ -87,6 +101,7 @@
             apply.disabled = true;
             preview.replaceChildren();
             if (selectedRow) selectedRow.setAttribute('aria-pressed', 'false');
+            selectedRow = null;
         }
 
         async function select(match, button) {
@@ -105,8 +120,9 @@
                 preview.replaceChildren(node('strong', info(q)), node('p', window.BioSources.label(q), 'pc-source'));
                 const tags = node('div', '', 'pc-topics');
                 for (const code of topics(q)) {
-                    const label = code === q.primary ? '主考点' : '次考点';
-                    tags.append(node('span', `${label} · ${title(code)}`, shared.includes(code) ? 'pc-shared' : ''));
+                    tags.append(window.BioBank.topicBadge(title(code), code === q.primary ? 'primary' : 'secondary', {
+                        match: shared.includes(code) ? '与当前试题共有' : ''
+                    }));
                 }
                 preview.append(tags);
                 const render = text => {
@@ -127,23 +143,12 @@
             }
         }
 
-        function refresh() {
-            if (!matches) return;
-            const keyword = filter.value.trim().toLowerCase();
-            const filtered = matches.filter(({q, rank, sameType, sameLevel, text}) =>
-                sourcePicker.matches(q) && (!level.checked || sameLevel) &&
-                rank <= Number(scope.value) && (!kind.checked || sameType) &&
-                (keyword.startsWith('#') ? String(q.seq_num) === keyword.slice(1) : text.includes(keyword)));
-            resetPreview();
-            list.replaceChildren();
-            list.scrollTop = 0;
-            status.textContent = `${filtered.length} 道候选试题`;
-            if (!filtered.length) {
-                preview.textContent = matches.length ? '匹配 0 题' : '全部试题已加入试题篮';
-                return;
-            }
+        let filtered = [];
+        function appendBatch() {
+            const batch = candidateBatch(filtered, list.childElementCount);
+            if (!batch.length) return;
             const fragment = document.createDocumentFragment();
-            for (const match of filtered) {
+            for (const match of batch) {
                 const {q, rank} = match;
                 const button = node('button');
                 button.type = 'button';
@@ -154,6 +159,38 @@
                 fragment.append(button);
             }
             list.append(fragment);
+        }
+        // Append below existing nodes so the active preview, focus and scroll anchor survive.
+        list.addEventListener('scroll', () => {
+            if (list.childElementCount < filtered.length &&
+                list.scrollTop + list.clientHeight * 2 >= list.scrollHeight) appendBatch();
+        }, {passive:true});
+        list.addEventListener('focusin', event => {
+            if (event.target === list.lastElementChild) appendBatch();
+        });
+        list.addEventListener('keydown', event => {
+            if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+            const row = event.target.closest('button');
+            if (!row) return;
+            event.preventDefault();
+            if (event.key === 'ArrowDown' && !row.nextElementSibling) appendBatch();
+            const next = event.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling;
+            next?.focus();
+        });
+
+        function refresh() {
+            if (!matches) return;
+            filtered = filterCandidates(matches, filter.value, Number(scope.value),
+                kind.checked, level.checked, sourcePicker.matches);
+            resetPreview();
+            list.replaceChildren();
+            list.scrollTop = 0;
+            status.textContent = `${filtered.length} 道候选试题`;
+            if (!filtered.length) {
+                preview.textContent = matches.length ? '匹配 0 题' : '全部试题已加入试题篮';
+                return;
+            }
+            appendBatch();
             select(filtered[0], list.firstElementChild);
         }
 
@@ -187,7 +224,8 @@
                 kind.checked = origin.question_type === 'experimental';
                 level.disabled = origin.difficulty === 'unrated';
                 catalog = new Map(tree.disciplines.flatMap(d => d.topics.map(t => [t.id, t])));
-                byId('Current').textContent = `当前 ${info(origin)} · 主考点 ${title(origin.primary)}`;
+                byId('Current').textContent = '当前 ' + info(origin);
+                if (origin.primary) byId('Current').append(window.BioBank.topicBadge(title(origin.primary), 'primary'));
                 matches = rankCandidates(origin, data.items, store.cart, catalog);
                 refresh();
             }).catch(error => {
@@ -223,6 +261,6 @@
         if (!window.Campus?.back('paper')) window.selectWorkspace('paper', '选题组卷');
     }
 
-    if (typeof document === 'undefined') { module.exports = {rankCandidates}; return; }
+    if (typeof document === 'undefined') { module.exports = {rankCandidates, filterCandidates, candidateBatch}; return; }
     window.PaperChoices = {replace, edit, saveEditor, returnAfterEdit};
 })();

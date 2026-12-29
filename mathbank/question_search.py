@@ -196,7 +196,13 @@ def filter_source_labels(query, column, include=None, exclude=None):
 
 
 def bio_filter_options(db):
-    """One snapshot of the year and source labels represented by live questions."""
+    """Reuse year and source labels across visits until the library changes."""
+    from mathbank.bio_archive import cached_projection
+
+    return cached_projection(db, "bio_filter_options", lambda: _read_filter_options(db))
+
+
+def _read_filter_options(db):
     from mathbank.database import Question
 
     citations = _citation_rows()
