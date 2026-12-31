@@ -10,6 +10,9 @@ assert.doesNotMatch(read('js/workspace.js'), /files\.length\s*!==\s*1/);
 class Element {
     constructor(name) {
         this.name = name;
+        this.hidden = false;
+        this.value = '';
+        this.style = {setProperty(k,v){this[k]=v;}};
         this.children = [];
         this.dataset = {};
         this.classList = { add(){}, remove(){}, toggle(){} };
@@ -31,7 +34,7 @@ class Element {
 
 const elements = {};
 const byId = id => elements[id] ??= new Element(id);
-let mount;
+let mount, unload;
 const document = {
     body: { dataset:{workspace:'import'} },
     addEventListener(event, listener) {
@@ -43,6 +46,7 @@ let refreshes = 0;
 const window = {
     BioSources: { normalize: () => ({include:[], exclude:[]}) },
     MathBankTimeouts: {UPLOAD_MS:5000}, MathBankLimits:{bio_package_bytes:512*1048576}, innerHeight:900,
+    addEventListener(name,fn){if (name==='pagehide')unload=fn;},
     refreshLibraryTransferViews() { refreshes++; },
 };
 const input = byId('bioImportFile');
@@ -57,13 +61,15 @@ const preventDefault = () => {};
 new Element('div').append(form);
 drop.append(input);
 form.append(drop);
-const check = () => form.onsubmit({preventDefault});
+assert.doesNotMatch(read('index.html'),/id="bioPreviewBtn"/);
+assert.match(read('css/md-import.css'), /prefers-reduced-motion:no-preference/);
+const active=()=>form.dataset.running==='true';
 const choose = (...files) => {input.files = files; input.onchange();};
 const drag = (...files) => drop.ondrop({preventDefault, dataTransfer:{files}});
 const states = () => rows.map(row => row.dataset.state);
 const settle = async () => {
-    for (let i=0; i < 100 && input.disabled; i++) await new Promise(resolve => setImmediate(resolve));
-    assert.equal(input.disabled, false);
+    for (let i=0; i < 100 && active(); i++) await new Promise(resolve => setImmediate(resolve));
+    assert(!active());
 };
 
 let uploading = 0;
@@ -75,7 +81,14 @@ const previews = new Map();
 const calls = [];
 const saved = new Set();
 const file = (id, digest='a') => ({name:id + '.json', id, digest:digest.repeat(64), size:128});
+const submitted=[];
+let inFlightBytes=0;
 async function fetch(url, options) {
+    if (url.endsWith('/discard')) {
+        JSON.parse(options.body).tokens.forEach(k=>previews.delete(k));
+        return {ok:true};
+    }
+    assert.equal(options.body.get('stage'),'true');
     const write = url === '/api/bio/import';
     const token = options.body.get('preview_token');
     if (token) {
@@ -89,20 +102,25 @@ async function fetch(url, options) {
     const f = token ? previews.get(token) : options.body.get('file');
     if (token) previews.delete(token);
     if (!write) assert.equal(options.body.get('keep_preview'), 'true');
-    if (write || f.size > 24 * 1048576) assert.equal(uploading, 0);
+    inFlightBytes+=f.size;
+    assert(!uploading || inFlightBytes<=150*1048576);
+    if(write) submitted.push([f.id,JSON.parse(options.body.get('positions')||'null')]);
     peak = Math.max(peak, ++uploading);
-    assert(peak <= 2);
+    assert(uploading <= (write?2:4));
     calls.push([f.id, write]);
     await new Promise(resolve => setImmediate(resolve));
-    if (write || f.size > 24 * 1048576) assert.equal(uploading, 1);
+    inFlightBytes-=f.size;
     uploading--;
     const detail = (write ? f.commitError : f.checkError) ||
         (write && options.body.get('expected_digest') !== f.digest && '内容已变化');
     const result = {paper:{id:f.id,title:f.id,source:'联赛题目',year:2026},
-        questions:[{number:'1',question_type:'mtf'}], question_count:1};
+        questions:Array.from({length:f.qty||1},(_,i)=>({number:String(i+7),question_type:'mtf',position:i+1,
+            excerpt:'题干 '+(i+1)})), question_count:f.qty||1,
+        staged:!f.legacy,existing_positions:f.existing||[]};
     if (write && !detail) {
-        result.imported = saved.has(f.id) ? 0 : 1;
-        result.existing = 1 - result.imported;
+        result.selected_positions=JSON.parse(options.body.get('positions')||'null') || result.questions.map(q=>q.position);
+        result.imported = saved.has(f.id) ? 0 : result.selected_positions.length;
+        result.existing = result.selected_positions.length - result.imported;
         result.duplicate_questions = result.imported;
         saved.add(f.id);
     } else if (!write) {
@@ -126,20 +144,21 @@ mount();
     c.checkError = 'JSON 格式错误';
     b.commitError = '版本冲突';
     choose(a, b);
-    assert.equal(byId('bioPreviewBtn').textContent,'预检');
+    assert(active() && !input.disabled);
     drag({...a, name:'copy.json'}, c, {name:'wrong.pdf',size:90}, {name:'empty.json',size:0});
-    assert.deepEqual(states(),['queued','queued','queued','queued','invalid','invalid']);
     assert(confirm.disabled);
-    check();
-    drag(file('busy'));
     await settle();
     assert.equal(calls.length,4);
-    assert.equal(peak,2);
-    assert.equal(confirm.textContent,'确认导入（2 份）');
+    assert.equal(peak,4);
+    assert.equal(byId('bioImportProgress')['aria-valuenow'],4);
+    assert.equal(byId('bioImportProgress').style['--loaded'],'100%');
+    assert.equal(saved.size,0);
+    assert.equal(confirm.textContent,'加入题库（2 题）');
     assert.deepEqual(states(),['ready','ready','duplicate','error','invalid','invalid']);
-    assert.equal(preview.children[0].textContent, 'a');
+    const title=()=>preview.children[0].children[0].textContent;
+    assert.equal(title(),'a');
     rows[1].children[1].click();
-    assert.equal(preview.children[0].textContent,'b');
+    assert.equal(title(),'b');
     const toggle = rows[1].children[0];
     toggle.checked = false;
     toggle.onchange();
@@ -148,76 +167,113 @@ mount();
     byId('bioImportUnselect').click();
     assert(confirm.disabled && !all.checked && !all.indeterminate);
     assert(byId('bioImportRemove').hidden);
-    all.checked = true; all.onchange();
+    all.checked=true; all.onchange();
     confirm.click();
     assert(confirm.disabled);
+    drag(file('busy'));
     await settle();
     assert.equal(refreshes,1);
     assert.equal(cacheHits,2);
     assert.deepEqual(states(),['added','error','duplicate','error','invalid','invalid']);
     assert.match(status.textContent,/疑似重复 1 题/);
     delete c.checkError; delete b.commitError;
-    check(); await settle();
+    byId('bioImportRetry').click(); await settle();
     assert.equal(calls.length,8);
     confirm.click(); await settle();
     assert.equal(refreshes,2);
     assert.equal(calls.length,10);
     assert.deepEqual([...saved],['a','b','c']);
-    byId('bioImportClear').click();
+    const clear=()=>byId('bioImportClear').click();
+    clear();
     assert(preview.hidden && confirm.disabled);
     assert(byId('bioImportClear').disabled);
+    assert(!previews.size);
 
-    // Distinct publications with the same ID stay blocked until one is removed.
-    choose(file('x'),file('x','b'));
-    check(); await settle();
+    // The older API protects conflicting IDs; staged editions keep both.
+    choose({...file('x'),legacy:true},{...file('x','b'),legacy:true});
+    await settle();
     assert.deepEqual(states(), ['conflict','conflict']);
     assert(confirm.disabled);
     rows[1].children[3].children[1].click();
     assert.deepEqual(states(), ['ready']);
+    assert(preview.children[3].children[0].children[0].children[0].disabled);
     confirm.click(); await settle();
     assert(saved.has('x'));
+    clear();
+    choose(file('x'),file('x','b'));
+    await settle();
+    assert.deepEqual(states(),['ready','ready']);
+    assert(!confirm.disabled);
+    clear();
 
-    // Existing papers, changed content after preview, pause/resume and continuing after a failure.
-    byId('bioImportClear').click();
-    const edited = file('edited');
-    choose(file('a'), edited, file('last'));
-    check(); byId('bioImportPause').click(); await settle();
-    assert.deepEqual(states(), ['ready','ready','queued']);
-    check(); await settle();
+    // Cached file changes are detected during a retry. Both stages can pause.
+    const edited=file('edited');
+    choose(file('a'), edited, file('last'), file('tail'), file('extra'));
+    const pause=byId('bioImportPause');
+    pause.click();await settle();
+    assert.deepEqual(states(), ['ready','ready','ready','ready','queued']);
+    assert.equal(byId('bioImportProgress')['aria-valuenow'],4);
+    pause.click();await settle();
     edited.digest='e'.repeat(64);
-    previews.clear(); // Expired previews use the original file, still bound to the digest.
-    confirm.click(); byId('bioImportPause').click(); await settle();
-    assert.deepEqual(states(), ['existing','ready','ready']);
-    assert.equal(refreshes,3);
-    confirm.click(); await settle();
-    assert.deepEqual(states(), ['existing','error','added']);
+    previews.clear();
+    confirm.click();pause.click();await settle();
+    assert.deepEqual(states(), ['existing','error','ready','ready','ready']);
+    pause.click();await settle();
+    assert.deepEqual(states(), ['existing','error','added','added','added']);
     assert(!saved.has('edited') && saved.has('last'));
-    assert.equal(cacheMisses,3);
-    assert.equal(refreshes,4);
+    assert.equal(cacheMisses,5);
 
-    // Real picker accepts >50 MiB. Large previews run alone, including the
-    // legacy file commit path when the preview cannot fit in the cache.
-    byId('bioImportClear').click();
-    choose(file('small'), {...file('big'), size:81*1048576}, {...file('uncached'), skipCache:true});
-    assert.deepEqual(states(), ['queued','queued','queued']);
-    check(); await settle();
+    clear();
+    choose(file('small'), {...file('big'), size:81*1048576}, {...file('uncached'),size:96*1048576,skipCache:true});
+    await settle();
     assert.deepEqual(states(), ['ready','ready','ready']);
-    const before = cacheHits;
-    confirm.click(); await settle();
+    const before=cacheHits;
+    confirm.click();await settle();
     assert.deepEqual(states(), ['added','added','added']);
-    assert.equal(cacheHits, before + 2);
-    assert.equal(refreshes,5);
+    assert.equal(cacheHits,before+2);
     choose({...file('over-budget'), size:window.MathBankLimits.bio_package_bytes + 1});
-    assert.equal(states().at(-1), 'invalid');
-    byId('bioImportClear').click();
+    assert.equal(states().at(-1),'invalid');
+    clear();
     choose(file('first'),file('second'),file('third'));
-    check(); await settle();
-    const keep = rows[1].children[0];
-    keep.checked = false; keep.onchange();
+    await settle();
+    const keep=rows[1].children[0];
+    keep.checked=false;keep.onchange();
     byId('bioImportRemove').click();
     assert.deepEqual(states(), ['ready']);
-    assert.equal(preview.children[0].textContent, 'second');
+    assert.equal(title(),'second');
     assert(!saved.has('first') && !saved.has('third'));
-    console.log('Batch picker, large files, bounded previews, cache fallback, conflicts, retries and pause/resume passed.');
-})().catch(e => { console.error(e);process.exitCode=1; });
 
+    clear();
+    choose({...file('partial'),qty:4,existing:[2]}, {...file('included'),existing:[1]});
+    await settle();
+    const box=i=>preview.children[3].children[i].children[0].children[0];
+    assert.deepEqual(states(),['ready','existing']);
+    assert.equal(confirm.textContent,'加入题库（3 题）');
+    assert(box(1).disabled && box(1).checked);
+    box(2).checked=false;box(2).onchange();
+    assert(all.indeterminate && rows[0].children[0].indeterminate);
+    assert.equal(confirm.textContent,'加入题库（2 题）');
+    confirm.click();await settle();
+    assert.deepEqual(submitted.at(-1),['partial',[1,4]]);
+    assert(box(0).disabled && box(3).disabled && !box(2).disabled && !box(2).checked);
+    assert(confirm.disabled);
+    box(2).checked=true;box(2).onchange();
+    confirm.click();await settle();
+    assert.deepEqual(submitted.at(-1),['partial',[3]]);
+    assert.deepEqual(states(),['added','existing']);
+
+    clear();
+    choose(...Array.from({length:591},(_,i)=>file('test-'+i)));
+    for(let i=0;i<300&&active();i++)await new Promise(r=>setImmediate(r));
+    assert(!active() && rows.length===591);
+    assert.equal(confirm.textContent,'加入题库（591 题）');
+    byId('bioImportSearch').value='test-590';
+    byId('bioImportSearch').oninput();
+    assert(rows[0].hidden && !rows[590].hidden);
+    byId('bioImportUnselect').click();
+    assert.equal(confirm.textContent,'加入题库（590 题）');
+    assert.equal(previews.size,591);
+    unload();
+    assert(!previews.size);
+    console.log('Automatic queue, 591 files, digest and cache fallback, bounded parallelism, retry, partial positions, archived items, filters, pause and cleanup passed.');
+})().catch(e => {console.error(e);process.exitCode=1;});

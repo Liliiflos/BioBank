@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from .bio_taxonomy import primary_topic_ids, topic_index
 from .database import (BioQuestionCitation, BioQuestionOrigin, BioQuestionProfile, BioQuestionTopic,
-                       BioSourcePaper, PaperQuestion, Question, get_db)
+                       PaperQuestion, Question, get_db, paper_catalog)
 from .paper_layout import MAX_PAPER_QUESTIONS
 from .question_ordering import sequence_order
 from .question_search import source_catalog
@@ -19,6 +19,7 @@ router = APIRouter(prefix="/api/bio/selection")
 
 @router.get("/pool")
 def selection_pool(db: Session = Depends(get_db)):
+    Catalog = paper_catalog(db)
     tags = defaultdict(list)
     for qid, code, role in db.query(BioQuestionTopic.question_id, BioQuestionTopic.topic_id,
                                     BioQuestionTopic.role).order_by(BioQuestionTopic.position):
@@ -28,14 +29,14 @@ def selection_pool(db: Session = Depends(get_db)):
     used = {
         qid for qid, in db.query(PaperQuestion.question_id).distinct()}
     rows = (db.query(Question.id, Question.question_type, Question.source, func.substr(Question.content, 1, 500),
-                     BioQuestionOrigin.score, func.coalesce(BioQuestionCitation.year, BioSourcePaper.year),
+                     BioQuestionOrigin.score, func.coalesce(BioQuestionCitation.year, Catalog.year),
                      func.coalesce(BioQuestionCitation.number, BioQuestionOrigin.number),
                      BioQuestionProfile.has_visual, BioQuestionProfile.group_id,
                      BioQuestionProfile.difficulty_estimate["level"].as_string(),
-                     BioSourcePaper.source, BioSourcePaper.source_category, BioSourcePaper.institution,
+                     Catalog.source, Catalog.source_category, Catalog.institution,
                      BioQuestionCitation.source_category, BioQuestionCitation.institution)
             .outerjoin(BioQuestionOrigin, BioQuestionOrigin.question_id == Question.id)
-            .outerjoin(BioSourcePaper, BioSourcePaper.id == BioQuestionOrigin.paper_id)
+            .outerjoin(Catalog, Catalog.id == BioQuestionOrigin.paper_id)
             .outerjoin(BioQuestionCitation, BioQuestionCitation.question_id == Question.id)
             .outerjoin(BioQuestionProfile, BioQuestionProfile.question_id == Question.id)
             .order_by(*sequence_order()))

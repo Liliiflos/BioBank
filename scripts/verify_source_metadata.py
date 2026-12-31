@@ -43,11 +43,16 @@ def check(work):
     try:
         db.init_db()
         with db.engine.begin() as conn:
+            # Reconstruct the legacy schema, including its original indexes.
+            conn.exec_driver_sql("DROP INDEX ix_bio_paper_catalog")
             for table in ("bio_question_citations", "bio_source_papers"):
                 for field in ("source_category", "institution"):
                     conn.exec_driver_sql(f"ALTER TABLE {table} DROP COLUMN {field}")
         db.init_db()
         db.ensure_source_columns(db.engine)
+        with db.engine.connect() as conn:
+            test.assertIn("ix_bio_paper_catalog", {row[1] for row in conn.exec_driver_sql(
+                "PRAGMA index_list(bio_source_papers)")})
         with db.SessionLocal() as session:
             def add(data):
                 package = read_paper_package(json.dumps(data).encode())

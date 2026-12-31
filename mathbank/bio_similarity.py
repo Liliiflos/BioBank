@@ -212,6 +212,16 @@ class BioIndex:
             for key in self.keys(item):
                 self.inverted[key].append(qid)
 
+    def remove(self, qid):
+        """Retire a changed or deleted item from every posting list."""
+        item = self.entries.pop(qid)
+        self.groups.pop(qid, None)
+        for key in self.keys(item):
+            ids = self.inverted[key]
+            ids.remove(qid)
+            if not ids:
+                del self.inverted[key]
+
     @staticmethod
     def keys(item):
         if not (item.stem or any(item.options)):
@@ -241,7 +251,13 @@ class BioIndex:
                 counts.update(ids)
             else:
                 direct.update(ids)
-        direct.update(i for i,n in counts.items() if n*2 >= .23*(len(item.grams)+len(self.entries[i].grams)))
+        # With a query of size A, candidate size B and N shared grams,
+        # B >= N, so 2N >= 0.23(A+B) requires 177N >= 23A. Reject common
+        # single-gram hits before following millions of dictionary pointers.
+        size = len(item.grams)
+        minimum = (23 * size + 176) // 177
+        direct.update(i for i, n in counts.items()
+                      if n >= minimum and n * 2 >= .23 * (size + len(self.entries[i].grams)))
         ranked = []
         for i in direct:
             if exclude == i or (previous_only and i >= exclude):

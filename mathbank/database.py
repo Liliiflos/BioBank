@@ -25,7 +25,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import column_property, declarative_base, deferred, relationship, sessionmaker
+from sqlalchemy.orm import aliased, column_property, declarative_base, deferred, relationship, sessionmaker
 from mathbank.paths import DATABASE_FILE, DATA_ROOT, PROJECT_ROOT, sqlite_url
 from mathbank.question_types import normalize_section_order
 from mathbank.question_assets import without_review_only_assets
@@ -174,6 +174,23 @@ class BioSourcePaper(Base):
         from .bio_sources import source_fields
         return {"id": self.id, "title": self.title, "source": self.source, "year": self.year,
                 **source_fields(self.source, self.source_category, self.institution)}
+
+
+# On upgraded banks, source_category and institution follow the package BLOB.
+# Even a metadata-only SELECT can walk every overflow page of every archive.
+# Use a covering index for lists and joins, leaving archive bytes in one place.
+_CATALOG_FIELDS = ("id", "title", "year", "source", "expected_count", "source_category", "institution", "digest")
+_CATALOG_INDEX = Index("ix_bio_paper_catalog", *(BioSourcePaper.__table__.c[n] for n in _CATALOG_FIELDS))
+_catalog_rows = text(
+    "SELECT " + ", ".join(_CATALOG_FIELDS) + " FROM bio_source_papers INDEXED BY " + _CATALOG_INDEX.name
+).columns(*(BioSourcePaper.__table__.c[n] for n in _CATALOG_FIELDS)).subquery("paper_catalog")
+_CATALOG = aliased(BioSourcePaper, _catalog_rows)
+
+
+def paper_catalog(db):
+    # Read-only sessions can point at a bank created before the first upgrade.
+    available = db.connection().exec_driver_sql("PRAGMA index_list(bio_source_papers)")
+    return _CATALOG if any(row[1] == _CATALOG_INDEX.name for row in available) else BioSourcePaper
 
 
 class BioQuestionOrigin(Base):
@@ -957,6 +974,7 @@ def ensure_source_columns(bind):
                     connection.exec_driver_sql(
                         f"ALTER TABLE {table.name} ADD COLUMN {key} {table.columns[key].type}"
                     )
+        _CATALOG_INDEX.create(bind=connection, checkfirst=True)
 
 
 # Create tables

@@ -36,6 +36,16 @@
             method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
         });
     }
+    function draftKey(payload) {
+        // The print request contains IDs and layout, while the question text
+        // and shared material can change independently under those same IDs.
+        const questions = window.PaperStore?.questionsMap;
+        return JSON.stringify([payload, payload.questions.map(({id}) => {
+            const q = questions?.[id];
+            return [q?.question_type, q?.content, q?.bio_group?.id, q?.bio_group?.material,
+                payload.include_answers && q?.answer_markdown];
+        })]);
+    }
     const measurements = new Map();
     function imageKey(item) {
         return JSON.stringify([item.figure_align, item.figure_size, item.image_layouts]);
@@ -56,19 +66,22 @@
 
     // Keep the selected view and print page across redraws of the same paper.
     // A newly opened workspace or an empty basket starts a fresh editing session.
-    function resetView() {
+    function resetView(keepLayout = false) {
         editing = true;
         lastPage = 0;
         editScroll = printScroll = 0;
         resume = null;
         editTarget = null;
-        lastProof = null;
-        measurements.clear();
+        if (!keepLayout) {
+            lastProof = null;
+            measurements.clear();
+        }
     }
 
     function enterWorkspace() {
         detach();
-        resetView();
+        // Mount can reuse matching draft geometry immediately while refreshing it.
+        resetView(true);
         prepareCart(null);
         warm();
     }
@@ -221,6 +234,7 @@
         const active = () => token === requested && sheet === current() && editing === !host;
         try {
             const payload = job.payload();
+            const draft = draftKey(payload);
             const res = await requestProof(payload);
             const result = await res.json();
             if (!active()) return;
@@ -229,7 +243,7 @@
             for (const item of payload.questions) {
                 measurements.set(Number(item.id), {key:imageKey(item), widths:result.image_widths?.[item.id]});
             }
-            lastProof = {draft:JSON.stringify(payload), data:result};
+            lastProof = {draft, data:result};
             if (host) show(sheet, host, result, refresh);
             else window.applyPaperProofLayout?.(sheet, result);
         } catch (e) {
@@ -289,6 +303,10 @@
             if (!window.PaperStore?.cart?.length) resetView();
             return;
         }
+        if (lastProof && lastProof.draft !== draftKey(payload())) {
+            lastProof = null;
+            measurements.clear();
+        }
         sheet.querySelectorAll('.print-switch [data-view]').forEach(btn => {
             btn.onclick = () => change(btn.dataset.view === 'edit');
         });
@@ -297,7 +315,7 @@
             editTarget = null;
             // Reuse Word's page count and geometry while switching between the
             // two views. Editing continues to refresh the proof in the background.
-            if (lastProof && lastProof.draft === JSON.stringify(payload())) {
+            if (lastProof) {
                 window.applyPaperProofLayout?.(sheet, lastProof.data);
             }
             // Use pauses during editing to prepare the actual PDF. The visible

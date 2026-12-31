@@ -12,6 +12,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import threading
+import time
 import zlib
 
 FORMAT = "BioBank.data/3"
@@ -19,6 +20,32 @@ STORES = {"questions":("BioBank.db",512*1024), "teaching":("teaching.db",128*102
 INDEX = "index.json"
 SQLITE_LOCK_PAGE = 1 << 30
 lock = threading.RLock()
+# Coordinate a pinned DELETE-mode snapshot with import transactions. Acquire
+# this gate before BEGIN, so a pending COMMIT never blocks all readers while
+# a multi-GB snapshot is being copied.
+import_gate = threading.RLock()
+_import_started = _last_import = 0.0
+
+
+def paper_committed():
+    global _import_started, _last_import
+    now = time.monotonic()
+    if not _import_started:
+        _import_started = now
+    _last_import = now
+
+
+def defer_snapshot():
+    # Coalesce bursts, with a bounded publication interval. Explicit flushes
+    # and shutdown always bypass this check. Live sync uses its own journal.
+    global _import_started
+    now = time.monotonic()
+    if _import_started and now - _last_import < 8 and now - _import_started < 300:
+        return True
+    _import_started = 0.0
+    return False
+
+
 _WORKERS = min(6, os.cpu_count() or 1)
 
 
@@ -284,7 +311,7 @@ def flush(root,identity,seen=None,*,force=False):
                 continue
             if not before[1]:
                 check(not read_index(root,store)["size"],"本机工作文件为空，已保留同步目录的原始数据")
-            with stable(source) as pinned:
+            with import_gate, stable(source) as pinned:
                 changes[store]=write(root,store,pinned,force=force)
             if seen is not None:
                 seen[store]=before

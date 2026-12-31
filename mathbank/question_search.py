@@ -123,9 +123,10 @@ def question_source_fields(question):
 
 def source_catalog(db, archive=None, *, include_shared=True):
     """Count papers, never questions. Standalone shared citations contribute zero."""
-    from mathbank.database import BioQuestionCitation as Citation, BioSourcePaper as Paper, Question
+    from mathbank.database import BioQuestionCitation as Citation, Question, paper_catalog
 
     if archive is None:
+        Paper = paper_catalog(db)
         archive = db.query(Paper.source, Paper.source_category, Paper.institution)
     counts = Counter((row.source, *classify_source(row.source, row.source_category, row.institution))
                      for row in archive)
@@ -139,7 +140,7 @@ def source_catalog(db, archive=None, *, include_shared=True):
             for (source, category, institution), count in counts.most_common()]
 
 
-def filter_source_labels(query, column, include=None, exclude=None):
+def filter_source_labels(query, column, include=None, exclude=None, *, paper_model=None):
     """Keep exact source matches alongside typed category: and institution: filters."""
     from mathbank.database import BioQuestionCitation, BioQuestionOrigin, BioSourcePaper, Question
 
@@ -166,8 +167,9 @@ def filter_source_labels(query, column, include=None, exclude=None):
             category = func.coalesce(paper.source_category, citation.source_category)
             institution = func.coalesce(paper.institution, citation.institution)
         else:
-            category = BioSourcePaper.source_category
-            institution = BioSourcePaper.institution
+            model = paper_model if paper_model is not None else BioSourcePaper
+            category = model.source_category
+            institution = model.institution
         brand = case((category.isnot(None), func.coalesce(institution, "")),
                      else_=func.biobank_institution(name))
         group = func.coalesce(category, func.biobank_category(name))

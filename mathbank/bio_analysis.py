@@ -11,7 +11,7 @@ from .bio_archive import cached_projection
 from .paper_layout import MAX_PAPER_QUESTIONS
 from .database import (
     BioQuestionOrigin, BioQuestionProfile, BioQuestionTopic, BioSourcePaper,
-    Paper, PaperQuestion, Question, get_db,
+    Paper, PaperQuestion, Question, get_db, paper_catalog,
 )
 
 router = APIRouter(prefix="/api/bio")
@@ -61,10 +61,11 @@ def paper_index(db: Session = Depends(get_db), dashboard: bool = False):
 
 
 def _all_papers(db):
+    Catalog = paper_catalog(db)
     originals = (
-        db.query(BioSourcePaper, func.count(BioQuestionOrigin.question_id))
-        .outerjoin(BioQuestionOrigin, BioSourcePaper.id == BioQuestionOrigin.paper_id)
-        .group_by(BioSourcePaper.id).order_by(BioSourcePaper.year, BioSourcePaper.title, BioSourcePaper.id)
+        db.query(Catalog, func.count(BioQuestionOrigin.question_id))
+        .outerjoin(BioQuestionOrigin, Catalog.id == BioQuestionOrigin.paper_id)
+        .group_by(Catalog.id).order_by(Catalog.year, Catalog.title, Catalog.id)
     )
     saved = (
         db.query(Paper.id, Paper.title, Paper.created_at, func.count(PaperQuestion.id))

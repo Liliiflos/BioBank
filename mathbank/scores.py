@@ -243,11 +243,14 @@ def _source_columns(bank):
 
 def _paper_list():
     with closing(_bank()) as bank:
+        # Older read-only archives may predate the catalog index.
+        indexes = bank.execute("PRAGMA index_list(bio_source_papers)")
+        indexed = "INDEXED BY ix_bio_paper_catalog" if any(r[1] == "ix_bio_paper_catalog" for r in indexes) else ""
         rows = _rows(bank, f"""
             SELECT 'source:'||p.id paperKey,p.title,p.year,p.source,p.expected_count count,
                    {_source_columns(bank)},
                    CASE WHEN count(q.score)=p.expected_count THEN round(sum(q.score),4) END totalScore
-              FROM bio_source_papers p LEFT JOIN bio_question_origins q ON q.paper_id=p.id
+              FROM bio_source_papers p {indexed} LEFT JOIN bio_question_origins q ON q.paper_id=p.id
              GROUP BY p.id ORDER BY year DESC,p.title""")
         for row in rows:
             row.update(source_fields(row["source"], row["source_category"], row["institution"]))

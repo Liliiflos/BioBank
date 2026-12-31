@@ -18,6 +18,7 @@ from .question_types import PAPER_TYPE_ORDER
 MAX_PACKAGE_BYTES = LIMITS.bio_package_bytes
 MAX_ASSET_BYTES = MAX_SINGLE_IMAGE_BYTES
 ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9_-]{0,95}", re.ASCII)
+BASE64_PATTERN = re.compile(r"[A-Za-z0-9+/]+={0,2}", re.ASCII)
 MARKDOWN_IMAGE = re.compile(r"!\[[^\]\r\n]*\]\(([^)\r\n]*)\)")
 INVALID_UNICODE = re.compile(r"[\x00\ud800-\udfff]")
 DIFFICULTIES = {"easy", "medium", "hard", "expert"}
@@ -167,7 +168,12 @@ def validate_question(question, assets, used_assets, materials, *, version):
     normalize_bio_topics(question["topics"])
 
 
-def read_paper_package(raw, *, validate=True):
+def read_paper_package(raw, *, validate=True, decode_images=True):
+    """Read a paper, optionally deferring raster work until after an archive lookup.
+
+    A deferred result retains its encoded assets. Call decode_package_images
+    before importing new content or restoring missing questions.
+    """
     try:
         data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=strict_object,
                           parse_constant=invalid_json_constant)
@@ -226,15 +232,37 @@ def read_paper_package(raw, *, validate=True):
         if used_assets != assets.keys():
             raise ValueError("请在正文、材料或答案中引用每项图资源。")
 
+    package = PaperPackage(data, {})
+    if not decode_images:
+        for aid, encoded in assets.items():
+            _check_encoded_asset(aid, encoded)
+            # A cache lookup bypasses b64decode(validate=True). Check syntax and
+            # the exact byte count here without allocating a decoded copy.
+            padding = 2 if encoded.endswith("==") else int(encoded.endswith("="))
+            if (len(encoded) % 4 or len(encoded) // 4 * 3 - padding > MAX_ASSET_BYTES
+                    or not BASE64_PATTERN.fullmatch(encoded)):
+                raise ValueError(f"图资源 {aid} 应为 {MAX_ASSET_BYTES // MIB} MiB 以内的 Base64 图片。")
+        return package
+    return decode_package_images(package)
+
+
+def _check_encoded_asset(aid, encoded):
+    identifier(aid)
+    if (not isinstance(encoded, str) or not encoded or not encoded.isascii()
+            or len(encoded) > 4 * ((MAX_ASSET_BYTES + 2) // 3)):
+        raise ValueError(f"图资源 {aid} 应为 {MAX_ASSET_BYTES // MIB} MiB 以内的 Base64 图片。")
+
+
+def decode_package_images(package: PaperPackage) -> PaperPackage:
+    """Decode and sanitize all assets, retaining the parsed JSON on success."""
+    assets = package.data.get("assets", {})
     images = {}
     # Reuse identical attachments within this package, counting every reference
     # against the output budget because each ID can become a separate file.
     normalized = {}
     normalized_total = 0
     for aid, encoded in assets.items():
-        identifier(aid)
-        if not isinstance(encoded, str) or len(encoded) > 4 * ((MAX_ASSET_BYTES + 2) // 3):
-            raise ValueError(f"图资源 {aid} 应为 {MAX_ASSET_BYTES // MIB} MiB 以内的 Base64 图片。")
+        _check_encoded_asset(aid, encoded)
         try:
             if encoded not in normalized:
                 image = base64.b64decode(encoded, validate=True)
@@ -248,7 +276,7 @@ def read_paper_package(raw, *, validate=True):
                 raise ValueError(f"图片解码后的合计大小上限为 {MAX_PACKAGE_BYTES // MIB} MiB。")
         except (binascii.Error, ValueError) as exc:
             raise ValueError(f"图资源 {aid} · {exc}") from exc
-    return PaperPackage(data, images)
+    return PaperPackage(package.data, images)
 
 
 def replace_images(text, paths):

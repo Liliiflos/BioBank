@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import sqlite3
+import time
 import tempfile
 from threading import Lock, Timer
 from time import monotonic
@@ -20,6 +22,7 @@ import zlib
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from sqlalchemy import func
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from .asset_lifecycle import serialize_asset_lifecycle
@@ -28,23 +31,28 @@ from .bio_archive import annotate as annotate_archive, cached_projection
 from .bio_difficulty import LEVEL_IDS, UNRATED, difficulty_rubric
 from .bio_groups import manifest_groups
 from .bio_group_layout import FORM_RULES
-from .bio_paper import MARKDOWN_IMAGE, MAX_PACKAGE_BYTES, estimate_for_item, image_ids, question_parts, read_paper_package, replace_images
-from .bio_review import duplicate_candidate_items
+from .bio_paper import decode_package_images, MARKDOWN_IMAGE, MAX_PACKAGE_BYTES, estimate_for_item, image_ids, question_parts, read_paper_package, replace_images
+from .bio_review import duplicate_candidate_items, warm_import_index, begin_import_index, finish_import_index
+from .bio_staging import StagedPapers
+from . import blocks
 from .bio_sources import LEAGUE_SOURCE, source_and_year, source_fields
 from .question_search import filter_source_labels, source_choices, source_catalog, question_source_fields
 from .bio_taxonomy import normalize_bio_topics, taxonomy
 from .bio_visual import package_has_visual
-from .database import BioDuplicatePair, BioQuestionCitation, BioQuestionGroup, BioQuestionOrigin, BioQuestionProfile, BioQuestionTopic, BioSourcePaper, Question, get_db
+from .database import BioDuplicatePair, BioQuestionCitation, BioQuestionGroup, BioQuestionOrigin, BioQuestionProfile, BioQuestionTopic, BioSourcePaper, Question, get_db, paper_catalog
 from .processing_limits import MIB
 from .processing_timeouts import WORD_CONVERSION_TIMEOUT_SECONDS
 from .runtime_components import find_usable_pandoc
 
 
-def load_upload(file):
+def load_upload(file, *, stage=False):
     try:
         if (getattr(file, "size", None) or 0) > MAX_PACKAGE_BYTES:
             raise UploadTooLargeError()
-        return read_paper_package(read_stream_limited(file.file, MAX_PACKAGE_BYTES))
+        raw = read_stream_limited(file.file, MAX_PACKAGE_BYTES)
+        if stage:
+            return read_paper_package(raw, decode_images=False)
+        return read_paper_package(raw)
     except UploadTooLargeError as exc:
         raise HTTPException(413, f"本机单份试卷的处理上限为 {MAX_PACKAGE_BYTES // MIB} MiB。") from exc
     except ValueError as exc:
@@ -56,6 +64,51 @@ def load_upload(file):
 def normalized_paper(paper):
     source, year = source_and_year(paper["source"], paper["year"])
     return {**paper, "source": source or "手工录入", "year": year}
+
+
+def _canonical(data):
+    # Encode strings independently so a single Chinese heading doesn't widen
+    # a hundred megabytes of ASCII image data to multi-byte Unicode.
+    buf = io.BytesIO()
+    enc = json.JSONEncoder(ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    for token in enc.iterencode(data):
+        buf.write(token.encode("utf-8"))
+    return buf.getvalue()
+
+
+def _compatible(archived, package):
+    archived["paper"] = normalized_paper(archived["paper"])
+    incoming = normalized_paper(package.paper)
+    for key in ("source_category", "institution"):
+        archived["paper"].pop(key, None)
+        incoming.pop(key, None)
+    return archived == {**package.data, "paper": incoming}
+
+
+def _edition(db, package, digest, expected, *, catalog=None):
+    """Keep full papers and extracts with a shared source ID independently addressable."""
+    original = package.paper["id"]
+    existing = (db.query(catalog).filter(catalog.id == original).one_or_none()
+                if catalog is not None else db.get(BioSourcePaper, original))
+    if existing is None or existing.digest == digest:
+        return original
+    if _compatible(json.loads(zlib.decompress(existing.package)), package):
+        return original
+    # The suffix is stable across file names, JSON indentation and order of arrival.
+    return original[:76] + "-v-" + expected[:16]
+
+
+def _selection(raw, count):
+    if raw is None:
+        return set(range(1, count + 1))
+    try:
+        values = json.loads(raw)
+        if (isinstance(values, list) and 0 < len(values) <= count and
+                all(type(i) is int and 1 <= i <= count for i in values) and len(set(values)) == len(values)):
+            return set(values)
+    except (ValueError, RecursionError):
+        pass
+    raise HTTPException(422, "请选择卷内有效的题目序号。")
 
 
 def package_digest(package):
@@ -153,37 +206,62 @@ def summary(package):
     ]}
 
 
+def import_package(db, package, uploads_dir, uploads_prefix, index_question, *,
+                   positions=None, raw=None, edition_digest=None):
+    selected = _selection(positions, len(package.questions))
+    raw = raw if raw is not None else _canonical(package.data)
+    digest = hashlib.sha256(raw).hexdigest()
+    archive = zlib.compress(raw, 1)
+    # Prepare expensive compression before holding either the filesystem lock
+    # or the SQLite writer. Each retry recreates every row and file atomically.
+    original_id = package.paper['id']
+    deadline = monotonic() + 45
+    delay = .08
+    while True:
+        try:
+            with blocks.import_gate:
+                result = _write_paper(db, package, uploads_dir, uploads_prefix, index_question,
+                                      selected, digest, archive, edition_digest)
+                if result[0]:
+                    blocks.paper_committed()
+                return result
+        except OperationalError as exc:
+            package.paper['id'] = original_id
+            db.rollback()
+            code = getattr(exc.orig, "sqlite_errorcode", 0) or 0
+            # Python 3.10 in the Windows runtime reports the message only.
+            busy = (getattr(sqlite3, "SQLITE_BUSY", 5), getattr(sqlite3, "SQLITE_LOCKED", 6))
+            if (code & 255) not in busy and not any(s in str(exc.orig).lower() for s in
+                                                    ("database is locked", "database table is locked", "database is busy")):
+                raise
+            if monotonic() >= deadline:
+                raise HTTPException(503, "题库正在同步，请稍后重试这一份试卷。") from exc
+            time.sleep(delay)
+            delay = min(delay * 2, 1)
+
+
 @serialize_asset_lifecycle
-def import_package(db, package, uploads_dir, uploads_prefix, index_question):
-    # Stream the original, unnormalized edition to both consumers. A long base64
-    # image should never require a second full-size Unicode copy of the paper.
-    digest_hash = hashlib.sha256()
-    archive = io.BytesIO()
-    compressor = zlib.compressobj(level=1)
-    encoder = json.JSONEncoder(ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    for token in encoder.iterencode(package.data):
-        data = token.encode("utf-8")
-        digest_hash.update(data)
-        archive.write(compressor.compress(data))
-    archive.write(compressor.flush())
-    digest = digest_hash.hexdigest()
+def _write_paper(db, package, uploads_dir, uploads_prefix, index_question,
+                 selected, digest, archive, edition_digest):
     written = []
     new_ids = set()
     try:
         # One writer checks slot identity and commits files, source and questions together.
         db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        index_batch = getattr(index_question, "__dict__", {}).get("index_bio_batch")
+        if index_batch:
+            begin_import_index(db)
         paper_id = package.paper["id"]
+        if edition_digest:
+            target_id = _edition(db, package, digest, edition_digest)
+            if target_id != paper_id:
+                paper_id = package.paper["id"] = target_id
+                data = _canonical(package.data)
+                digest = hashlib.sha256(data).hexdigest()
+                archive = zlib.compress(data, 1)
         paper = db.get(BioSourcePaper, paper_id)
         if paper and paper.digest != digest:
-            archived = json.loads(zlib.decompress(paper.package))
-            archived["paper"] = normalized_paper(archived["paper"])
-            incoming = normalized_paper(package.paper)
-            # Allow adding a missing classification to a legacy edition. Keep
-            # the original digest used by linked grades and saved papers stable.
-            for key in ("source_category", "institution"):
-                archived["paper"].pop(key, None)
-                incoming.pop(key, None)
-            if archived != {**package.data, "paper": incoming}:
+            if not _compatible(json.loads(zlib.decompress(paper.package)), package):
                 raise HTTPException(409, "此试卷 ID 已对应一份入库原卷，请核对文件内容。不同版本可使用独立试卷 ID。")
             if "source_category" in package.paper:
                 metadata = (package.paper["source_category"], package.paper.get("institution"))
@@ -192,7 +270,7 @@ def import_package(db, package, uploads_dir, uploads_prefix, index_question):
                 paper.source_category, paper.institution = metadata
         if paper is None:
             paper = BioSourcePaper(**normalized_paper(package.paper), expected_count=len(package.questions),
-                                   digest=digest, package=archive.getvalue())
+                                   digest=digest, package=archive)
             db.add(paper)
             db.flush()
         present = {pos for (pos,) in db.query(BioQuestionOrigin.position).filter_by(paper_id=paper_id)}
@@ -201,6 +279,8 @@ def import_package(db, package, uploads_dir, uploads_prefix, index_question):
         group_positions = {}
         paths = {}
         for mid, entry in manifest_groups(package.data).items():
+            if not selected.intersection(entry["positions"]):
+                continue
             if mid not in groups:
                 groups[mid] = BioQuestionGroup(paper_id=paper_id, material_id=mid, title=entry["title"],
                                                expected_count=len(entry["positions"]), content="")
@@ -221,10 +301,9 @@ def import_package(db, package, uploads_dir, uploads_prefix, index_question):
         rendered_groups = set()
         # Only opt in for an indexer with an explicit batch implementation.
         # Custom callbacks retain their per-row flush and rollback semantics.
-        index_batch = getattr(index_question, "__dict__", {}).get("index_bio_batch")
         pending = []
         for position, item in enumerate(package.questions, 1):
-            if position in present:
+            if position in present or position not in selected:
                 continue
             mid = item.get("material_id")
             shared = material.get(mid, "")
@@ -275,13 +354,15 @@ def import_package(db, package, uploads_dir, uploads_prefix, index_question):
             ids = list(new_ids)
             for start in range(0, len(ids), 500):
                 duplicates.update(row[0] for row in db.query(id_column).filter(id_column.in_(ids[start:start + 500])).distinct())
+        if index_batch:
+            finish_import_index(db)
         db.commit()
     except Exception:
         db.rollback()
         for path in written:
             path.unlink(missing_ok=True)
         raise
-    return len(new_ids), len(present), len(duplicates)
+    return len(new_ids), len(present & selected), len(duplicates)
 
 
 def get_source_paper(db, paper_id):
@@ -418,10 +499,54 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
                 "count": question.possible_duplicate_count}
 
     previews = _ImportPreviews()
+    staging = StagedPapers()
+
+    @router.post("/import/discard")
+    def discard_import(tokens: dict[str, list[str]]):
+        staging.discard(tokens.get("tokens", []))
+        return {"status": "success"}
 
     @router.post("/import/preview")
-    def preview_import(file: UploadFile = File(...), keep_preview: Annotated[bool, Form()] = False):
-        package = load_upload(file)
+    def preview_import(file: UploadFile = File(...), keep_preview: Annotated[bool, Form()] = False,
+                       stage: Annotated[bool, Form()] = False, db: Session = Depends(get_db)):
+        package = load_upload(file, stage=stage)
+        if stage:
+            raw = _canonical(package.data)
+            digest = hashlib.sha256(raw).hexdigest()
+            expected = digest if package.paper == normalized_paper(package.paper) else package_digest(package)
+            # Every selected position belongs to the original edition, including
+            # positions omitted in a prior partial import.
+            catalog = paper_catalog(db)
+            paper_id = _edition(db, package, digest, expected, catalog=catalog)
+            stored = db.query(catalog.digest).filter(catalog.id == paper_id).one_or_none()
+            positions = [i for i, in db.query(BioQuestionOrigin.position).filter_by(
+                paper_id=paper_id).order_by(BioQuestionOrigin.position)] if stored else []
+            complete = positions == list(range(1, len(package.questions) + 1))
+            if complete and paper_id != package.paper["id"]:
+                data = {**package.data, "paper": {**package.paper, "id": paper_id}}
+                if stored.digest != hashlib.sha256(_canonical(data)).hexdigest():
+                    raise HTTPException(409, "此试卷版本编号已有其他内容，请核对原卷。")
+            db.rollback()  # Release the reader before any pixel work.
+            result = {**summary(package), "package_digest": expected, "staged": True,
+                      "existing_positions": positions}
+            if paper_id != package.paper["id"]:
+                result["original_id"] = package.paper["id"]
+                result["paper"]["id"] = paper_id
+            for i, (q, item) in enumerate(zip(result["questions"], package.questions), 1):
+                stem = MARKDOWN_IMAGE.sub("〔图〕", item["stem"][:800])
+                q.update(position=i, excerpt=" ".join(stem.split())[:180])
+            if not complete:
+                if getattr(index_question, "__dict__", {}).get("index_bio_batch"):
+                    warm_import_index(db.get_bind())
+                try:
+                    package = decode_package_images(package)
+                except ValueError as exc:
+                    raise HTTPException(422, str(exc)) from exc
+                token = staging.keep(package, expected, raw)
+                if token:
+                    result["preview_token"] = token
+            return result
+
         digest = package_digest(package)
         result = {**summary(package), "package_digest": digest}
         if keep_preview:
@@ -433,21 +558,35 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
     @router.post("/import")
     def import_paper(background_tasks: BackgroundTasks, file: Annotated[UploadFile | None, File()] = None,
                      db: Session = Depends(get_db), expected_digest: Annotated[str | None, Form()] = None,
-                     preview_token: Annotated[str | None, Form()] = None):
+                     preview_token: Annotated[str | None, Form()] = None,
+                     positions: Annotated[str | None, Form()] = None, stage: Annotated[bool, Form()] = False):
+        raw = None
         if preview_token is not None:
             if file is not None:
                 raise HTTPException(422, "请单独提交预览凭证或试卷文件。")
-            package = previews.take(preview_token, expected_digest)
+            if preview_token.startswith("stage-"):
+                package, raw = staging.take(preview_token, expected_digest)
+                stage = True
+            else:
+                package = previews.take(preview_token, expected_digest)
         else:
             if file is None:
                 raise HTTPException(422, "请选择试卷文件。")
             package = load_upload(file)
             if expected_digest is not None and expected_digest != package_digest(package):
-                raise HTTPException(409, "文件内容已变化，请重新选择文件并校验预览。")
-        imported, existing, duplicates = import_package(db, package, uploads_dir, uploads_prefix, index_question)
+                raise HTTPException(409, "文件内容已变化，请重新选择文件。")
+        source_id = package.paper["id"]
+        imported, existing, duplicates = import_package(
+            db, package, uploads_dir, uploads_prefix, index_question, positions=positions,
+            raw=raw, edition_digest=expected_digest if stage else None)
         if imported:
             schedule_export(background_tasks, operation="bio_paper_import")
-        return {**summary(package), "imported": imported, "existing": existing, "duplicate_questions": duplicates}
+        result = {**summary(package), "imported": imported, "existing": existing, "duplicate_questions": duplicates}
+        if stage or positions is not None:
+            result["selected_positions"] = sorted(_selection(positions, len(package.questions)))
+            if source_id != package.paper["id"]:
+                result["original_id"] = source_id
+        return result
 
     def paper_metrics(papers, db, item_type, item_difficulty, visual, topic_path, topic_role, *, whole):
         """Count each matching question once even if several of its topics match."""
@@ -525,12 +664,13 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
             raise HTTPException(422, "请选择早于或等于结束年份的起始年份。")
         if len(title) > 200:
             raise HTTPException(422, "请输入 200 字以内的卷名。")
-        newest = (BioSourcePaper.year.is_(None), BioSourcePaper.year.desc())
+        Catalog = paper_catalog(db)
+        newest = (Catalog.year.is_(None), Catalog.year.desc())
         ordering = {
             "year_desc": newest,
-            "year_asc": (BioSourcePaper.year.is_(None), BioSourcePaper.year.asc()),
-            "title_asc": (BioSourcePaper.title.collate("NOCASE"), *newest),
-            "count_desc": (BioSourcePaper.expected_count.desc(), *newest),
+            "year_asc": (Catalog.year.is_(None), Catalog.year.asc()),
+            "title_asc": (Catalog.title.collate("NOCASE"), *newest),
+            "count_desc": (Catalog.expected_count.desc(), *newest),
         }
         difficulty_sort = sort in ("difficulty_desc", "difficulty_asc")
         if difficulty_sort:
@@ -547,34 +687,34 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
         if not 0 <= low <= high <= 1:
             raise HTTPException(422, "难度系数范围为 0 至 1，起点应小于等于终点。")
         # Choices always span the archive, including years outside the current result.
-        archive = db.query(BioSourcePaper.year, BioSourcePaper.source,
-                           BioSourcePaper.source_category, BioSourcePaper.institution).all()
+        archive = db.query(Catalog.year, Catalog.source,
+                           Catalog.source_category, Catalog.institution).all()
         count = db.query(func.count(BioQuestionOrigin.question_id)).filter(
-            BioQuestionOrigin.paper_id == BioSourcePaper.id).correlate(BioSourcePaper).scalar_subquery()
-        query = db.query(BioSourcePaper, count)
-        query = filter_source_labels(query, BioSourcePaper.source, bio_source, bio_exclude_source)
+            BioQuestionOrigin.paper_id == Catalog.id).correlate(Catalog).scalar_subquery()
+        query = db.query(Catalog, count)
+        query = filter_source_labels(query, Catalog.source, bio_source, bio_exclude_source, paper_model=Catalog)
         if unknown_year:
-            query = query.filter(BioSourcePaper.year.is_(None))
+            query = query.filter(Catalog.year.is_(None))
         if year is not None:
-            query = query.filter(BioSourcePaper.year == year)
+            query = query.filter(Catalog.year == year)
         if year_from is not None:
-            query = query.filter(BioSourcePaper.year >= year_from)
+            query = query.filter(Catalog.year >= year_from)
         if year_to is not None:
-            query = query.filter(BioSourcePaper.year <= year_to)
+            query = query.filter(Catalog.year <= year_to)
         if title.strip():
-            compact = func.replace(func.replace(BioSourcePaper.title, " ", ""), "　", "")
+            compact = func.replace(func.replace(Catalog.title, " ", ""), "　", "")
             for word in dict.fromkeys(title.split()):
                 query = query.filter(compact.contains(word, autoescape=True))
         if source:
             name, label_year = source_and_year(source)
             if name and (source_exact or name == LEAGUE_SOURCE):
-                query = query.filter(BioSourcePaper.source == name)
+                query = query.filter(Catalog.source == name)
             elif name:
-                query = query.filter(BioSourcePaper.source.contains(name, autoescape=True))
+                query = query.filter(Catalog.source.contains(name, autoescape=True))
             if label_year is not None:
-                query = query.filter(BioSourcePaper.year == label_year)
+                query = query.filter(Catalog.year == label_year)
         papers = [{**paper.to_dict(), "expected_count": paper.expected_count, "question_count": total}
-                  for paper, total in query.order_by(*ordering[sort], BioSourcePaper.title, BioSourcePaper.id)]
+                  for paper, total in query.order_by(*ordering[sort], Catalog.title, Catalog.id)]
         if (metrics or item_type or item_difficulty or visual is not None or topic_path or topic_role
                 or paper_kind or paper_level or bounded or difficulty_sort):
             paper_metrics(papers, db, item_type, item_difficulty, visual, topic_path, topic_role,
@@ -603,8 +743,22 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
         paper = get_source_paper(db, paper_id)
         rows = db.query(Question).join(BioQuestionOrigin).filter(BioQuestionOrigin.paper_id == paper.id).order_by(
             BioQuestionOrigin.position).all()
-        return {"paper": {**paper.to_dict(), "instructions": paper.instructions},
+        intro = paper.instructions or ""
+        refs = {key: f"/api/bio/papers/{paper.id}/intro/{key}.png" for key in image_ids(intro)}
+        return {"paper": {**paper.to_dict(), "instructions": replace_images(intro, refs)},
                 "expected_count": paper.expected_count, "questions": [q.to_dict() for q in rows]}
+
+    @router.get("/papers/{paper_id}/intro/{aid}.png")
+    def intro_image(paper_id: str, aid: str, db: Session = Depends(get_db)):
+        # Intro-only figures live in the immutable archive, outside question uploads.
+        paper = get_source_paper(db, paper_id)
+        if aid not in image_ids(paper.instructions or ""):
+            raise HTTPException(404, "请核对卷首插图编号。")
+        package = read_paper_package(zlib.decompress(paper.package), validate=False, decode_images=False)
+        package.data["assets"] = {aid: package.data["assets"][aid]}
+        image = decode_package_images(package).images[aid]
+        return Response(image.data, media_type=image.media_type,
+                        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-cache"})
 
     @router.get("/papers/{paper_id}/groups/{group_id}")
     def source_group(paper_id: str, group_id: str, db: Session = Depends(get_db)):

@@ -2562,9 +2562,11 @@
     };
 
     function preparePaperEditor(sheet) {
-        // Reserve the preview's real figure layout before the first scroll.
-        // The shared helper limits eager loads to 20 local image sources.
-        window.prepareQuestionPageImages?.(sheet);
+        // The editor is one continuous sheet. Load every local figure now so
+        // scrolling to later questions won't change the document height.
+        for (const image of sheet.querySelectorAll('img[loading="lazy"][src^="/static/uploads/"]')) {
+            image.loading = 'eager';
+        }
         prepareEditableParagraphs(sheet);
         if (sheet && typeof renderMathInElement === 'function') {
             try {

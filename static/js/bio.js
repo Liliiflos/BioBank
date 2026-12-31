@@ -1241,46 +1241,6 @@
         refreshEditorTopicPicker();
     }
 
-    function renderImportPreview(data) {
-        const preview = byId('bioImportPreview');
-        const paper = data.paper;
-        const list = node('ul', '', 'bio-question-index');
-        for (const question of data.questions) {
-            const part = question.section ? `${question.section} · ` : '';
-            const visual = question.has_visual ? ' · 图表题' : '';
-            const group = question.group_title ? ` · ${question.group_title}` : '';
-            const rating = question.difficulty_estimate;
-            const difficulty = rating ? ' · ' + difficultyText(rating) : '';
-            list.append(node('li', `${part}原题号 ${question.number} · ${getTypeText(question.question_type)}${visual}${group}${difficulty}`));
-        }
-        const groupCount = data.group_count ? ` · ${data.group_count} 个题组` : '';
-        const sourceName = paper.source_category ? BioSources.label(paper) : '';
-        const origin = sourceName && sourceName !== paper.source ? sourceName+' · '+paper.source : paper.source;
-        preview.replaceChildren(node('h2', paper.title), node('p', `${origin} · ${yearLabel(paper.year)} · ${data.question_count} 道题${groupCount}`), list);
-        preview.hidden = false;
-    }
-
-    // A preview belongs to one immutable File. A changed file must pass a fresh server check.
-    function resolveImportRows(entries) {
-        const groups = new Map();
-        for (const entry of entries) {
-            entry.state = entry.phase;
-            if (!['ready', 'added', 'existing'].includes(entry.phase)) continue;
-            const id = entry.data.paper.id;
-            if (!groups.has(id)) groups.set(id, []);
-            groups.get(id).push(entry);
-        }
-        for (const group of groups.values()) {
-            const archived = group.find(row => row.phase !== 'ready');
-            const versions = new Set(group.map(row => row.digest));
-            for (const entry of group) {
-                if (entry.phase !== 'ready') continue;
-                if (archived ? archived.digest !== entry.digest : versions.size > 1) entry.state = 'conflict';
-                else if (entry !== (archived || group[0])) entry.state = 'duplicate';
-            }
-        }
-    }
-
     function mountShareDrop() {
         const drop = byId('libraryImportDrop');
         const input = byId('libraryImportFile');
@@ -1301,309 +1261,482 @@
     document.addEventListener('DOMContentLoaded', mountShareDrop, {once:true});
 
     function mountImport() {
-        const form = byId('bioImportForm');
-        const input = byId('bioImportFile');
-        const drop = input.closest('label');
-        const queue = byId('bioImportQueue');
-        const list = byId('bioImportRows');
-        const status = byId('bioImportStatus');
-        const progress = byId('bioImportProgress');
-        const preview = byId('bioPreviewBtn');
-        const confirm = byId('bioCommitBtn');
-        const clear = byId('bioImportClear');
-        const all = byId('bioImportAll');
-        const unselect = byId('bioImportUnselect');
-        const removeChecked = byId('bioImportRemove');
-        const pause = byId('bioImportPause');
-        const detail = byId('bioImportPreview');
-        const names = {
-            queued: '待预检', invalid: '检查文件', checking: '预检中', ready: '预检通过',
-            duplicate: '批内重复', conflict: '版本冲突', error: '待重试',
-            saving: '导入中', added: '已导入', existing: '已收录',
-        };
+        const get = name => byId('bioImport' + name);
+        const form = get('Form'), input = get('File'), drop = input.closest('label');
+        const list = get('Rows'), detail = get('Preview'), status = get('Status');
+        const all = get('All'), clear = get('Clear'), unselect = get('Unselect'), removeChecked = get('Remove');
+        const pause = get('Pause'), confirm = byId('bioCommitBtn'), retry = get('Retry');
+        const indicator = get('Indicator'), progress = get('Progress');
+        const search = get('Search'), filter = get('Filter');
+        const names = {queued:'排队中', checking:'读取中', invalid:'检查文件', error:'待重试',
+            ready:'可加入', saving:'写入中', duplicate:'批内重复', conflict:'版本冲突',
+            added:'已加入', existing:'已收录'};
         const entries = [];
-        let selected = null;
-        let shownData = null;
-        let busy = false;
-        let paused = false;
-        const needsCheck = item => item.phase === 'queued' || item.phase === 'error';
-        const selectedReady = item => item.state === 'ready' && item.checked;
-        const complete = item => item.phase === 'added' || item.phase === 'existing';
+        const saved = e => e.phase === 'added' || e.phase === 'existing';
+        const issue = e => ['error','invalid','conflict'].includes(e.state);
+        const eligible = e => e.state === 'ready';
+        const chosen = e => eligible(e) && e.picked.size;
+        let selected, rendered, job, lastRun, totalBytes = 0;
+        const sizeText = bytes => bytes >= 1073741824 ? (bytes / 1073741824).toFixed(2) + ' GiB' :
+            bytes >= 1048576 ? (bytes / 1048576).toFixed(2) + ' MiB' : Math.ceil(bytes / 1024) + ' KiB';
 
-        function renderDetail() {
-            if (!selected?.data) selected = entries.find(row => row.data);
-            if (shownData === selected?.data) return;
-            shownData = selected?.data;
-            detail.hidden = !shownData;
-            form.parentElement.classList.toggle('has-preview', Boolean(shownData));
-            detail.replaceChildren();
-            if (shownData) {
-                renderImportPreview(shownData);
-                if (complete(selected)) {
-                    const id = shownData.paper.id;
-                    const open = button('查看原卷', () => openArchive(id));
-                    open.className = 'bio-import-open';
-                    detail.insertBefore(open, detail.querySelector('ul'));
-                }
+        function discard(items) {
+            const tokens = items.map(e=>e.token).filter(Boolean);
+            if (tokens.length) fetch('/api/bio/import/discard', {method:'POST', keepalive:true,
+                headers:{'Content-Type':'application/json'}, body:JSON.stringify({tokens})}).catch(()=>{});
+            for (const e of items) e.token = null;
+        }
+        window.addEventListener?.('pagehide', () => discard(entries));
+
+        // Identity is the server digest, independent of file name and network completion order.
+        function classify() {
+            const byId = new Map(), seen = new Map();
+            for (const e of entries) {
+                e.state = e.phase;
+                if (!e.data || e.phase === 'error') continue;
+                if (!byId.has(e.identity)) byId.set(e.identity, new Set());
+                byId.get(e.identity).add(e.digest);
+                const key=e.identity+'|'+e.digest;
+                if (!seen.has(key) || saved(e)) seen.set(key, e);
+            }
+            for (const e of entries) {
+                if (!e.data || e.phase === 'error') continue;
+                e.editions = byId.get(e.identity).size > 1;
+                if (e.phase !== 'ready') continue;
+                if (seen.get(e.identity+'|'+e.digest) !== e) e.state = 'duplicate';
+                else if (e.editions && !e.data.staged) e.state = 'conflict';
             }
         }
-
-        function describe(entry) {
-            if (entry.error) return entry.error;
-            if (!entry.data) return (entry.file.size / 1048576).toFixed(2) + ' MiB';
-            const {paper, question_count: count, imported, existing, duplicate_questions: duplicates} = entry.data;
-            const facts = [paper.title, yearLabel(paper.year), count + ' 题'];
-            if (entry.state === 'conflict') facts.push('同一试卷 ID 有多个版本，请保留一份');
-            if (entry.state === 'duplicate') facts.push('本批相同内容合并处理');
-            if (entry.state === 'added') facts.push('新增 ' + imported + ' 题');
-            if (existing) facts.push('已有 ' + existing + ' 题');
-            if (duplicates) facts.push('疑似重复 ' + duplicates + ' 题');
+        function choose(e, yes) {
+            e.version++;
+            e.picked.clear();
+            if (yes) e.data.questions.forEach((_,i) => {
+                if (!e.archived.has(i+1)) e.picked.add(i+1);
+            });
+        }
+        function describe(e) {
+            if (e.error) return e.error;
+            if (!e.data) return sizeText(e.file.size);
+            const facts = [e.file.name];
+            if (e.state === 'conflict') facts.push('同一试卷 ID 有多个版本，请保留一份');
+            if (e.editions && e.data.staged) facts.push('同卷异版，分别保留');
+            if (e.archived.size && !saved(e)) facts.push('已收录 ' + e.archived.size + ' 题');
+            if (e.duplicates) facts.push('疑似重复 ' + e.duplicates + ' 题');
             return facts.join(' · ');
         }
-
-        function sync() {
-            resolveImportRows(entries);
-            renderDetail();
-            const ready = entries.filter(item => item.state === 'ready');
-            const checked = ready.filter(selectedReady);
-            const todo = entries.filter(needsCheck);
-            input.disabled = busy;
-            clear.disabled = busy || !entries.length;
-            preview.disabled = busy || !todo.length;
-            preview.textContent = todo.length && todo.every(item => item.phase === 'error') ? '重新预检' : '预检';
-            confirm.disabled = busy || !checked.length;
-            confirm.textContent = checked.length ? `确认导入（${checked.length} 份）` : '确认导入';
-            queue.hidden = entries.length === 0;
-            form.classList.toggle('has-files', !queue.hidden);
-            byId('studyUploadTitle').textContent = queue.hidden ? '选择或拖入 JSON 试卷文件' : '继续添加试卷';
-            const fileInfo = byId('studyUploadInfo');
-            if (fileInfo) {
-                fileInfo.hidden = queue.hidden;
-                fileInfo.textContent = queue.hidden ? '' : (entries.reduce((size,row) => size + row.file.size, 0) / 1048576).toFixed(2) + ' MiB';
+        function matches(e, query, kind) {
+            if (query && !e.search.includes(query)) return false;
+            if (!kind) return true;
+            if (kind === 'issue') return issue(e);
+            if (kind === 'selected') return Boolean(chosen(e));
+            if (kind === 'archived') return saved(e);
+            return e.state === kind;
+        }
+        function showDetail(e) {
+            selected = e;
+            sync();
+            if (detail.getBoundingClientRect().top > window.innerHeight * .75) detail.scrollIntoView({block:'start'});
+        }
+        // The short text may end in the middle of a Markdown table or an
+        // emphasis marker. Keep the source untouched and render only plain text.
+        function excerpt(raw) {
+            const text=String(raw).replace(/(?:^|\s)#{1,6}\s+/g,' ')
+                .replace(/\|[^\|]{0,70}\|.{0,70}?\|\s*:?-{2,}.*/,' 〔表格〕')
+                .replace(/\*\*|__|`/g,'').replace(/\*([A-Za-z][^*]{0,90})\*/g,'$1')
+                .replace(/(^|\s)\*([A-Za-z])/g,'$1$2').trim();
+            return text+(raw.length>=180?'…':'');
+        }
+        function renderDetail(locked) {
+            if (!selected) selected = entries.find(e=>e.data && !e.ui.row.hidden);
+            const e = selected;
+            if (!e?.data) {
+                if (rendered) detail.replaceChildren();
+                rendered = null;
+                detail.hidden = true;
+                form.parentElement.classList.remove('has-preview');
+                return;
             }
-            byId('bioImportCount').textContent = `共 ${entries.length} 份文件`;
-            all.disabled = busy || !ready.length;
-            all.checked = ready.length > 0 && checked.length === ready.length;
-            all.indeterminate = checked.length > 0 && checked.length < ready.length;
-            unselect.hidden = removeChecked.hidden = !checked.length;
-            unselect.disabled = removeChecked.disabled = busy;
-            removeChecked.textContent = '移出所选（'+checked.length+'）';
-            progress.hidden = pause.hidden = !busy;
-            pause.disabled = paused;
-            pause.textContent = paused ? '等待当前任务完成' : '暂停';
-            for (const entry of entries) {
-                const {row, box, show, subtitle, tag, remove, retry} = entry.ui;
-                row.classList.toggle('is-current', entry === selected);
-                box.disabled = busy || entry.state !== 'ready';
-                box.checked = entry.state === 'ready' && entry.checked;
-                show.disabled = !entry.data;
-                show.setAttribute('aria-pressed', String(entry === selected));
-                remove.disabled = busy;
-                retry.hidden = entry.phase !== 'error';
-                retry.disabled = busy;
-                if (row.dataset.state !== entry.state) {
-                    row.dataset.state = entry.state;
-                    tag.textContent = names[entry.state];
-                    subtitle.textContent = describe(entry);
+            const disabled = locked || !eligible(e) || !e.data.staged;
+            if (rendered?.data !== e.data || rendered.state !== e.state || rendered.archived !== e.archived.size) {
+                detail.hidden = false;
+                form.parentElement.classList.add('has-preview');
+                const {paper, questions, group_count:groups} = e.data;
+                const source = paper.source_category ? BioSources.label(paper) : '';
+                const facts = [source, source!==paper.source && paper.source, yearLabel(paper.year),
+                    questions.length+' 题', groups && groups+' 个题组'].filter(Boolean);
+                const head=node('div','','bio-detail-head');
+                const back=button('返回列表',()=>form.scrollIntoView({block:'start'}));
+                back.className='md-text bio-back';
+                head.append(node('h2',paper.title),back);
+                const tools=node('div','','bio-pick-tools');
+                const count=node('strong');
+                tools.append(count);
+                const pickAll=button('全选本卷',()=>{ choose(e,true); sync(); });
+                const pickNone=button('取消选择',()=>{ choose(e,false); sync(); });
+                pickAll.className=pickNone.className='md-text';
+                if (eligible(e) && e.data.staged) tools.append(pickAll,pickNone);
+                if (e.archived.size && e.archiveId) {
+                    const open=button('查看原卷',()=>openArchive(e.archiveId));
+                    open.className='md-tonal';
+                    tools.append(open);
+                }
+                const index=node('ol','','bio-question-index'), boxes=[];
+                questions.forEach((q,i)=>{
+                    const position=i+1, present=e.archived.has(position);
+                    const item=node('li'), label=node('label'), box=node('input');
+                    box.type='checkbox';
+                    box.setAttribute('aria-label','第 '+q.number+' 题');
+                    box.onchange=()=>{
+                        if (box.checked) e.picked.add(position);
+                        else e.picked.delete(position);
+                        sync(e);
+                    };
+                    const meta=[q.section,'第 '+q.number+' 题',getTypeText(q.question_type),
+                        q.difficulty_estimate && getEstimatedDifficultyText(q.difficulty_estimate.level),
+                        q.has_visual && '图表题',q.group_title].filter(Boolean);
+                    const body=node('span');
+                    body.append(node('b',meta.join(' · ')));
+                    if (q.excerpt) body.append(node('span',excerpt(q.excerpt)));
+                    if (present && !saved(e)) body.append(node('small','已收录'));
+                    label.append(box,body);
+                    if(saved(e))box.hidden=true;
+                    item.append(label);
+                    index.append(item);
+                    boxes.push(box);
+                });
+                detail.replaceChildren(head,node('p',facts.join(' · ')),tools,index);
+                rendered={data:e.data,state:e.state,archived:e.archived.size,count,boxes,pickAll,pickNone};
+            }
+            if (rendered.version === e.version && rendered.disabled === disabled) return;
+            rendered.version=e.version;
+            rendered.disabled=disabled;
+            const size=e.picked.size, available=e.data.questions.length-e.archived.size;
+            rendered.pickAll.disabled=disabled || size===available;
+            rendered.pickNone.disabled=disabled || !size;
+            rendered.count.textContent=eligible(e) ? (e.data.staged?'已选 '+size+' / '+available+' 题':'当前服务支持整卷导入') : names[e.state];
+            rendered.boxes.forEach((box,i)=>{
+                box.disabled=disabled || e.archived.has(i+1);
+                box.checked=e.archived.has(i+1) || (e.picked.has(i+1) && !['duplicate','conflict'].includes(e.state));
+            });
+        }
+        function paintRow(e,locked) {
+            const {row,box,show,title,subtitle,tag,remove,again}=e.ui;
+            const key=[e.state,e.picked.size,e.archived.size,e.editions,e===selected,locked,!!job,e.error].join('|');
+            if(e.lastPaint===key)return;
+            e.lastPaint=key;
+            row.dataset.state=e.state;
+            box.hidden=saved(e);
+            row.classList.toggle('is-current',e===selected);
+            box.disabled=locked || !eligible(e);
+            box.checked=!!chosen(e) && e.picked.size===e.data.question_count-e.archived.size;
+            box.indeterminate=!!chosen(e) && !box.checked;
+            show.disabled=!e.data;
+            show.setAttribute('aria-pressed',String(e===selected));
+            remove.disabled=!!job;
+            again.hidden=e.phase!=='error';
+            again.disabled=!!job;
+            title.textContent=e.data?.paper.title || e.file.name;
+            subtitle.textContent=describe(e);
+            tag.textContent=eligible(e) ? e.picked.size+' / '+(e.data.question_count-e.archived.size)+' 题' : saved(e) ? names[e.state]+' '+e.archived.size+' 题' : names[e.state];
+        }
+        function meter(task) {
+            indicator.hidden=!task;
+            if(!task)return;
+            const {done,batch,commit,paused}=task;
+            const total=batch.length, ratio=done/total;
+            const phase=done===total ? (commit?'写入完成':'读取完成') : paused?'已暂停':commit?'正在写入':'正在读取';
+            indicator.dataset.mode=done===total?'done':paused?'paused':'running';
+            get('Stage').textContent=phase;
+            get('Done').textContent=done+' / '+total+' 份';
+            get('Percent').textContent=Math.floor(100*ratio)+'%';
+            progress.style.setProperty('--loaded',ratio*100+'%');
+            progress.setAttribute('aria-valuenow',done);
+            progress.setAttribute('aria-valuemax',total);
+            progress.setAttribute('aria-valuetext',phase+' '+done+' / '+total+' 份');
+        }
+        function sync(changed) {
+            if(changed)changed.version++;
+            classify();
+            const visible=!!entries.length, locked=!!job?.commit;
+            const ready = entries.filter(eligible), checked=ready.filter(chosen);
+            const total=checked.reduce((n,e)=>n+e.picked.size,0);
+            const errors=entries.filter(e=>e.phase==='error').length, queued=entries.filter(e=>e.phase==='queued').length;
+            const paused=job?.paused && !job.pending;
+            form.dataset.running=job&&!paused?'true':'false';
+            input.disabled=locked;
+            clear.hidden=!visible;
+            clear.disabled=!visible || !!job;
+            confirm.hidden=!!job || !ready.length;
+            confirm.disabled=!!job || !checked.length;
+            confirm.textContent=total?'加入题库（'+total+' 题）':'加入题库';
+            get('Queue').hidden=!visible;
+            form.classList.toggle('has-files',visible);
+            byId('studyUploadTitle').textContent=visible?'继续添加试卷':'选择或拖入 JSON 试卷文件';
+            const info=byId('studyUploadInfo');
+            info.hidden=!visible;
+            info.textContent=visible?sizeText(totalBytes):'';
+            get('Find').hidden=entries.length<5 && !search.value && !filter.value;
+
+            unselect.disabled=locked;
+            removeChecked.disabled=!!job;
+            pause.hidden=!job;
+            pause.disabled=!!job?.paused && !paused;
+            pause.textContent=paused?(locked?'继续写入':'继续读取'):job?.paused?'正在暂停':'暂停';
+            get('Stop').hidden=!paused;
+            retry.hidden=!!job || !(errors+queued);
+            retry.textContent=(queued?'继续读取':'重试')+'（'+(errors+queued)+'）';
+            const query=search.value.trim().toLowerCase();
+            let shown=0;
+            for(const e of entries){
+                const visible=matches(e,query,filter.value);
+                if(e.ui.row.hidden===visible)e.ui.row.hidden=!visible;
+                if(visible)shown++;
+            }
+            get('Count').textContent=(query || filter.value ? shown+' / ':'共 ')+entries.length+' 份文件';
+            get('Empty').hidden=!!shown;
+            const scope=ready.filter(e=>!e.ui.row.hidden);
+            all.disabled=locked || !scope.length;
+            all.checked=scope.length>0 && scope.every(e=>e.picked.size===e.data.question_count-e.archived.size);
+            all.indeterminate=scope.some(chosen) && !all.checked;
+            unselect.hidden=removeChecked.hidden=!scope.some(chosen);
+            removeChecked.textContent='移出所选（'+scope.filter(chosen).length+'）';
+            if(selected?.ui.row.hidden)selected=null;
+            renderDetail(locked);
+            for(const e of entries)paintRow(e,locked);
+            meter(job || lastRun);
+            const report=[];
+            const sum=key=>entries.reduce((n,e)=>n+(e[key]||0),0);
+            const count=pred=>entries.filter(pred).length;
+            if(locked)report.push('本批 '+job.batch.length+' 份，共 '+job.questionCount+' 题');
+            else if(ready.length)report.push('已选 '+checked.length+' 份，共 '+total+' 题');
+            if(sum('imported'))report.push('新增 '+sum('imported')+' 题');
+            const existing=count(e=>e.phase==='existing'), duplicates=count(e=>e.state==='duplicate'), issues=count(issue);
+            if(existing)report.push('已收录 '+existing+' 份');
+            if(duplicates)report.push('批内重复 '+duplicates+' 份');
+            if(!job && queued)report.push(queued+' 份待读取');
+            if(issues)report.push(issues+' 份待处理');
+            if(sum('duplicates'))report.push('疑似重复 '+sum('duplicates')+' 题');
+            status.textContent=report.join(' · ');
+        }
+        function removeRows(items) {
+            if(job)return;
+            const set=new Set(items);
+            if(set.has(selected))selected=null;
+            discard(items);
+            for(let i=entries.length-1;i>=0;i--){
+                const e=entries[i];
+                if(set.has(e)){
+                    totalBytes-=e.file.size;
+                    e.ui.row.remove();
+                    entries.splice(i,1);
                 }
             }
-            if (busy) return;
-            const summary = [];
-            const sum = (items, key) => items.reduce((total, row) => total + (row.data?.[key] || 0), 0);
-            const count = state => entries.filter(item => item.state === state).length;
-            const issues = count('error') + count('invalid') + count('conflict');
-            if (paused) summary.push('已暂停');
-            if (count('queued')) summary.push(`${count('queued')} 份待预检`);
-            if (ready.length) summary.push(`预检通过 ${ready.length} 份，已选 ${checked.length} 份（${sum(checked, 'question_count')} 题）`);
-            if (count('added')) summary.push(`已导入 ${count('added')} 份，新增 ${sum(entries, 'imported')} 题`);
-            if (count('existing')) summary.push(`已收录 ${count('existing')} 份`);
-            if (count('duplicate')) summary.push(`批内重复 ${count('duplicate')} 份`);
-            if (issues) summary.push(`${issues} 份待处理`);
-            const duplicates = sum(entries, 'duplicate_questions');
-            if (duplicates) summary.push(`疑似重复 ${duplicates} 题`);
-            status.textContent = summary.join(' · ');
-        }
-
-        function addFile(file) {
-            const budget = window.MathBankLimits?.bio_package_bytes;
-            const error = !/\.json$/i.test(file.name) ? '请选择 JSON 试卷文件。'
-                : budget && file.size > budget ? `本机单份试卷的处理上限为 ${budget / 1048576} MiB。`
-                : !file.size ? '文件为空，请重新选择。' : '';
-            const entry = {file, phase: error ? 'invalid' : 'queued', checked: true, error};
-            const row = node('li');
-            const box = node('input');
-            box.type = 'checkbox';
-            box.setAttribute('aria-label', '导入 ' + file.name);
-            box.onchange = () => { entry.checked = box.checked; sync(); };
-            const show = button('', () => {
-                selected = entry;
-                sync();
-                if (detail.getBoundingClientRect().top > window.innerHeight * .75) detail.scrollIntoView({block:'start'});
-            });
-            show.className = 'bio-import-name';
-            show.title = '查看预览 · ' + file.name;
-            show.setAttribute('aria-controls', detail.id);
-            const subtitle = node('small');
-            show.append(node('strong', file.name), subtitle);
-            const tag = node('span', '', 'bio-import-tag');
-            const remove = button('移除', () => {
-                if (busy) return;
-                entries.splice(entries.indexOf(entry), 1);
-                row.remove();
-                if (entry === selected) selected = null;
-                paused = false;
-                sync();
-            });
-            remove.className = 'bio-import-link';
-            remove.setAttribute('aria-label', '移除 ' + file.name);
-            const retry = button('重试', () => run(false, entry));
-            retry.className = 'bio-import-link';
-            retry.setAttribute('aria-label', '重新预检 ' + file.name);
-            const tools = node('div', '', 'bio-import-tools');
-            tools.append(retry, remove);
-            row.append(box, show, tag, tools);
-            entry.ui = {row, box, show, subtitle, tag, remove, retry};
-            entries.push(entry);
-            list.append(row);
-        }
-
-        function append(files) {
-            if (busy || !files.length) return;
-            paused = false;
-            Array.from(files).forEach(addFile);
-            input.value = '';  // The same path may be selected again after a correction.
+            if(!entries.length){search.value='';filter.value='';}
+            lastRun=null;
             sync();
         }
+        function addFile(file) {
+            const budget=window.MathBankLimits?.bio_package_bytes;
+            const error=!/\.json$/i.test(file.name)?'请选择 JSON 试卷文件。':
+                budget && file.size>budget?'本机单份试卷的处理上限为 '+sizeText(budget)+'。':
+                !file.size?'文件为空，请重新选择。':'';
+            const e={file,phase:error?'invalid':'queued',error,search:file.name.toLowerCase(),
+                picked:new Set(),archived:new Set(),version:0,imported:0,duplicates:0};
+            const row=node('li'), box=node('input');
+            box.type='checkbox';
+            box.setAttribute('aria-label','选择 '+file.name);
+            box.onchange=()=>{choose(e,box.checked);sync(e);};
+            const show=button('',()=>showDetail(e));
+            show.className='bio-import-name';
+            show.title='浏览题目 · '+file.name;
+            show.setAttribute('aria-controls',detail.id);
+            const title=node('strong'), subtitle=node('small');
+            show.append(title,subtitle);
+            const tag=node('span','','bio-import-tag');
+            const remove=button('',()=>removeRows([e]));
+            remove.append(icon('xmark'));
+            remove.className='bio-import-link';
+            remove.title='移除 '+file.name;
+            remove.setAttribute('aria-label',remove.title);
+            const again=button('重试',()=>run(false,[e]));
+            again.className='bio-import-link';
+            again.setAttribute('aria-label','重试 '+file.name);
+            const tools=node('div','','bio-import-tools');
+            tools.append(again,remove);
+            row.append(box,show,tag,tools);
+            e.ui={row,box,show,title,subtitle,tag,remove,again};
+            entries.push(e);
+            totalBytes+=file.size;
+            list.append(row);
+            return e;
+        }
 
-        async function processFile(entry, commit) {
-            const controller = new AbortController();
-            const extra = Math.min(30 * 60000, Math.ceil(entry.file.size / 1048576) * 3000);
-            const timeout = setTimeout(() => controller.abort(), window.MathBankTimeouts.UPLOAD_MS + extra);
-            const submit = token => {
-                const body = new FormData();
-                if (token) body.append('preview_token', token);
-                else body.append('file', entry.file);
-                if (commit) body.append('expected_digest', entry.digest);
-                else body.append('keep_preview', 'true');
-                return getJson(commit ? '/api/bio/import' : '/api/bio/import/preview',
-                    {method:'POST', body, signal:controller.signal});
+        async function processFile(e,commit) {
+            const timeoutMs=window.MathBankTimeouts.UPLOAD_MS+Math.min(1800000,Math.ceil(e.file.size/1048576)*3000);
+            const controller=new AbortController();
+            const timeout=setTimeout(()=>controller.abort(),timeoutMs);
+            const positions=commit?[...e.picked].sort((a,b)=>a-b):[];
+            const submit=token=>{
+                const body=new FormData();
+                if(token)body.append('preview_token',token);
+                else body.append('file',e.file);
+                body.append('stage','true');
+                if(commit) {
+                    body.append('expected_digest',e.digest);
+                    if(positions.length!==e.data.question_count)body.append('positions',JSON.stringify(positions));
+                } else {
+                    body.append('keep_preview','true');
+                }
+                return getJson(commit?'/api/bio/import':'/api/bio/import/preview',
+                    {method:'POST',body,signal:controller.signal});
             };
             try {
-                const token = commit && entry.data?.preview_token;
+                const token=commit && e.token;
                 let result;
-                try {
-                    result = await submit(token);
-                } catch (error) {
-                    // Only an explicit cache miss can be retried automatically.
-                    // The original file is checked against its preview digest.
-                    if (!token || error.status !== 410) throw error;
-                    result = await submit();
+                try {result=await submit(token);}
+                catch(error){
+                    if(!token || error.status!==410)throw error;
+                    result=await submit();
                 }
-                if (!result?.paper?.id || !Array.isArray(result.questions) ||
-                    (commit ? !Number.isInteger(result.imported) : !/^[a-f0-9]{64}$/.test(result.package_digest))) {
-                    throw new Error('请刷新页面并重新预检，确认本机题库服务已更新。');
+                if(!result?.paper?.id || !Array.isArray(result.questions) ||
+                   (commit ? !Number.isInteger(result.imported) : !/^[a-f0-9]{64}$/.test(result.package_digest))) {
+                    throw new Error('请刷新页面，核对题库服务版本。');
                 }
-                if (commit) {
-                    entry.phase = result.imported ? 'added' : 'existing';
-                } else {
-                    entry.digest = result.package_digest;
-                    entry.phase = 'ready';
+                if(commit){
+                    e.token=null;
+                    e.archiveId=result.paper.id;
+                    e.imported+=result.imported;
+                    e.duplicates+=result.duplicate_questions||0;
+                    for(const position of result.selected_positions || positions) {
+                        e.archived.add(position);
+                        e.picked.delete(position);
+                    }
+                }else{
+                    const same=e.digest===result.package_digest;
+                    e.identity=result.original_id || result.paper.id;
+                    e.token=result.preview_token;
+                    e.digest=result.package_digest;
+                    e.data=result;
+                    e.search=(e.file.name+' '+result.paper.title).toLowerCase();
+                    e.archived=new Set(result.existing_positions||[]);
+                    if(e.archived.size)e.archiveId=result.paper.id;
+                    if(same)e.archived.forEach(i=>e.picked.delete(i));
+                    else choose(e,e.defaultSelection!==false);
                 }
-                entry.data = result;
-            } catch (error) {
-                entry.phase = 'error';
-                entry.error = error.name === 'AbortError' ? '处理超时，请重新预检后重试。'
-                    : error instanceof TypeError ? '请检查本机连接和源文件，再重新预检。' : error.message;
+                e.phase=e.archived.size<e.data.question_count?'ready':e.imported?'added':'existing';
+                if(saved(e) && e.token)discard([e]);
+            } catch(error) {
+                e.phase='error';
+                e.error=error.name==='AbortError'?'处理超时，请重试。':
+                    error instanceof TypeError?'请检查本机连接和源文件，再重试。':error.message;
             } finally {
                 clearTimeout(timeout);
+                e.version++;
             }
         }
-
-        async function run(commit, single) {
-            if (busy) return;
-            const batch = entries.filter(item => (!single || item === single) && (commit ? selectedReady(item) : needsCheck(item)));
-            if (!batch.length) return;
-            busy = true;
-            paused = false;
-            progress.max = batch.length;
-            progress.value = 0;
-            try {
-                // Two small previews can decode in parallel. Large files and
-                // database writes get their own turn to bound memory and I/O.
-                const small = entry => entry && entry.file.size <= 24 * 1048576;
-                let next = 0;
-                while (next < batch.length && !paused) {
-                    const wave = [batch[next++]];
-                    if (!commit && small(wave[0]) && small(batch[next])) wave.push(batch[next++]);
-                    for (const entry of wave) {
-                        entry.phase = commit ? 'saving' : 'checking';
-                        entry.error = '';
-                        if (!commit) entry.data = null;
-                    }
-                    sync();
-                    const range = wave.length === 1 ? next : `${next - 1}–${next}`;
-                    const filenames = wave.map(entry => entry.file.name).join('、');
-                    status.textContent = `${commit ? '正在导入' : '正在预检'} ${range} / ${batch.length} · ${filenames}`;
-                    await Promise.all(wave.map(async entry => {
-                        await processFile(entry, commit);
-                        progress.value += 1;
-                        if (wave.length > 1) sync();
-                    }));
-                }
-            } finally {
-                busy = false;
-                if (progress.value === batch.length) paused = false;
+        let paintTimer;
+        // Limit the number of DOM passes on batches of small files. Keep the
+        // actual request queue independent of animation frames and tab visibility.
+        function refreshSoon() {
+            if(!paintTimer)paintTimer=setTimeout(()=>{paintTimer=null;sync();},70);
+        }
+        function dispatch() {
+            const task=job;
+            const maxActive=task.commit?2:4;
+            while(!task.paused && task.pending<maxActive && task.next<task.batch.length){
+                const e=task.batch[task.next];
+                const size=e.file.size;
+                if(task.pending && task.bytes+size>150*1048576)break;
+                task.next++;
+                task.bytes+=size;
+                task.pending++;
+                e.phase=task.commit?'saving':'checking';
+                e.error='';
+                processFile(e,task.commit).then(()=>{
+                    task.bytes-=size;
+                    task.pending--;
+                    task.done++;
+                    dispatch();
+                });
+            }
+            if(task.done===task.batch.length){
+                task.paused=false;
+                lastRun={...task,batch:{length:task.done}};
+                job=null;
+                clearTimeout(paintTimer);
+                paintTimer=null;
                 sync();
-                if (commit && batch.some(item => item.phase === 'added')) {
+                if(task.commit && task.batch.some(e=>e.imported)){
                     window.refreshLibraryTransferViews();
-                    if (document.body.dataset.workspace === 'originals') loadPapers();
+                    if(document.body.dataset.workspace==='originals')loadPapers();
                 }
-            }
+            }else if(task.paused && !task.pending)sync();
+            else refreshSoon();
         }
-
-        input.addEventListener('change', () => append(input.files));
-        drop.addEventListener('dragover', event => {
+        function run(commit,batch) {
+            if(job || !batch.length)return;
+            if(!commit)discard(batch.filter(e=>e.token));
+            const questionCount=commit ? batch.reduce((n,e)=>n+e.picked.size,0) : 0;
+            job={commit,batch,questionCount,paused:false,done:0,next:0,pending:0,bytes:0};
+            dispatch();
+            sync();
+        }
+        function append(files) {
+            if(job?.commit || !files.length)return;
+            const batch=Array.from(files,addFile).filter(e=>e.phase==='queued');
+            input.value='';
+            search.value='';
+            filter.value='';
+            if(job) {
+                job.batch.push(...batch);
+                dispatch();
+                sync();
+            }else if(batch.length)run(false,batch);
+            else sync();
+        }
+        input.addEventListener('change',()=>append(input.files));
+        drop.addEventListener('dragover',event=>{
             event.preventDefault();
-            if (!busy) drop.classList.add('is-over');
+            if(!input.disabled)drop.classList.add('is-over');
         });
-        drop.addEventListener('dragleave', () => drop.classList.remove('is-over'));
-        drop.addEventListener('drop', event => {
+        drop.addEventListener('dragleave',()=>drop.classList.remove('is-over'));
+        drop.addEventListener('drop',event=>{
             event.preventDefault();
             drop.classList.remove('is-over');
             append(event.dataTransfer.files);
         });
-        unselect.onclick = () => {
-            if (busy) return;
-            all.checked = false;
-            all.onchange();
-        };
-        removeChecked.onclick = () => {
-            if (busy) return;
-            for (let i=entries.length-1;i>=0;i--) {
-                const item = entries[i];
-                if (!selectedReady(item)) continue;
-                item.ui.row.remove();
-                if (item===selected) selected=null;
-                entries.splice(i,1);
+        all.onchange=()=>{
+            for(const e of entries){
+                if(e.ui.row.hidden)continue;
+                if(eligible(e))choose(e,all.checked);
+                if(e.phase==='queued' || e.phase==='checking')e.defaultSelection=all.checked;
             }
-            paused=false;
             sync();
         };
-        all.onchange = () => {
-            for (const item of entries) if (item.state === 'ready') item.checked = all.checked;
+        unselect.onclick=()=>{all.checked=false;all.onchange();};
+        removeChecked.onclick=()=>removeRows(entries.filter(e=>chosen(e) && !e.ui.row.hidden));
+        clear.onclick=()=>removeRows([...entries]);
+        search.oninput=filter.onchange=()=>sync();
+        pause.onclick=()=>{
+            if(!job)return;
+            job.paused=!job.paused;
+            if(!job.paused)dispatch();
             sync();
         };
-        clear.onclick = () => {
-            if (busy) return;
-            entries.length = 0;
-            list.replaceChildren();
-            selected = null;
-            paused = false;
+        get('Stop').onclick=()=>{
+            if(!job?.paused || job.pending)return;
+            const task=job;
+            job=lastRun=null;
             sync();
+            if(task.commit && task.batch.some(e=>e.imported)){
+                window.refreshLibraryTransferViews();
+                if(document.body.dataset.workspace==='originals')loadPapers();
+            }
         };
-        pause.onclick = () => { paused = true; sync(); };
-        form.addEventListener('submit', event => { event.preventDefault(); run(false); });
-        confirm.addEventListener('click', () => run(true));
+        retry.onclick=()=>run(false,entries.filter(e=>e.phase==='error' || e.phase==='queued'));
+        form.addEventListener('submit',event=>event.preventDefault());
+        confirm.addEventListener('click',()=>run(true,entries.filter(chosen)));
+        sync();
     }
 
     const archiveKey = id => 'source:' + id;

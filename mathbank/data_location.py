@@ -978,6 +978,8 @@ class DataSession:
     def _sync(self):
         while not self._stop.wait(1 if self.live else 4):
             try:
+                if not self.live and blocks.defer_snapshot():
+                    continue
                 self.flush()
             except Exception as exc:
                 self.error="写入题库数据时遇到问题，系统将自动重试。"+str(exc)

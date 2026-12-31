@@ -98,7 +98,8 @@
 
                     const decodedPath = decodeURIComponent(url.pathname);
                     const allowedPrefix = decodedPath.startsWith('/static/uploads/')
-                        || decodedPath.startsWith('/static/test_uploads/');
+                        || decodedPath.startsWith('/static/test_uploads/')
+                        || /^\/api\/bio\/papers\/[a-z0-9_-]{1,96}\/intro\/[a-z0-9_-]{1,96}\.png$/.test(decodedPath);
                     if (!allowedPrefix || decodedPath.split('/').includes('..')) return '';
 
                     // Only passive raster assets may be opened under the app's

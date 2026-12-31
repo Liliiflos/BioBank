@@ -1,11 +1,17 @@
 """Question-facing figure labels and persisted duplicate review candidates."""
 
-from sqlalchemy import case, or_
+import logging
+import sqlite3
+from threading import Lock, Thread, Timer
+from time import monotonic
+
+from sqlalchemy import case, event, or_
 from sqlalchemy.dialects.sqlite import insert
 
 from .asset_lifecycle import ASSET_LIFECYCLE_LOCK
 from .bio_difficulty import LEVEL_IDS, UNRATED
 from .bio_visual import has_visual_material
+from .bio_similarity import BioIndex
 from .database import BioDuplicatePair, BioQuestionProfile, Question
 from .question_duplicate_service import (bio_recall_index, find_indexed_candidates, fingerprint_for_question,
                                          select_visible_question_images, upsert_question_fingerprints)
@@ -110,12 +116,185 @@ def related_pairs(question_id):
     return or_(BioDuplicatePair.left_id == question_id, BioDuplicatePair.right_id == question_id)
 
 
+_INDEX_KEY = 'biobank.import.index'
+_CONNECTION_KEY = 'biobank.import.connection'
+_SNAPSHOT = """SELECT q.id, q.content, p.group_id, g.content FROM questions q
+    LEFT JOIN bio_question_profiles p ON p.question_id=q.id
+    LEFT JOIN bio_question_groups g ON g.id=p.group_id"""
+_cache_lock = Lock()
+_cached = None
+_deadline = 0
+_expiry = None
+_IDLE_SECONDS = 15 * 60
+_warming = None
+
+
+def warm_import_index(engine):
+    """Start one read-only snapshot while the user is still selecting papers."""
+    global _warming
+    engine = engine.engine
+    if engine.dialect.name != 'sqlite' or engine.url.database in (None, '', ':memory:'):
+        return
+    with _cache_lock:
+        if _warming or (_cached and _cached[0] is engine):
+            return
+        _warming = Thread(target=_build_snapshot, args=(engine,), name='BioBank-Index', daemon=True)
+        try:
+            _warming.start()
+        except RuntimeError:
+            _warming = None
+
+
+def _build_snapshot(engine):
+    global _warming
+    try:
+        # Release the SELECT and its connection before doing CPU work.
+        with engine.connect() as conn:
+            raw = conn.connection.driver_connection
+            if raw.in_transaction:
+                return
+            start = _revision(conn)
+            rows = {row[0]: row for row in raw.execute(_SNAPSHOT)}
+            if start != _revision(conn):
+                start = None
+        index = BioIndex(rows.values())
+        _store_index(engine, start, rows, index, warm=True)
+    except Exception:
+        # The synchronous writer will retry using its own locked snapshot.
+        logging.getLogger(__name__).warning('试卷导入将重新读取题目索引', exc_info=True)
+    finally:
+        with _cache_lock:
+            _warming = None
+
+
+def _store_index(engine, revision, rows, index, *, warm=False):
+    global _cached, _deadline, _expiry
+    with _cache_lock:
+        if warm and _cached:
+            return
+        if _expiry is None:
+            timer = Timer(_IDLE_SECONDS, _expire_index)
+            timer.daemon = True
+            timer.start()
+            _expiry = timer
+        _cached = (engine, revision, rows, index)
+        _deadline = monotonic() + _IDLE_SECONDS
+
+
+def _expire_index():
+    """Bound idle memory to one recently used library, even after the last import."""
+    global _cached, _expiry
+    with _cache_lock:
+        wait = _deadline - monotonic()
+        if _cached is None or wait <= 0:
+            _cached = _expiry = None
+            return
+        _expiry = Timer(wait, _expire_index)
+        _expiry.daemon = True
+        _expiry.start()
+
+
+def _publish_index(db):
+    if db.in_nested_transaction():
+        return
+    state = db.info.pop(_INDEX_KEY, None)
+    if not state or 'ready' not in state:
+        return
+    # This callback runs *after* SQLite commits. Cache maintenance errors
+    # must never propagate into the file rollback handler for failed writes.
+    try:
+        raw, revision = state['ready']
+        if not raw.in_transaction and raw.total_changes == revision[1]:
+            _store_index(state['engine'], revision, state['rows'], state['index'])
+    except Exception:
+        logging.getLogger(__name__).warning('下次导入将重新读取题目索引', exc_info=True)
+
+
+def _discard_index(db, transaction):
+    if transaction.parent is None:
+        db.info.pop(_INDEX_KEY, None)
+
+
+def _revision(conn):
+    # data_version only compares reads from the same physical connection.
+    raw = conn.connection.driver_connection
+    return (conn.info.setdefault(_CONNECTION_KEY, object()), raw.total_changes,
+            raw.execute("PRAGMA data_version").fetchone()[0])
+
+
+def begin_import_index(db):
+    """Capture the committed state after BEGIN IMMEDIATE and before inserting rows."""
+    conn = db.connection()
+    raw = conn.connection.driver_connection
+    if not isinstance(raw, sqlite3.Connection) or not raw.in_transaction or db.in_nested_transaction():
+        return
+    if not event.contains(db, 'after_commit', _publish_index):
+        event.listen(db, 'after_commit', _publish_index)
+        event.listen(db, 'after_transaction_end', _discard_index)
+    db.info[_INDEX_KEY] = dict(engine=conn.engine, before=_revision(conn))
+
+
+def finish_import_index(db):
+    """Record the post-flush state. Publish only after a successful commit."""
+    state = db.info.get(_INDEX_KEY)
+    if state and 'index' in state:
+        db.flush()
+        conn = db.connection()
+        state['ready'] = (conn.connection.driver_connection, _revision(conn))
+
+
+def _import_index(db, questions):
+    """Check out the sole committed snapshot. An interrupted write discards it."""
+    global _cached
+    state = db.info.get(_INDEX_KEY)
+    if not state:
+        return bio_recall_index(db)
+    with _cache_lock:
+        warming = _warming if _cached is None else None
+    if warming:
+        warming.join(timeout=8)
+    with _cache_lock:
+        previous, _cached = _cached, None
+    if previous and previous[0] is state['engine']:
+        _, revision, old, index = previous
+    else:
+        revision, old, index = None, {}, BioIndex(())
+    raw = db.connection().connection.driver_connection
+    # This fast path applies only to a fresh paper. Partial imports may change
+    # shared material already used by older children; reconcile those below.
+    rows = []
+    if revision == state['before']:
+        existing_groups = {r[2] for r in old.values() if r[2]} if any(q.bio_profile.group_id for q in questions) else set()
+        for q in questions:
+            group = q.bio_profile.group
+            if group and group.id in existing_groups:
+                break
+            rows.append((q.id, q.content, group.id if group else None, group.content if group else None))
+        if len(rows) == len(questions):
+            index.extend(rows)
+            old.update((r[0], r) for r in rows)
+            state.update(index=index, rows=old)
+            return index
+    # Includes writes by live sync, another connection, edits, deletes,
+    # reused question IDs and changes to shared material. Compare actual text.
+    current = {row[0]: row for row in raw.execute(_SNAPSHOT)}
+    changed = {qid for qid, row in old.items() if current.get(qid) != row}
+    if len(changed) > 128:
+        index = BioIndex(current.values())
+    else:
+        for qid in changed:
+            index.remove(qid)
+        index.extend(row for qid, row in current.items() if qid in changed or qid not in old)
+    state.update(index=index, rows=current)
+    return index
+
+
 def index_bio_batch(db, questions, *, uploads_dir, url_prefix):
     """Index a newly inserted paper in original order, in the caller's transaction."""
     # BEGIN IMMEDIATE and SQLite-generated ascending IDs mean each new question
     # can see every old question plus exactly the same predecessors as before.
     # Limit the number of full fingerprints held during large paper imports.
-    bio_index = bio_recall_index(db)
+    bio_index = _import_index(db, questions)
     for start in range(0, len(questions), 128):
         chunk = questions[start:start + 128]
         current = {q.id: q for q in chunk}

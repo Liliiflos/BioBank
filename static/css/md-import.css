@@ -1,0 +1,148 @@
+/* The file list and the selected paper share a single import task. */
+#appContentShell #importWorkspaceSection #paperImportGrid {
+    container:import-area / inline-size; gap:16px;
+    grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;
+    & [hidden] {display:none!important}
+    & > .bio-box {padding:20px;min-width:0;grid-column:1/-1}
+    & > .bio-box > *+* {margin-top:12px}
+    & :is(.study-import-head,.bio-detail-head,.bio-pick-tools,.bio-actions) {
+        display:flex;align-items:center;flex-wrap:wrap;gap:8px;
+    }
+    & :is(.study-import-head,.bio-detail-head) h2 {font:550 20px/28px var(--md-font);color:var(--study-ink)}
+    & :is(.study-import-head h2,.bio-detail-head h2,.bio-pick-tools strong) {margin-right:auto}
+    & :is(.bio-detail-head,.bio-pick-tools) {min-height:36px}
+    & .bio-detail-head h2 {flex:1 1 160px;text-wrap:pretty}
+    & .study-import-head {min-height:36px}
+    & #studyUploadInfo {font-size:14px;color:var(--study-muted);font-variant-numeric:tabular-nums}
+    & #bioImportForm.has-files .study-drop {
+        margin:12px 0;min-height:48px;padding:10px 16px;font-size:15px;
+        background:var(--study-gentle);color:var(--study-accent);border-radius:16px
+    }
+    & #bioImportForm.has-files .study-drop:has(input:disabled) {cursor:default;opacity:.6}
+    & .study-drop strong {font-weight:550}
+    & .bio-batch-heading {gap:6px 10px;font-size:14px;min-height:36px}
+    & .bio-batch-heading label {color:var(--study-ink);min-height:36px;cursor:pointer;gap:8px}
+    & :is(.bio-batch-heading button,#bioImportClear,.bio-import-link) {
+        padding:0 8px;min-height:36px;border-radius:20px;background:none;
+        color:var(--study-accent);font:500 14px/20px var(--md-font);text-decoration:none;
+    }
+    & :is(.bio-batch-heading button,#bioImportClear,.bio-import-link):enabled:hover {background:var(--md-hover)}
+    & .bio-import-search {display:flex;gap:8px;margin-top:6px}
+    & .bio-import-search :is(input,select) {
+        min-width:0;min-height:40px;padding:8px 14px;border-radius:22px;background:var(--study-canvas);
+        color:var(--study-ink);border:0;box-shadow:none;font:400 14px/20px var(--md-font)
+    }
+    & .bio-import-search input {flex:1}
+    & .bio-import-search select {padding-right:22px;max-width:48%}
+    & :is(#bioImportRows,.bio-question-index) {
+        margin:12px 0 0;padding:0;min-width:0;border:0;border-radius:12px;list-style:none;
+        overscroll-behavior:auto;scrollbar-width:thin;scrollbar-gutter:stable;
+        overflow:auto;overflow-anchor:none;
+    }
+    & #bioImportRows {max-height:clamp(170px,100dvh - 520px,650px)}
+    & #bioImportRows li {
+        min-height:68px;gap:10px;padding:6px 8px 6px 12px;
+        border-radius:14px;border:0;box-shadow:none;content-visibility:auto;contain-intrinsic-size:auto 68px
+    }
+    & #bioImportRows li:is([data-state=existing],[data-state=added]) .bio-import-name {grid-column:1/3}
+    & .bio-question-index label>input[hidden]+span {grid-column:1/-1}
+    & #bioImportRows li.is-current {background:var(--md-sys-color-secondary-container)}
+    & #bioImportRows li:not(.is-current):hover {background:var(--md-hover)}
+    & #bioImportRows .bio-import-name {border:0;background:none;box-shadow:none;line-height:21px;min-height:44px}
+    & #bioImportRows .bio-import-name strong {font-weight:550}
+    & #bioImportRows .bio-import-name small {font-size:13px;line-height:18px}
+    & #bioImportRows :is(.bio-import-name strong,.bio-import-name small) {
+        display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden
+    }
+    & #bioImportRows li:is([data-state=error],[data-state=invalid],[data-state=conflict]) small {
+        color:var(--md-sys-color-error);display:block
+    }
+    & #bioImportRows .bio-import-tools {gap:2px;justify-content:flex-end}
+    & #bioImportRows .bio-import-tools button:last-child {
+        width:34px;padding:0;display:grid;place-items:center;font-size:16px;color:var(--study-muted)
+    }
+    & #bioImportRows li .bio-import-tag {
+        font:500 13px/20px var(--md-font);font-variant-numeric:tabular-nums;
+        color:var(--study-muted);background:none;padding:0
+    }
+    & #bioImportRows li:is([data-state=ready],[data-state=checking],[data-state=saving],[data-state=added]) .bio-import-tag {color:var(--study-accent)}
+    & #bioImportRows li:is([data-state=error],[data-state=invalid],[data-state=conflict]) .bio-import-tag {color:var(--md-sys-color-error)}
+    & :is(#bioImportStatus,#bioImportEmpty) {font:400 14px/21px var(--md-font);margin-top:12px;color:var(--study-muted);font-variant-numeric:tabular-nums}
+    & #bioImportPreview>p {margin-top:4px;font-size:14px;color:var(--study-muted)}
+    & .bio-pick-tools {gap:4px;font-size:14px}
+    & .bio-pick-tools button {min-height:36px;padding-inline:10px}
+    & .bio-pick-tools button:disabled {color:var(--study-muted);opacity:.55}
+    & .bio-question-index {max-height:clamp(280px,100dvh - 308px,820px)}
+    & .bio-question-index label {
+        display:grid;grid-template-columns:auto minmax(0,1fr);padding:12px 10px;gap:12px;border-radius:14px;
+        align-items:start;font:400 15px/23px var(--md-font)
+    }
+    & .bio-question-index label:has(input:enabled) {cursor:pointer}
+    & .bio-question-index label:has(input:enabled):hover {background:var(--md-hover)}
+    & .bio-question-index label :is(b,small) {display:block;font:500 13px/21px var(--md-font);color:var(--study-muted)}
+    & .bio-question-index label b {margin-bottom:4px}
+    & .bio-question-index label:has(input:checked:enabled) b {color:var(--study-accent)}
+    & .bio-actions {margin-top:14px}
+    & .bio-actions:not(:has(button:not([hidden]))) {display:none}
+    & .bio-actions :is(.md-btn,.md-tonal) {min-height:40px}
+}
+@container import-area (min-width:780px) {
+    #appContentShell #importWorkspaceSection #paperImportGrid.has-preview > .bio-box {grid-column:auto}
+    #appContentShell #importWorkspaceSection #paperImportGrid .bio-back {display:none}
+}
+@container import-area (min-width:780px) and (max-width:955px) {
+    #appContentShell #importWorkspaceSection #paperImportGrid {
+        & > .bio-box {padding:15px}
+        & .bio-batch-heading {gap:4px 6px}
+        & .bio-batch-heading button {padding-inline:4px}
+        & .bio-batch-heading strong {font-size:13px}
+        & #bioImportRows li {gap:7px;padding-inline:10px 4px}
+    }
+}
+@container import-area (max-width:520px) {
+    #appContentShell #importWorkspaceSection #paperImportGrid {
+        & > .bio-box {padding:14px}
+        & .bio-batch-heading strong {flex:1 1 100%}
+        & .bio-batch-heading {gap:2px 6px}
+        & .bio-batch-heading button {padding-inline:4px}
+        & #bioImportRows li {grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px}
+        & #bioImportRows .bio-import-name {grid-column:2/-1}
+        & #bioImportRows li:is([data-state=existing],[data-state=added]) .bio-import-name {grid-column:1/-1}
+        & #bioImportRows li:is([data-state=existing],[data-state=added]) .bio-import-tag {grid-column:1/3}
+        & #bioImportRows .bio-import-tag {grid-column:2}
+        & .bio-actions button {padding-inline:14px}
+    }
+}
+#bioImportIndicator {margin-top:16px}
+.bio-import-legend {display:flex;align-items:baseline;gap:10px;font:400 14px/22px var(--md-font);font-variant-numeric:tabular-nums;color:var(--study-muted)}
+.bio-import-legend :is(strong,b) {font-weight:550;color:var(--study-accent)}
+.bio-import-legend b {margin-left:auto}
+#bioImportProgress {position:relative;height:8px;isolation:isolate;margin-top:8px;--loaded:0%}
+#bioImportProgress > div {position:absolute;inset-block:0;border-radius:16px}
+#bioImportProgress .bio-progress-bar {
+    left:0;width:var(--loaded);background:var(--study-accent);overflow:hidden
+}
+#bioImportProgress .bio-progress-track {
+    right:0;width:max(0px,100% - var(--loaded) - 4px);background:var(--md-sys-color-secondary-container)
+}
+#bioImportProgress .bio-progress-end {
+    right:2px;top:2px;height:4px;width:4px;background:var(--study-accent)
+}
+@media (prefers-reduced-motion:no-preference) {
+    #bioImportProgress :is(.bio-progress-track,.bio-progress-bar) {transition:width .28s var(--md-motion)}
+    #bioImportIndicator[data-mode=running] .bio-progress-bar::after {
+        content:'';position:absolute;inset-block:0;width:28%;border-radius:inherit;
+        background:var(--md-sys-color-on-primary);opacity:.21;
+        animation:bio-import-pass 1.5s ease-in-out infinite
+    }
+    #bioImportIndicator[data-mode=running] .bio-progress-end {animation:bio-import-pulse 1.2s ease-in-out infinite alternate}
+    #bioImportIndicator[data-mode=done] .bio-import-legend b {animation:bb-check .28s var(--md-bounce)}
+    #bioImportRows li {transition:background-color .16s var(--md-motion)}
+    #bioImportPreview .bio-question-index {animation:bb-reveal .22s var(--md-enter)}
+    @keyframes bio-import-pass {from {translate:-100%} to {translate:365%}}
+    @keyframes bio-import-pulse {from {scale:.78} to {scale:1.45}}
+}
+@media (forced-colors:active) {
+    #bioImportProgress .bio-progress-bar {background:Highlight;forced-color-adjust:none}
+    #bioImportProgress .bio-progress-track {background:GrayText;forced-color-adjust:none}
+}

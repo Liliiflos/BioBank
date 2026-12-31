@@ -126,6 +126,8 @@ async function browserTest(port){
         const result=p.locator('#mdMatches [role=option]').filter({hasText:title}).first();
         await result.click();
         await p.waitForSelector('#bioPaperDetail [data-archive-locate]');
+        // A previous detail remains visible while the requested paper loads.
+        await p.waitForFunction(expected=>document.getElementById('bioPaperDetail').innerText.includes(expected),title);
         assert((await p.innerText('#bioPaperDetail')).includes(title));
         assert.deepEqual(errors,[]);
         console.log('Rail, statistics, question and paper search, full-list navigation, archive and paper scroll restoration passed');
