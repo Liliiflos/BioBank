@@ -202,6 +202,14 @@ async function route(r) {
         assert.equal(await page.locator('#bioPaperDetail .bb-question-level').first().textContent(),'困难');
         const details = page.locator('#bioPaperDetail');
         assert.equal(await page.locator('.origin-help,.ph-source-help,.ph-structure-body p').count(),0);
+        const menu=details.locator('.ph-menu');
+        await menu.locator('summary').click();
+        await menu.locator('.ph-key-option input').check();
+        const files=menu.locator('a[href*="/export/"]');
+        assert.equal(await files.count(),3);
+        assert.ok(await files.first().isVisible());
+        assert.ok(await files.evaluateAll(links=>links.every(a=>a.href.endsWith('?include_explanations=true'))));
+        await menu.locator('summary').click();
         const answer=details.locator('.bio-original-answer summary').first();
         assert.equal(await answer.textContent(),'查看答案');
         await answer.evaluate(el=>el.click());

@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 from contextlib import closing, contextmanager
 from io import BytesIO
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -14,6 +15,40 @@ import zlib
 from . import paths, scores
 from .bio_paper import image_ids, question_parts, read_paper_package, replace_images
 from .paper_layout import MAX_PAPER_QUESTIONS
+
+
+def _paper_code(seed, student_id):
+    # A random batch seed keeps the printed order independent of marks and selection order.
+    data = (seed + "\0" + student_id).encode("utf-8")
+    return "R" + hashlib.blake2s(data, digest_size=7).hexdigest().upper()
+
+
+def printable_code(paper):
+    """Keep existing scanner IDs usable while retiring the old sequential suffix on reprints."""
+    code = paper["paperCode"]
+    prefix, dash, suffix = code.rpartition("-")
+    if dash and prefix and suffix.isdigit():
+        return _paper_code(prefix, paper["studentId"])
+    return code
+
+
+def printable_papers(papers):
+    """Prepare stable, Windows-safe distinct names using the entire batch, even for a subset."""
+    result = [dict(p, paperCode=printable_code(p)) for p in papers]
+    used = set()
+    for paper in sorted(result, key=lambda p: p["paperCode"]):
+        name = paper["name"][:48]
+        ticket = paper.get("examNo") or paper.get("studentNo")
+        base = " ".join(filter(None, [name, str(ticket or "")[:48]]))
+        base = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", base).strip(" .") or "学生"
+        label = base
+        n = 1
+        while label.casefold() in used:
+            n += 1
+            label = f"{base}（{n}）"
+        used.add(label.casefold())
+        paper["exportName"] = label
+    return result
 
 
 def _rates(rows, maxima):
@@ -202,7 +237,7 @@ def build_batch(details, student_ids, limit=10, priority="loss", numbering="new"
             continue
         papers.append(dict(studentId=sid, name=row["name"], studentNo=row.get("studentNo", ""),
                            examNo=row.get("examNo") or (row.get("scan") or {}).get("examNo", ""),
-                           paperCode=f"{prefix}-{len(papers)+1:03d}", **chosen))
+                           paperCode=_paper_code(prefix, sid), **chosen))
     positions = {x["position"] for p in papers for x in p["items"]}
     questions = _snapshots(exam, items, positions, keys) if positions else {}
     for paper in papers:
@@ -280,7 +315,7 @@ def build_combined(sittings, student_ids, limit=10, priority="loss", numbering="
                 q["number"]=f"卷{q['sourceIndex']}·{q['number']}"
             positions[q["sourceIndex"]].add(q["position"])
         papers.append(dict(studentId=sid,name=row["name"],studentNo=row.get("studentNo",""),
-            examNo=row.get("studentNo") or row.get("examNo",""),paperCode=f"{prefix}-{len(papers)+1:03d}",
+            examNo=row.get("studentNo") or row.get("examNo",""),paperCode=_paper_code(prefix, sid),
             items=chosen,available=len(distinct),count=len(chosen),effectivePriority=effective,
             warning="逐项作答记录待补齐，本卷按个人失分优先。" if fallback else "",
             totalScore=scores._points(sum(scores._units(q["score"]) for q in chosen))))
@@ -307,6 +342,7 @@ def build_combined(sittings, student_ids, limit=10, priority="loss", numbering="
 def _print_questions(batch, papers):
     """Hydrate only the referenced pictures, once for the entire export."""
     from .asset_security import resolve_upload_asset
+    from .paper_answers import annotate_answer_parts
     from .question_assets import embedded_question_assets
     sources = batch.get("sources") or [batch]
     selected = defaultdict(set)
@@ -320,7 +356,10 @@ def _print_questions(batch, papers):
         root = Path(folder)
         for seq, positions in selected.items():
             source = sources[seq-1]
-            subset = {pos:batch["questions"][pos] for pos in positions}
+            subset = {}
+            for pos in positions:
+                q = batch["questions"][pos]
+                subset[pos] = dict(q, answer_markdown=q.get("answer_markdown") or q.get("key") or "")
             if source["paperKey"].startswith("saved:"):
                 for q in subset.values():
                     refs = embedded_question_assets(q["content"], q["answer_markdown"],
@@ -358,10 +397,15 @@ def _print_questions(batch, papers):
                     group=q["bio_group"]
                     copy["bio_group"]=dict(group,material=replace_images(group["material"],urls))
                 questions[pos]=copy
+        with closing(scores._bank()) as bank:
+            def original_package(pid):
+                row = bank.execute("SELECT package FROM bio_source_papers WHERE id=?", (pid,)).fetchone()
+                return row[0] if row else None
+            annotate_answer_parts(questions.values(), original_package)
         yield questions,root
 
 
-def _spreadsheet(papers, answers=False, sources=None):
+def _spreadsheet(papers, answers=False, sources=None, show_paper_code=False):
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
@@ -375,6 +419,8 @@ def _spreadsheet(papers, answers=False, sources=None):
     sheet.sheet_format.defaultColWidth = 10
     for col, width in enumerate((24, 18, 16), 1):
         sheet.column_dimensions[get_column_letter(col)].width = width
+    # Keep the machine-readable identity even for students sharing names and missing tickets.
+    sheet.column_dimensions["A"].hidden = not show_paper_code
     largest = max(len(p["items"]) for p in papers)
     columns = ["个人卷号", "考号", "姓名"]
     columns += (["涂卡列", "卷面题号", "原题号", "原题序", "标准答案", "满分"] if answers else
@@ -447,33 +493,42 @@ def _options(batch, settings=None):
     defaults = dict(summary_text="本卷共 {count} 题，满分 {score} 分。",
                     notice_text="请按试题顺序从 t1 开始依次填涂。{rule}") if paper_type=="quiz" else None
     layout = normalize_paper_layout(settings.get("layout", defaults), paper_type)
-    answers = flag("include_explanations", True)
     return dict(title=text("title") or batch.get("title") or batch["examName"] + " · 错题练习",
                 subtitle=text("subtitle"), paper_type=paper_type, layout=layout,
                 show_secret=flag("show_secret"), show_notice=flag("show_notice", True),
-                include_explanations=answers, include_key=flag("include_key", answers),
+                include_explanations=flag("include_explanations", True), include_key=flag("include_key", True),
+                show_paper_code=flag("show_paper_code"),
                 solution_space=normalize_solution_space_cm(settings.get("solution_space"),0))
 
 
 def _render(paper, questions, uploads_dir, options, answers):
     from .word_export_helper import build_word_document
-    identity = "　".join(filter(None, [paper["name"], paper.get("examNo") or paper.get("studentNo"),
-                                     "个人卷号 " + paper["paperCode"]]))
+    identity = paper["exportName"]
+    if options["show_paper_code"]:
+        identity += "　个人卷号 " + paper["paperCode"]
     subtitle = "　".join(filter(None, [options["subtitle"], identity]))
     layout = options["layout"].copy()
     if any(not q["key"] for q in paper["items"]):
         layout["notice_text"] = layout["notice_text"].replace(
             "请按试题顺序从 t1 开始依次填涂。", "请按试题顺序作答。")
-    data = [dict(question=questions[str(i.get("snapshot", i["position"]))],
-                 score=i["score"], solution_space=options["solution_space"]) for i in paper["items"]]
+    data = []
+    for item in paper["items"]:
+        question = questions[str(item.get("snapshot", item["position"]))]
+        if not question["answer_markdown"].strip() and item.get("key"):
+            question = dict(question, answer_markdown=item["key"])
+        data.append(dict(question=question, score=item["score"], solution_space=options["solution_space"]))
+    title = options["title"]
+    if answers:
+        title += " · 参考答案与解析" if options["include_explanations"] else " · 参考答案"
     docx, report = build_word_document(
-        options["title"] + (" · 参考答案与解析" if answers else ""),
+        title,
         subtitle, options["paper_type"], data,
         uploads_dir=uploads_dir, show_notice=options["show_notice"] and not answers,
         show_secret=options["show_secret"], answers_only=answers, layout=layout,
+        include_explanations=options["include_explanations"],
         question_numbers=[i["number"] for i in paper["items"]])
     if report["missing_images"] or report["failed_formulas"]:
-        raise ValueError(f"请核对 {paper['paperCode']} 的配图和公式。")
+        raise ValueError(f"请核对 {identity} 的配图和公式。")
     return docx
 
 
@@ -493,7 +548,7 @@ def export_zip(batch, fmt="word", student_ids=None, settings=None):
     """Return personal papers, solutions and matched teacher/response sheets."""
     if fmt not in ("word", "pdf"):
         raise ValueError("请选择 Word 或 PDF 格式。")
-    papers = batch["papers"]
+    papers = sorted(printable_papers(batch["papers"]), key=lambda p: p["paperCode"])
     if student_ids is not None:
         if not isinstance(student_ids, list) or any(not isinstance(v, str) for v in student_ids):
             raise ValueError("请选择错题卷对应的学生。")
@@ -507,17 +562,16 @@ def export_zip(batch, fmt="word", student_ids=None, settings=None):
     extension = "docx" if fmt == "word" else "pdf"
     data = BytesIO()
     with _print_questions(batch, papers) as (questions, uploads_dir), ZipFile(data, "w", ZIP_DEFLATED) as z:
-        z.writestr("涂卡录入模板.xlsx", _spreadsheet(papers))
+        show_code = options["show_paper_code"]
+        z.writestr("涂卡录入模板.xlsx", _spreadsheet(papers, show_paper_code=show_code))
         if options["include_key"]:
-            z.writestr("答案/题序与答案.xlsx", _spreadsheet(papers, answers=True, sources=batch.get("sources")))
+            z.writestr("答案/题序与答案.xlsx", _spreadsheet(
+                papers, answers=True, sources=batch.get("sources"), show_paper_code=show_code))
         pending, pending_size = [], 0
         for paper in papers:
-            label = paper["paperCode"] + " " + paper["name"][:48]
-            label = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", label).rstrip(" .")
+            label = (paper["paperCode"] + " " if show_code else "") + paper["exportName"]
             for folder, answers in (("试卷", False), ("答案", True)):
-                if answers and not options["include_explanations"]:
-                    continue
-                name = label + (" 参考答案" if answers else "") + "." + extension
+                name = label + (" 参考答案" if answers else " 试题") + "." + extension
                 docx = _render(paper, questions, uploads_dir, options, answers)
                 pending.append((folder + "/" + name, docx))
                 pending_size += len(docx)
@@ -533,10 +587,10 @@ def print_preview(batch, student_id, settings):
     from .office_pdf import review_pdfs, PdfRenderError
     from .print_proof import proof_info
     options = _options(batch, settings)
-    paper = next((p for p in batch["papers"] if p["studentId"]==student_id),None)
+    paper = next((p for p in printable_papers(batch["papers"]) if p["studentId"]==student_id),None)
     if not paper:
         raise ValueError("请选择本批次中的学生。")
-    answers = options["include_explanations"] and settings.get("preview_answers") is True
+    answers = (settings or {}).get("preview_answers") is True
     with _print_questions(batch, [paper]) as (questions, uploads_dir):
         docx = _render(paper, questions, uploads_dir, options, answers)
     try:

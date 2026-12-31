@@ -132,14 +132,14 @@ run(async page=>{
     assert.match(await page.locator('#paperExportPreflightStatus button').innerText(),/通过/);
     await page.mouse.click(1,1);
     await menu.waitFor({state:'hidden'});
-    for(const item of ['导出 Word','导出 PDF','导出 LaTeX','机读答案','答题卡','预览 PDF']) {
+    for(const item of ['导出 Word','导出 PDF','导出 LaTeX','机读答案','答题卡','预览试题 PDF','预览答案 PDF']) {
         await page.click('#paperExportToggle');
         await menu.getByRole('button',{name:item,exact:true}).click();
         await menu.waitFor({state:'hidden'});
     }
     assert.deepEqual(await page.evaluate(()=>exportCalls),[
         ['exportPaperWord'],['exportPaperPdf','paper'],['exportPaperBundle'],
-        ['exportMtfKey','BUTTON'],['exportPaperPdf','sheet'],['exportPaperPdf','paper',true]
+        ['exportMtfKey','BUTTON'],['exportPaperPdf','sheet'],['exportPaperPdf','paper',true],['exportPaperPdf','answers',true]
     ]);
     await page.click('[data-remove-page]');
     assert.equal(await marked(),15);
@@ -185,5 +185,5 @@ run(async page=>{
     assert.equal(await count(),0);
     assert.ok(await page.locator('.paper-layout-toolbar .md-btn').isDisabled());
     assert.equal(await page.evaluate(()=>BioPreferences.getItem('mathbank_paper_cart')),null);
-    console.log('Paper preview, six export commands, settings, cross-page selection, cancellation and removal passed.');
+    console.log('Paper preview, seven export commands, settings, cross-page selection, cancellation and removal passed.');
 }).catch(e=>{console.error(e);process.exitCode=1});

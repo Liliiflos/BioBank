@@ -86,14 +86,18 @@ class WrongPapers(TestCase):
         self.assertEqual(first["papers"][0]["examNo"], "009")
         stored = json.loads(json.dumps(first))
         self.details["scores"][0]["marks"][0] = 2
-        with ZipFile(BytesIO(wrong_papers.export_zip(stored))) as files:
+        ordered = sorted(first["papers"], key=lambda p: p["paperCode"])
+        settings = dict(show_paper_code=True, include_explanations=True)
+        with ZipFile(BytesIO(wrong_papers.export_zip(stored, settings=settings))) as files:
             self.assertEqual(len(files.namelist()), 6)
             response = campus.decode(files.read("涂卡录入模板.xlsx"))["rows"]
             self.assertEqual(response[0], ["个人卷号", "考号", "姓名", "t1", "t2", "t3"])
-            self.assertEqual(response[1], [first["papers"][0]["paperCode"], "009", "同名"])
-            self.assertEqual(response[2], [first["papers"][1]["paperCode"], "002", "同名"])
+            self.assertEqual(response[1:], [[p["paperCode"], p["examNo"] or p["studentNo"], "同名"]
+                                             for p in ordered])
             workbook = load_workbook(BytesIO(files.read("答案/题序与答案.xlsx")))
-            self.assertEqual([workbook.active.cell(i, 8).value for i in range(2, 6)], ["TFFF", "FTTT", "A", "A"])
+            self.assertFalse(workbook.active.column_dimensions["A"].hidden)
+            self.assertEqual([workbook.active.cell(i, 8).value for i in range(2, 6)],
+                             [q["key"] for p in ordered for q in p["items"]])
             workbook.close()
             for n in files.namelist():
                 if not n.endswith(".docx"):
@@ -117,6 +121,21 @@ class WrongPapers(TestCase):
             result = scanner.grade(keys, keys, [i["score"] for i in p["items"]],
                                    types=[i["questionType"] for i in p["items"]])
             self.assertEqual(result["rawScore"], p["totalScore"])
+
+    def test_same_seed_is_independent_of_marks_and_selection_order(self):
+        with patch.object(wrong_papers.secrets, "token_hex", return_value="abc123def456"):
+            first = wrong_papers.build_batch(self.details, ["one", "two"])
+            self.details["scores"][0]["marks"] = [2, 2, 2, 1]
+            second = wrong_papers.build_batch(self.details, ["two", "one"])
+        codes = {p["studentId"]:p["paperCode"] for p in first["papers"]}
+        self.assertEqual(codes, {p["studentId"]:p["paperCode"] for p in second["papers"]})
+        for code in codes.values():
+            self.assertRegex(code, r"^R[0-9A-F]{14}$")
+        for p in first["papers"]:
+            p.update(studentNo="", examNo="")
+        labels = wrong_papers.printable_papers(first["papers"])
+        self.assertEqual(len({p["exportName"] for p in labels}),2)
+        self.assertEqual(labels, list(reversed(wrong_papers.printable_papers(first["papers"][::-1]))))
 
     def test_checks(self):
         for ids in [[], ["one", "one"], ["missing"]]:

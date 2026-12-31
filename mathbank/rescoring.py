@@ -102,8 +102,12 @@ def _sources(batch):
 
 
 def _view(info, batch):
-    return {**info, "sources":_sources(batch),
-            **{k:batch[k] for k in ("papers","skipped","limit","priority","numbering")}}
+    from .wrong_papers import printable_papers
+    papers = printable_papers(batch["papers"])
+    codes = {p["studentId"]:p["paperCode"] for p in papers}
+    results = {sid:dict(row, paperCode=codes[sid]) for sid,row in info["results"].items() if sid in codes}
+    return {**info, "sources":_sources(batch), "papers":papers, "results":results,
+            **{k:batch[k] for k in ("skipped","limit","priority","numbering")}}
 
 
 def _groups(db, eid=None):
@@ -292,22 +296,39 @@ def _norm(value):
     return unicodedata.normalize("NFKC",scores._text(value)).strip()
 
 
-def _match(row, papers):
+def _review_index(papers):
+    from .wrong_papers import printable_code
+    by_code, by_number, by_name = {}, {}, {}
+    for paper in papers:
+        for code in {paper["paperCode"], printable_code(paper)}:
+            by_code.setdefault(code, []).append(paper)
+        for number in _numbers(paper):
+            by_number.setdefault(number, []).append(paper)
+        by_name.setdefault(_norm(paper["name"]), []).append(paper)
+    return by_code, by_number, by_name
+
+
+def _numbers(paper):
+    return {_norm(paper.get(k)) for k in ("studentNo","examNo")} - {""}
+
+
+def _match(row, index):
+    by_code, by_number, by_name = index
     code,ticket,name = [_norm(row.get(k)) for k in ("paperCode","examNo","name")]
     if not (code or ticket or name):
         raise ValueError("请填写个人卷号、考号或姓名")
-    possible = papers
     if code:
-        possible = [p for p in possible if p["paperCode"]==code]
-    def numbers(p):
-        return {_norm(p.get(k)) for k in ("studentNo","examNo")} - {""}
+        possible = by_code.get(code, [])
+    elif ticket in by_number:
+        possible = by_number[ticket]
+    else:
+        possible = by_name.get(name, [])
     if ticket:
-        # A scanner may use a temporary ticket. Resolve existing tickets before
-        # allowing a name or paper code to supply the missing identity.
-        if any(ticket in numbers(p) for p in papers):
-            possible = [p for p in possible if ticket in numbers(p)]
+        # A scanner may use a temporary ticket for a student without any saved ticket.
+        if ticket in by_number:
+            possible = [p for p in possible if ticket in _numbers(p)]
         elif name or code:
-            possible = [p for p in possible if not numbers(p)]
+            possible = [p for p in possible if not _numbers(p)]
         else:
             possible = []
     if name:
@@ -347,13 +368,15 @@ def _grade_review(info,batch,payload):
     if kind not in ("scan","marks","total"):
         raise ValueError("请选择涂卡作答、小题分或总分")
     results,errors,warnings = {},[],[]
+    from .wrong_papers import printable_code
+    identity_index = _review_index(batch["papers"])
     tickets = set()
     for index,row in enumerate(rows,1):
         if not isinstance(row,dict):
             raise ValueError("请核对涂卡记录")
         line = row.get("sheetRow",index)
         try:
-            paper = _match(row,batch["papers"])
+            paper = _match(row,identity_index)
             sid = paper["studentId"]
             ticket = _norm(row.get("examNo"))
             if sid in results or ticket and ticket in tickets:
@@ -373,7 +396,7 @@ def _grade_review(info,batch,payload):
             else:
                 graded = _import_review_points(kind,row,entries)
             warnings.extend(f"第 {line} 行 · {w}" for w in graded.pop("warnings"))
-            results[sid] = dict(graded,paperCode=paper["paperCode"],examNo=ticket)
+            results[sid] = dict(graded,paperCode=printable_code(paper),examNo=ticket)
             if ticket:
                 tickets.add(ticket)
         except ValueError as exc:

@@ -101,6 +101,55 @@ def check_continuous_pages(pdf, check):
     print(f"正文非末页平均留白 {sum(gaps)/len(gaps):.1f} pt，最大留白 {max(gaps):.1f} pt")
 
 
+def check_pair(main, database, session, brief, check, output):
+    """Check rendered artifacts from the same calls the composer and export center make."""
+    import xml.etree.ElementTree as ET
+
+    def read(data, ext):
+        if ext == 'pdf':
+            with pymupdf.open(stream=data, filetype="pdf") as doc:
+                text = "".join(page.get_text() for page in doc)
+        else:
+            with ZipFile(BytesIO(data)) as doc:
+                text = "".join(ET.fromstring(doc.read("word/document.xml")).itertext())
+        return "".join(text.split())
+
+    paper = dict(brief, title="导出校验")
+    question = session.get(database.Question, paper["questions"][0]["id"])
+    original = question.answer_markdown
+    try:
+        question.answer_markdown = "TFTT\n\n单独解析校验"
+        session.flush()
+        for explain in [False, True]:
+            payload = dict(paper, include_explanations=explain, include_answers=True)
+            for ext, export in [('docx', main.export_paper_word), ('pdf', main.export_paper_pdf)]:
+                res = export(payload, session)
+                check.assertEqual(res.status_code, 200, res.body[:256])
+                check.assertEqual(res.media_type, "application/zip")
+                with ZipFile(BytesIO(res.body)) as docs:
+                    check.assertCountEqual(docs.namelist(), [f"导出校验_{part}.{ext}" for part in ["试题", "答案"]])
+                    stem = read(docs.read("导出校验_试题." + ext), ext)
+                    key = read(docs.read("导出校验_答案." + ext), ext)
+                    if ext == "pdf":
+                        preview = main.preview_paper_pdf(dict(payload, preview_answers=True), session)
+                        check.assertEqual(preview.body, docs.read("导出校验_答案.pdf"))
+                        student = main.preview_paper_pdf(payload, session)
+                        check.assertEqual(student.body, docs.read("导出校验_试题.pdf"))
+                    check.assertNotIn("答案速查表", stem)
+                    check.assertNotIn("单独解析校验", stem)
+                    check.assertNotIn("TFTT", stem)
+                    check.assertLess(key.index("答案速查表"), key.index("TFTT"))
+                    check.assertEqual("单独解析校验" in key, explain)
+                    expected = ["TFTT", "FFFT", "FTTT", "TFFF", "TFFT"]
+                    check.assertEqual(re.findall(r"[TF]{4}", key), expected * (2 if explain else 1))
+                    if output:
+                        output.with_suffix(f".{ext}.{int(explain)}.zip").write_bytes(res.body)
+    finally:
+        question.answer_markdown = original
+        session.flush()
+    print("Word、PDF 成对下载、速查表和逐题解析内容一致")
+
+
 def run(work, output=None):
     from mathbank import paths
     paths.TEACHING_FILE = work / "teaching.db"
@@ -183,7 +232,7 @@ def run(work, output=None):
                     check.assertIsNone(main.cached_proof(opts))
                 finally:
                     asset.write_bytes(original)
-                paper_pdf = main.export_paper_pdf(payload, session)
+                paper_pdf = main.export_paper_pdf(dict(payload, as_single_pdf=True), session)
                 check.assertEqual(proof["sha256"], hashlib.sha256(paper_pdf.body).hexdigest())
                 editable = main.export_paper_word(dict(payload, as_single_docx=True), session)
                 check.assertEqual(editable.status_code, 200, editable.body[:300])
@@ -234,11 +283,12 @@ def run(work, output=None):
                 response = main.export_paper_bundle(brief, session)
                 check.assertEqual(response.status_code, 200, response.body[:300])
                 with ZipFile(BytesIO(response.body)) as archive:
-                    for name in ("试卷正文.pdf", "参考答案与解析.pdf"):
+                    for name in ("试卷正文.pdf", "参考答案.pdf"):
                         with pymupdf.open(stream=archive.read(name), filetype="pdf") as pdf:
                             check.assertGreater(len(pdf), 0)
                     check.assertEqual(json.loads(archive.read("export-preflight.json"))["status"], "passed")
-                print("排版工具诊断、试卷与解析打包通过")
+                print("排版工具诊断、试卷与答案打包通过")
+                check_pair(main, database, session, brief, check, output)
                 if output:
                     with output.open("xb") as stream:
                         stream.write(paper_pdf.body)

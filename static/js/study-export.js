@@ -134,8 +134,8 @@ async function saveFiles(files,name,pack=false){
     download(name+'.zip',new Blob([content],{type:'application/zip'}));
 }
 
-const paperNames={sourcePdf:'题面 PDF',sourceAnswerPdf:'解析 PDF',word:'题面 Word',answers:'解析 Word',json:'试卷 JSON',markdown:'题面 Markdown 与配图',solution:'解析 Markdown 与配图',docx:'Word 全套',docxStudent:'题面 Word',docxTeacher:'Word 含解析',pdf:'题面 PDF',pdfTeacher:'PDF 含解析',tex:'LaTeX 全套',texStudent:'题面 LaTeX',mtf:'机读答案'};
-const paperPaths={sourcePdf:'pdf?answers=false',sourceAnswerPdf:'pdf?answers=true',word:'word?answers=false',answers:'word?answers=true',json:'package',markdown:'archive?answers=false',solution:'archive?answers=true'};
+const paperNames={sourcePdf:'PDF 试题与答案',word:'Word 试题与答案',json:'试卷 JSON',markdown:'Markdown 试题与答案、配图',docx:'Word 试题与答案',pdf:'PDF 试题与答案',tex:'LaTeX 试题与答案',mtf:'机读答案'};
+const paperPaths={sourcePdf:'export/pdf',word:'export/word',json:'package',markdown:'export/markdown'};
 async function paperFiles(keys,types){
     const files=[];
     for(const key of keys){
@@ -151,16 +151,15 @@ async function paperFiles(keys,types){
                     files.push({blob,name:name+'.xlsx'});
                 }catch(error){throw Error(name+' · '+error.message);}
             }else if(source){
-                const blob=await binary('/api/bio/papers/'+encodeURIComponent(key.slice(7))+'/'+paperPaths[type]);
-                files.push({blob,name:name+({sourcePdf:'.pdf',sourceAnswerPdf:'.pdf',word:'.docx',answers:'.docx',json:'.json'}[type]||'.zip')});
+                const suffix=type==='json'?'':'?include_explanations='+!!model.includeExplanations;
+                const blob=await binary('/api/bio/papers/'+encodeURIComponent(key.slice(7))+'/'+paperPaths[type]+suffix);
+                files.push({blob,name:name+(type==='json'?'.json':'.zip')});
             }else{
                 payload??=await window.savedExportPayload(key.slice(6));
-                const target=type.startsWith('docx')?'word':type.startsWith('pdf')?'pdf':'tex';
-                const include=type.endsWith('Teacher')||type==='tex'||type==='docx';
-                const single=target==='word' && type!=='docx';
+                const target=type==='docx'?'word':type;
                 const blob=await binary('/api/paper/export/'+target,
-                    {...payload,include_answers:include,include_explanations:include,as_single_docx:single});
-                files.push({blob,name:name+(target==='pdf'?'.pdf':single?'.docx':'.zip')});
+                    {...payload,include_answers:false,include_explanations:!!model.includeExplanations});
+                files.push({blob,name:name+'.zip'});
             }
         }
     }
@@ -295,7 +294,7 @@ async function switchArea(area,scope='current',params=model.picks[area]??(area==
 function shortcuts(){
     const targets=[['pdf','导出 PDF','file-pdf'],['word','导出 Word','file-word'],['bundle','导出 LaTeX 与 PDF','box-archive'],['coverage','考点分析','chart-column']];
     if(PaperStore.cart?.length)targets.push(['mtf','机读答案','file-excel']);
-    $('otMain').innerHTML='<h3>'+h(PaperStore.meta?.title||'当前试题篮')+'</h3><div class="ot-tiles">'+targets.map(([key,label,i])=>btn('quick',icon(i)+label,'',key)).join('')+'</div>';
+    $('otMain').innerHTML='<h3>'+h(PaperStore.meta?.title||'当前试题篮')+'</h3>'+check('cart-key','explain','答案附解析','',PaperStore.meta?.include_explanations===true)+'<div class="ot-tiles">'+targets.map(([key,label,i])=>btn('quick',icon(i)+label,'',key)).join('')+'</div>';
 }
 function check(type,id,title,text,selected=true){
     return `<label class="ot-check"><input type="checkbox" data-box="${type}" value="${h(id)}" ${selected?'checked':''}><span>${h(title)}</span>${text?summary(text):''}</label>`;
@@ -324,7 +323,7 @@ function draw(){
         ${ctx.studentIds?.length&&['people','roster'].includes(area)?check('addon','private','联系资料与证件号','敏感信息',model.types.includes('private')):''}
         ${paperMode&&ctx.paperKeys.some(k=>Campus.usage(k).count)?check('addon','linked','关联成绩与矩阵','含姓名',model.types.includes('linked')):''}</div></div>`);
     if(activeCharts&&ctx.charts.length)blocks.push('<div class="ot-block"><div><b>图表</b>'+selectTools('chart')+'</div><div class="ot-cards">'+ctx.charts.map((t,i)=>check('chart',i,t.name,'',attr('chart',i))).join('')+'</div></div>');
-    if(activeFiles)blocks.push('<div class="ot-block"><div><b>试卷文件</b>'+summary(ctx.paperKeys.length+' 份')+selectTools('file')+'</div><div class="ot-cards">'+documentKinds.map(k=>check('file',k,paperNames[k],k==='mtf'?'MTF · Excel':original&&saved?(Object.hasOwn(paperPaths,k)?'原卷':'我的试卷'):'',model.types.includes(k)||(format==='file'&&!model.fileSelection&&['word','docx'].includes(k)))).join('')+'</div></div>');
+    if(activeFiles)blocks.push('<div class="ot-block"><div><b>试卷文件</b>'+summary(ctx.paperKeys.length+' 份')+check('key','explain','答案附解析','',!!model.includeExplanations)+selectTools('file')+'</div><div class="ot-cards">'+documentKinds.map(k=>check('file',k,paperNames[k],k==='mtf'?'MTF · Excel':original&&saved?(Object.hasOwn(paperPaths,k)?'原卷':'我的试卷'):'',model.types.includes(k)||(format==='file'&&!model.fileSelection&&['word','docx'].includes(k)))).join('')+'</div></div>');
     $('otMain').innerHTML=`<div class="ot-lead"><div><h3>${h(ctx.title)}</h3>${summary(ctx.info)}</div>${links}</div>
        <div class="ot-options">${types.map(([k,[t,i]])=>btn('format',icon(i)+t,k===format?'active':'',k)).join('')}</div>
        ${blocks.join('')}<div class="ot-file"><span>文件名</span><input id="otName" maxlength="95" value="${h(model.fileName||nice(ctx.title)+'_'+dateText())}"></div>`;
@@ -487,7 +486,15 @@ async function run(action,key){
     }
 }
 view.addEventListener('change',e=>{
-    const el=e.target;if(!el.dataset.box||el.dataset.box==='pick')return;
+    const el=e.target;
+    if(el.dataset.box==='cart-key'){
+        window.updatePaperMeta('include_explanations',el.checked);
+        const option=$('paperIncludeExplanations');
+        if(option)option.checked=el.checked;
+        return;
+    }
+    if(el.dataset.box==='key'){model.includeExplanations=el.checked;return;}
+    if(!el.dataset.box||el.dataset.box==='pick')return;
     if(el.dataset.box==='file'){
         model.fileSelection=true;
         model.types=model.types.filter(x=>!Object.hasOwn(paperNames,x)).concat(selected('file'));

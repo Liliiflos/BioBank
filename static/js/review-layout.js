@@ -9,17 +9,19 @@ function preset(type='quiz'){
         layout.notice_text='请按试题顺序从 t1 开始依次填涂。{rule}';
     }
     return {paper_type:type,layout,show_secret:false,show_notice:true,solution_space:0,
-            include_explanations:true,include_key:true,subtitle:''};
+            include_explanations:true,include_key:true,show_paper_code:false,subtitle:''};
 }
 function open({batch,format,studentIds}){
-    const selected=studentIds ? batch.papers.filter(p=>studentIds.includes(p.studentId)) : batch.papers;
+    const ids=studentIds && new Set(studentIds);
+    const selected=batch.papers.filter(p=>!ids||ids.has(p.studentId))
+        .sort((a,b)=>a.paperCode.localeCompare(b.paperCode));
     if(!selected.length)throw Error('请选择含失分题的学生');
     const title=batch.title||'错题练习';
     let source=preset();
     try{
         const saved=JSON.parse(BioPreferences.getItem(key));
         if(saved && ['quiz','exam'].includes(saved.paper_type)) {
-            source={...source,...saved,layout:PaperLayoutDefaults.read(saved)};
+            source={...source,...saved,show_paper_code:false,layout:PaperLayoutDefaults.read(saved)};
             if(saved.batch!==batch.id)delete source.title;
         }
     }catch{}
@@ -41,7 +43,7 @@ function open({batch,format,studentIds}){
         field('试卷模板','<select name="paper_type">'+option('quiz','日常小练')+option('exam','常规试卷')+'</select>')+
         field('作答留白（厘米）','<input name="solution_space" type="number" min="0" max="30" step="0.1" required>')+
         field('主标题',input('title'),'rl-all')+field('科目行',input('subject_text'))+field('副标题',input('subtitle'))+
-        '<div class="rl-checks rl-all">'+check('include_explanations','包含解析')+check('include_key','题序与答案表')+'</div>'+
+        '<div class="rl-checks rl-all">'+check('include_explanations','答案附解析')+check('include_key','题序与答案表')+check('show_paper_code','显示个人卷号')+'</div>'+
         '<div class="rl-checks rl-all">'+check('show_secret','卷首标记')+check('show_notice','答题说明')+check('title_bold','标题加粗')+'</div>'+
         field('标记文字',input('secret_text'),'rl-all rl-secret')+
         '<div class="rl-row rl-all"><label for="rlSummary">考试信息</label>'+token('pages','页数')+token('count','题数')+token('score','总分')+'</div>'+
@@ -50,8 +52,8 @@ function open({batch,format,studentIds}){
         '<textarea id="rlNotice" class="rl-all rl-notice" name="notice_text" maxlength="4000" rows="2"></textarea>'+
         font('title_font','中文标题')+font('body_font','中文正文')+font('latin_font','英文与数字')+font('math_font','数学公式')+
         '</div></div><section class="rl-preview"><div class="rl-sample"><select name="sample" aria-label="预览学生">'+
-        selected.map(p=>option(p.studentId,p.name+' · '+p.paperCode)).join('')+'</select>'+
-        '<select name="edition" aria-label="预览内容">'+option('student','试题')+option('answers','解析')+'</select>'+
+        selected.map(p=>option(p.studentId,p.exportName||p.name)).join('')+'</select>'+
+        '<select name="edition" aria-label="预览内容">'+option('student','试题')+option('answers','答案')+'</select>'+
         '<button type="button" data-refresh>预览</button></div><div class="rl-pages" tabindex="0" aria-label="打印预览"></div>'+
         '<div role="status"></div></section></div>'+
         '<footer><button type="button" data-copy>套用组卷设置</button><button type="button" data-reset>恢复默认</button>'+
@@ -66,18 +68,23 @@ function open({batch,format,studentIds}){
         return {title:fields.title.value.trim(),subtitle:fields.subtitle.value.trim(),layout,
                 paper_type:fields.paper_type.value,show_secret:fields.show_secret.checked,show_notice:fields.show_notice.checked,
                 solution_space:Number(fields.solution_space.value),include_key:fields.include_key.checked,
-                include_explanations:fields.include_explanations.checked};
+                show_paper_code:fields.show_paper_code.checked,include_explanations:fields.include_explanations.checked};
     }
     function toggles(){
         $('.rl-secret').hidden=!fields.show_secret.checked;
         dialog.querySelectorAll('.rl-notice').forEach(n=>n.hidden=!fields.show_notice.checked);
-        fields.edition.hidden=!fields.include_explanations.checked;
-        if(fields.edition.hidden)fields.edition.value='student';
+        const showCode=fields.show_paper_code.checked;
+        if(fields.sample.dataset.codes!==String(showCode)){
+            selected.forEach((p,i)=>{
+                fields.sample.options[i].textContent=(p.exportName||p.name)+(showCode?' · '+p.paperCode:'');
+            });
+            fields.sample.dataset.codes=String(showCode);
+        }
         fields.title.setCustomValidity(fields.title.value.trim()?'':'请填写主标题');
     }
     function fill(meta){
         const values={...meta,...meta.layout,title:meta.title||title};
-        for(const k of ['paper_type','title','subtitle','solution_space','show_secret','show_notice','include_key','include_explanations',...layoutFields]){
+        for(const k of ['paper_type','title','subtitle','solution_space','show_secret','show_notice','include_key','include_explanations','show_paper_code',...layoutFields]){
             if(fields[k].type==='checkbox')fields[k].checked=values[k]===true;
             else fields[k].value=values[k]??'';
         }
@@ -108,7 +115,7 @@ function open({batch,format,studentIds}){
             pages.dataset.sha256=proof.sha256;
             pages.dataset.edition=answers?'answers':'student';
             pages.dataset.student=student;
-            status.textContent=(answers?'解析':'试题')+' · '+proof.page_count+' 页';
+            status.textContent=(answers?(fields.include_explanations.checked?'答案与解析':'答案'):'试题')+' · '+proof.page_count+' 页';
         }catch(err){if(revision===version)status.textContent=err.message;}
         finally{
             rendering=false;
@@ -132,7 +139,6 @@ function open({batch,format,studentIds}){
                 if(fields[k].value===current[k])fields[k].value=next[k];
             }
         }
-        if(ev.target===fields.include_explanations)fields.include_key.checked=fields.include_explanations.checked;
         toggles();
         if(ev.target!==fields.include_key)refresh(ev.target.tagName==='SELECT'?100:550);
     };
@@ -141,6 +147,7 @@ function open({batch,format,studentIds}){
         paperType=m.paper_type==='quiz'?'quiz':'exam';
         fill({...inputs(),layout:PaperLayoutDefaults.read(m),paper_type:paperType,
               subtitle:m.subtitle,show_notice:m.show_notice!==false,show_secret:!!m.show_secret,
+              include_explanations:m.include_explanations!==false,
               solution_space:m.solution_space_default||0});
         refresh(0);
     };
@@ -170,7 +177,7 @@ function open({batch,format,studentIds}){
             event.preventDefault();
             if(!form.reportValidity())return;
             result=inputs();
-            window.BioPreferences?.setItem(key,JSON.stringify({...result,batch:batch.id}));
+            window.BioPreferences?.setItem(key,JSON.stringify({...result,show_paper_code:false,batch:batch.id}));
             dialog.close();
         };
         dialog.showModal();

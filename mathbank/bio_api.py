@@ -372,12 +372,58 @@ def get_source_paper(db, paper_id):
     return paper
 
 
-def original_markdown(package, *, answers):
+def _original_key(package, paths, include_explanations):
+    from itertools import groupby
+    from .paper_answers import answer_columns, answer_note, quick_answer, split_answer
+
+    heading = "参考答案与解析" if include_explanations else "参考答案"
+    blocks = [f"# {plain_markdown(package.paper['title'])} · {heading}", "## 答案速查表"]
+    details, keys = [], []
+    for section, group in groupby(package.questions, key=lambda q: q.get("section") or ""):
+        entries = []
+        texts = []
+        for question in group:
+            number = str(question["number"])
+            answer, explanation = split_answer(question)
+            short = quick_answer(answer)
+            entries.append((number, short))
+            keys.append(short)
+            if include_explanations or short == "见下文":
+                texts.extend((f"**题号 {plain_markdown(number)}**",
+                              "**答案**\n\n" + replace_images(answer or "待补充", paths)))
+                if include_explanations and explanation:
+                    texts.append("**解析**\n\n" + replace_images(explanation, paths))
+        if section:
+            blocks.append("### " + plain_markdown(section))
+            if texts:
+                details.append("### " + plain_markdown(section))
+        details.extend(texts)
+        width = answer_columns([n for n, _ in entries], [a for _, a in entries])
+        table = []
+        for start in range(0, len(entries), width):
+            pairs = entries[start:start+width]
+            for column, header in enumerate(["题号", "答案"]):
+                cells = [plain_markdown(p[column]) for p in pairs] + [""] * (width - len(pairs))
+                table.append("| " + " | ".join([header, *cells]) + " |")
+                if len(table) == 1:
+                    table.append("|" + ":---:|" * (width + 1))
+        blocks.append("\n".join(table))
+    if note := answer_note(keys):
+        blocks.append(note)
+    if details:
+        blocks.append("## 逐题答案与解析" if include_explanations else "## 详细答案")
+        blocks.extend(details)
+    return "\n\n".join(blocks) + "\n", paths
+
+
+def original_markdown(package, *, answers, include_explanations=True):
     paper = package.paper
     experiments_only = bool(package.questions) and all(
         q["question_type"] == "experimental" for q in package.questions
     )
     paths = {aid: f"images/{aid}{img.extension}" for aid, img in package.images.items()}
+    if answers:
+        return _original_key(package, paths, include_explanations)
     title = [f"# {plain_markdown(paper['title'])}", f"来源 · {plain_markdown(paper['source'])}"]
     if paper["year"] is not None:
         title.append(f"年份 · {paper['year']}")
@@ -387,7 +433,6 @@ def original_markdown(package, *, answers):
         title.append(f"本卷共 {len(package.questions)} 项实验。" + FORM_RULES["experimental"])
 
     body = []
-    solution = []
     section = ""
     previous_material = None
     materials = package.materials
@@ -401,19 +446,16 @@ def original_markdown(package, *, answers):
             previous_material = None
             if label:
                 body.append(f"## {plain_markdown(label)}")
-                solution.append(f"### {plain_markdown(label)}")
         mid = question.get("material_id")
         if mid and mid != previous_material:
             body.append(f"### {plain_markdown(groups[mid]['title'])}")
             body.append(replace_images(materials[mid], paths))
         previous_material = mid
-        stem, answer = question_parts(question, standalone=True)
+        stem, _ = question_parts(question, standalone=True)
         number = plain_markdown(question["number"])
         caption = f"题号 {number}"
         body.extend((caption, replace_images(stem, paths)))
-        if answers and answer:
-            solution.extend((caption, replace_images(answer, paths)))
-    blocks = title + body + (["## 参考答案与解析"] + solution if answers and solution else [])
+    blocks = title + body
     return "\n\n".join(blocks) + "\n", paths
 
 
@@ -421,12 +463,12 @@ def plain_markdown(value):
     return "".join("\\" + char if char in r"\`*_{}[]<>()#+-.!|$" else char for char in value)
 
 
-def original_word(package, *, answers):
+def original_word(package, *, answers, include_explanations=True):
     runtime = find_usable_pandoc()
     if runtime is None:
         raise HTTPException(503, "原卷 Word 导出需要 Pandoc。可在组卷的 Word 导出中准备组件。")
     pandoc = str(runtime[0])
-    content, paths = original_markdown(package, answers=answers)
+    content, paths = original_markdown(package, answers=answers, include_explanations=include_explanations)
     with tempfile.TemporaryDirectory(prefix="biobank-original-") as directory:
         root = Path(directory)
         (root / "images").mkdir()
@@ -802,6 +844,34 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
                     data["paper"]["institution"] = paper.institution
                 raw = json.dumps(data, separators=(",", ":")).encode()
         return download(raw, "application/json", f"{paper.id}.json")
+
+    @router.get("/papers/{paper_id}/export/{fmt}")
+    def source_pair(paper_id: str, fmt: str, include_explanations: bool = False, db: Session = Depends(get_db)):
+        from .office_pdf import original_pdf, PdfRenderError
+        ext = {"pdf": "pdf", "word": "docx", "markdown": "md"}.get(fmt)
+        if not ext:
+            raise HTTPException(422, "请选择 Word、PDF 或 Markdown。")
+        paper = get_source_paper(db, paper_id)
+        package = read_paper_package(zlib.decompress(paper.package), validate=False)
+        name = re.sub(r'[/\\?%*:|"<>\x00-\x1f]', '_', package.paper["title"].strip())[:90] or "试卷"
+        output = io.BytesIO()
+        assets = {}
+        with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+            for key, suffix in [(False, "试题"), (True, "答案")]:
+                if fmt == "markdown":
+                    data, paths = original_markdown(package, answers=key, include_explanations=include_explanations)
+                    assets.update({aid: path for aid, path in paths.items() if f"]({path})" in data})
+                else:
+                    data = original_word(package, answers=key, include_explanations=include_explanations)
+                    if fmt == "pdf":
+                        try:
+                            data = original_pdf(data)
+                        except PdfRenderError as exc:
+                            raise HTTPException(422, f"{suffix} · {exc}。{exc.fix}") from exc
+                archive.writestr(f"{name}_{suffix}.{ext}", data)
+            for aid, path in assets.items():
+                archive.writestr(path, package.images[aid].data)
+        return download(output.getvalue(), "application/zip", f"{name}_试题与答案_{fmt}.zip")
 
     @router.get("/papers/{paper_id}/word")
     def source_word(paper_id: str, answers: bool = False, db: Session = Depends(get_db)):

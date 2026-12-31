@@ -3973,31 +3973,46 @@ def get_paper_export_preflight(report_id: str):
         return JSONResponse(content={"status": "error", "message": "导出预检记录不存在或已过期。"}, status_code=404)
 
 
+def _answer_title(title, explanations):
+    return title + (" · 参考答案与解析" if explanations else " · 参考答案")
+
+
+def _prepare_answer_parts(questions_data, db):
+    from mathbank.database import BioSourcePaper
+    from mathbank.paper_answers import annotate_answer_parts
+    annotate_answer_parts([item["question"] for item in questions_data],
+                          lambda pid: db.query(BioSourcePaper.package).filter_by(id=pid).scalar())
+
+
+def _paper_sources(payload, db, *, with_sheet=True):
+    title = payload.get("title", "生物竞赛练习卷")
+    subtitle = payload.get("subtitle", "")
+    paper_type = payload.get("paper_type", "exam")
+    layout = _paper_export_layout(payload, paper_type)
+    questions = _prepare_paper_export_questions(payload.get("questions", []), db)
+    args = dict(question_types=get_metadata_config()["question_types"],
+                section_order=payload.get("section_order"), layout=layout)
+    paper = build_latex_document(title, subtitle, paper_type, questions, include_answers=False,
+                                 show_secret=payload.get("show_secret", False),
+                                 show_notice=payload.get("show_notice", True), **args)
+    sheet = (build_answer_sheet_latex(title, subtitle, questions, layout=layout)
+             if with_sheet and paper_type == "exam_19" else None)
+    # Keep the original proof cache key independent of answer-sheet metadata.
+    key_items = [dict(row, question=dict(row["question"])) for row in questions]
+    _prepare_answer_parts(key_items, db)
+    explain = payload.get("include_explanations") is True
+    key = build_latex_document(_answer_title(title, explain), subtitle, paper_type, key_items,
+                               include_answers=False, answers_only=True, include_explanations=explain,
+                               show_notice=False, show_secret=False, **args)
+    return questions, key_items, layout, paper, key, sheet
+
+
 @app.post("/api/paper/export/tex")
 def export_paper_tex(payload: dict, db: Session = Depends(get_db)):
     """导出 LaTeX 源码 ZIP 压缩包"""
     try:
         title = payload.get("title", "生物竞赛练习卷")
-        subtitle = payload.get("subtitle", "")
-        paper_type = payload.get("paper_type", "exam")
-        show_secret = payload.get("show_secret", False)
-        layout = _paper_export_layout(payload, paper_type)
-        show_notice = payload.get("show_notice", True)
-        questions_input = payload.get("questions", [])
-        questions_data = _prepare_paper_export_questions(questions_input, db)
-                
-        tex_main = build_latex_document(title, subtitle, paper_type, questions_data, include_answers=False, show_secret=show_secret, show_notice=show_notice, question_types=get_metadata_config()["question_types"], section_order=payload.get("section_order"), layout=layout)
-        tex_ans = None
-        if payload.get("include_explanations", True):
-            tex_ans = build_latex_document(title + " (参考答案与解析)", subtitle, paper_type, questions_data,
-                include_answers=True, show_secret=show_secret, show_notice=show_notice,
-                question_types=get_metadata_config()["question_types"], section_order=payload.get("section_order"),
-                layout=layout)
-        
-        if paper_type == "exam_19":
-            tex_answer_sheet = build_answer_sheet_latex(title, subtitle, questions_data, layout=layout)
-        else:
-            tex_answer_sheet = None
+        questions_data, _, _, tex_main, tex_ans, tex_answer_sheet = _paper_sources(payload, db)
 
         preflight, image_paths = preflight_paper_export(questions_data,
             {"paper": tex_main, "answers": tex_ans, "answer_sheet": tex_answer_sheet},
@@ -4020,7 +4035,7 @@ def export_paper_tex(payload: dict, db: Session = Depends(get_db)):
 
 def _render_paper_pdf(source, paths, *, title, subtitle, paper_type, questions_data,
                       include_answers, show_secret, show_notice, section_order, layout,
-                      answer_sheet=False):
+                      answer_sheet=False, answers_only=False, include_explanations=False):
     """Print the editable document for both display and download. Legacy sheets require TeX."""
     office = None if answer_sheet else find_office()
     if not office and shutil.which("xelatex"):
@@ -4043,6 +4058,7 @@ def _render_paper_pdf(source, paths, *, title, subtitle, paper_type, questions_d
             questions_data=questions_data, include_answers=include_answers, show_secret=show_secret,
             show_notice=show_notice, uploads_dir=UPLOAD_DIR, question_types=get_metadata_config()["question_types"],
             section_order=section_order, layout=layout,
+            **(dict(answers_only=True, include_explanations=include_explanations) if answers_only else {}),
         )
     except PdfRenderError as exc:
         return None, None, {
@@ -4054,43 +4070,33 @@ def _render_paper_pdf(source, paths, *, title, subtitle, paper_type, questions_d
 
 @app.post("/api/paper/export/bundle")
 def export_paper_bundle(payload: dict, db: Session = Depends(get_db)):
-    """一键导出合并全套 Zip 压缩包（包含 LaTeX 源码、相关插图以及已编译好的 PDF）"""
+    return _paper_bundle_response(payload, db)
+
+
+def _paper_bundle_response(payload, db, *, pdf_only=False):
     try:
         title = payload.get("title", "生物竞赛练习卷")
         subtitle = payload.get("subtitle", "")
         paper_type = payload.get("paper_type", "exam")
-        show_secret = payload.get("show_secret", False)
-        layout = _paper_export_layout(payload, paper_type)
-        show_notice = payload.get("show_notice", True)
-        questions_input = payload.get("questions", [])
-        questions_data = _prepare_paper_export_questions(questions_input, db)
-                
-        tex_main = build_latex_document(title, subtitle, paper_type, questions_data, include_answers=False, show_secret=show_secret, show_notice=show_notice, question_types=get_metadata_config()["question_types"], section_order=payload.get("section_order"), layout=layout)
-        tex_ans = None
-        if payload.get("include_explanations", True):
-            tex_ans = build_latex_document(title + " (参考答案与解析)", subtitle, paper_type, questions_data,
-                include_answers=True, show_secret=show_secret, show_notice=show_notice,
-                question_types=get_metadata_config()["question_types"], section_order=payload.get("section_order"),
-                layout=layout)
-        
-        if paper_type == "exam_19":
-            tex_answer_sheet = build_answer_sheet_latex(title, subtitle, questions_data, layout=layout)
-        else:
-            tex_answer_sheet = None
-
+        explain = payload.get("include_explanations") is True
+        questions_data, key_items, layout, tex_main, tex_ans, tex_answer_sheet = _paper_sources(
+            payload, db, with_sheet=not pdf_only)
         preflight, image_paths = preflight_paper_export(questions_data,
             {"paper": tex_main, "answers": tex_ans, "answer_sheet": tex_answer_sheet},
-            target="bundle", uploads_dir=UPLOAD_DIR, upload_url_prefix=UPLOAD_DIR_REL)
+            target="pdf" if pdf_only else "bundle", uploads_dir=UPLOAD_DIR, upload_url_prefix=UPLOAD_DIR_REL)
 
         compiled = {}
-        for name, source in (("试卷正文", tex_main), ("参考答案与解析", tex_ans), ("答题卡", tex_answer_sheet)):
+        for name, source in (("试卷正文", tex_main), ("参考答案", tex_ans), ("答题卡", tex_answer_sheet)):
             if not source:
                 continue
+            key = name == "参考答案"
             pdf_bytes, _, diagnostic = _render_paper_pdf(
-                source, image_paths, title=title, subtitle=subtitle, paper_type=paper_type,
-                questions_data=questions_data, include_answers=(name == "参考答案与解析"),
-                show_secret=show_secret, show_notice=show_notice, section_order=payload.get("section_order"),
-                layout=layout, answer_sheet=(name == "答题卡"),
+                source, image_paths, title=_answer_title(title, explain) if key else title,
+                subtitle=subtitle, paper_type=paper_type, questions_data=key_items if key else questions_data,
+                include_answers=False, answers_only=key, include_explanations=explain,
+                show_secret=not key and payload.get("show_secret", False),
+                show_notice=not key and payload.get("show_notice", True),
+                section_order=payload.get("section_order"), layout=layout, answer_sheet=(name == "答题卡"),
             )
             if not pdf_bytes:
                 diagnostic["document"] = name
@@ -4099,22 +4105,24 @@ def export_paper_bundle(payload: dict, db: Session = Depends(get_db)):
                     "diagnostic": diagnostic, "preflight": preflight,
                 }, status_code=400)
             compiled[name] = pdf_bytes
-        main_pdf_bytes = compiled["试卷正文"]
-        ans_pdf_bytes = compiled.get("参考答案与解析")
-        answer_sheet_pdf_bytes = compiled.get("答题卡")
-
-        zip_bytes = create_full_bundle_zip_package(
-            title, tex_main, tex_ans, image_paths,
-            answer_sheet_tex=tex_answer_sheet,
-            main_pdf_bytes=main_pdf_bytes,
-            ans_pdf_bytes=ans_pdf_bytes,
-            answer_sheet_pdf_bytes=answer_sheet_pdf_bytes,
-            preflight_report=preflight,
-        )
-        
         from urllib.parse import quote
         safe_title = re.sub(r'[/\\?%*:|"<>]', '_', title.strip()) or "试卷"
-        filename = f"{safe_title}_全套归档.zip"
+        if pdf_only:
+            import io
+            import zipfile
+            archive = io.BytesIO()
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as output:
+                output.writestr(f"{safe_title}_试题.pdf", compiled["试卷正文"])
+                output.writestr(f"{safe_title}_答案.pdf", compiled["参考答案"])
+            zip_bytes = archive.getvalue()
+            filename = f"{safe_title}_试题与答案_PDF.zip"
+        else:
+            zip_bytes = create_full_bundle_zip_package(
+                title, tex_main, tex_ans, image_paths, answer_sheet_tex=tex_answer_sheet,
+                main_pdf_bytes=compiled["试卷正文"], ans_pdf_bytes=compiled["参考答案"],
+                answer_sheet_pdf_bytes=compiled.get("答题卡"), preflight_report=preflight,
+            )
+            filename = f"{safe_title}_全套归档.zip"
         encoded_filename = quote(filename)
         return Response(content=zip_bytes, media_type="application/zip", headers={
             "X-Export-Preflight-ID": preflight["id"],
@@ -4135,7 +4143,9 @@ def explain_latex_compile_error(log_text: str, tex_content: str) -> dict:
 @app.post("/api/paper/export/pdf")
 def export_paper_pdf(payload: dict, db: Session = Depends(get_db)):
     """在线静默编译生成高清 PDF"""
-    return _paper_pdf_response(payload, db, preview=False)
+    if payload.get("target") == "sheet" or payload.get("as_single_pdf") is True:
+        return _paper_pdf_response(payload, db, preview=False)
+    return _paper_bundle_response(payload, db, pdf_only=True)
 
 
 @app.post("/api/paper/preview/warmup")
@@ -4147,13 +4157,13 @@ def prepare_paper_preview():
 @app.post("/api/paper/preview")
 def preview_paper(payload: dict, db: Session = Depends(get_db)):
     """Render the selected edition using exactly the same print path as the PDF button."""
-    return _paper_pdf_response(dict(payload, target="paper", include_answers=payload.get("include_explanations") is True), db, preview=True)
+    return _paper_pdf_response(dict(payload, target="paper", include_answers=False), db, preview=True)
 
 
 @app.post("/api/paper/preview/pdf")
 def preview_paper_pdf(payload: dict, db: Session = Depends(get_db)):
     """Open the full preview in a new window, checking the draft against current library data."""
-    return _paper_pdf_response(dict(payload, target="paper", include_answers=payload.get("include_explanations") is True), db,
+    return _paper_pdf_response(dict(payload, target="paper", include_answers=False), db,
                                preview=True, preview_file=True)
 
 
@@ -4186,12 +4196,19 @@ def _paper_pdf_response(payload, db, *, preview, preview_file=False):
         show_notice = payload.get("show_notice", True)
         questions_input = payload.get("questions", [])
         questions_data = _prepare_paper_export_questions(questions_input, db)
+        key_options = {}
+        if target != "sheet" and (payload.get("preview_answers") is True or include_answers is True):
+            _prepare_answer_parts(questions_data, db)
+            explain = payload.get("include_explanations") is True
+            title = _answer_title(title, explain)
+            show_notice = show_secret = include_answers = False
+            key_options = dict(answers_only=True, include_explanations=explain)
         if preview:
             saved = cached_proof(dict(
                 title=title, subtitle=subtitle, paper_type=paper_type, questions_data=questions_data,
                 include_answers=include_answers, show_secret=show_secret, show_notice=show_notice,
                 uploads_dir=UPLOAD_DIR, question_types=get_metadata_config()["question_types"],
-                section_order=payload.get("section_order"), layout=layout,
+                section_order=payload.get("section_order"), layout=layout, **key_options,
             ), as_file=preview_file)
             if saved is not None:
                 if preview_file:
@@ -4202,16 +4219,19 @@ def _paper_pdf_response(payload, db, *, preview, preview_file=False):
         if target == "sheet":
             tex_content = build_answer_sheet_latex(title, subtitle, questions_data, layout=layout)
         else:
-            tex_content = build_latex_document(title, subtitle, paper_type, questions_data, include_answers=include_answers, show_secret=show_secret, show_notice=show_notice, question_types=get_metadata_config()["question_types"], section_order=payload.get("section_order"), layout=layout)
+            tex_content = build_latex_document(
+                title, subtitle, paper_type, questions_data, include_answers=include_answers,
+                show_secret=show_secret, show_notice=show_notice, question_types=get_metadata_config()["question_types"],
+                section_order=payload.get("section_order"), layout=layout, **key_options)
 
         preflight, image_paths = preflight_paper_export(questions_data,
-            {"answer_sheet" if target == "sheet" else "paper": tex_content},
+            {"answer_sheet" if target == "sheet" else "answers" if key_options else "paper": tex_content},
             target="pdf", uploads_dir=UPLOAD_DIR, upload_url_prefix=UPLOAD_DIR_REL, persist=not preview)
         pdf_bytes, pdf_engine, diagnostic = _render_paper_pdf(
             tex_content, image_paths, title=title, subtitle=subtitle, paper_type=paper_type,
             questions_data=questions_data, include_answers=include_answers, show_secret=show_secret,
             show_notice=show_notice, section_order=payload.get("section_order"), layout=layout,
-            answer_sheet=(target == "sheet"),
+            answer_sheet=(target == "sheet"), **key_options,
         )
         
         if pdf_bytes:
@@ -4226,7 +4246,7 @@ def _paper_pdf_response(payload, db, *, preview, preview_file=False):
                 "Content-Disposition": f'inline; filename="{filename}"'
             })
         else:
-            diagnostic["document"] = "答题卡" if target == "sheet" else ("参考答案与解析" if include_answers else "试卷正文")
+            diagnostic["document"] = "答题卡" if target == "sheet" else ("参考答案" if key_options else "试卷正文")
             return JSONResponse(
                 content={
                     "status": "error",
@@ -4294,20 +4314,24 @@ def export_paper_word(payload: dict, db: Session = Depends(get_db)):
         safe_title = re.sub(r'[/\\?%*:|"<>]', "_", title.strip()) or "试卷"
 
         if as_single_docx:
+            if include_answers:
+                _prepare_answer_parts(questions_data, db)
+            explain = payload.get("include_explanations") is True
             docx_bytes, diagnostics = build_word_document(
-                title,
+                _answer_title(title, explain) if include_answers else title,
                 subtitle,
                 paper_type,
                 questions_data,
-                include_answers=include_answers,
-                show_secret=show_secret,
-                show_notice=show_notice,
+                include_answers=False,
+                show_secret=show_secret and not include_answers,
+                show_notice=show_notice and not include_answers,
                 uploads_dir=UPLOAD_DIR,
+                **(dict(answers_only=True, include_explanations=explain) if include_answers else {}),
                 question_types=get_metadata_config()["question_types"],
                 section_order=payload.get("section_order"),
                 layout=layout,
             )
-            suffix = "_含答案与解析" if include_answers else ""
+            suffix = "_答案" if include_answers else ""
             filename = f"{safe_title}{suffix}.docx"
             encoded_filename = quote(filename)
             return Response(
@@ -4337,14 +4361,18 @@ def export_paper_word(payload: dict, db: Session = Depends(get_db)):
             section_order=payload.get("section_order"),
             layout=layout,
         )
+        _prepare_answer_parts(questions_data, db)
+        explain = payload.get("include_explanations") is True
         ans_docx, ans_diag = build_word_document(
-            title,
+            _answer_title(title, explain),
             subtitle,
             paper_type,
             questions_data,
-            include_answers=True,
-            show_secret=show_secret,
-            show_notice=show_notice,
+            include_answers=False,
+            answers_only=True,
+            include_explanations=explain,
+            show_secret=False,
+            show_notice=False,
             uploads_dir=UPLOAD_DIR,
             question_types=get_metadata_config()["question_types"],
             section_order=payload.get("section_order"),
@@ -4352,7 +4380,7 @@ def export_paper_word(payload: dict, db: Session = Depends(get_db)):
         )
 
         zip_bytes = create_word_bundle_zip(title, main_docx, ans_docx)
-        filename = f"{safe_title}_Word打包.zip"
+        filename = f"{safe_title}_试题与答案_Word.zip"
         encoded_filename = quote(filename)
         return Response(
             content=zip_bytes,

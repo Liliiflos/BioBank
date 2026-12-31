@@ -59,7 +59,9 @@ def verify(work, print_files=False):
                 return package.paper["id"]
 
             check.assertEqual(query()["sources"], [])
-            first = add(trial_package("a", "校本"))
+            sample = trial_package("a", "校本")
+            sample["questions"][0]["analysis"] = "解析分界校验"
+            first = add(sample)
             second = add(trial_package("b", "校本专题"))
             third = add(trial_package("c", "乙校"))
             report = query(bio_source=["校本"])
@@ -119,6 +121,20 @@ def verify(work, print_files=False):
             check.assertEqual((paper["id"], paper["rated_count"], len(paper["matching_ids"])), (second, 2, 1))
             check.assertEqual(paper["difficulty_coefficient"], .458)
             print("来源筛选、原卷分类、题目与整卷难度筛选、排序及边界值通过")
+            from io import BytesIO
+            from zipfile import ZipFile
+            pair = api["/api/bio/papers/{paper_id}/export/{fmt}"]
+            for explain in (False, True):
+                archive = pair(first, "markdown", explain, session)
+                with ZipFile(BytesIO(archive.body)) as docs:
+                    paper = docs.read("单题格式校验_试题.md").decode()
+                    key = docs.read("单题格式校验_答案.md").decode()
+                    check.assertNotIn("【甲】", paper)
+                    check.assertNotIn("解析分界校验", paper)
+                    check.assertNotIn("完整材料", key)
+                    check.assertLess(key.index("答案速查表"), key.index("【甲】"))
+                    check.assertIn("【乙】", key)
+                    check.assertEqual("解析分界校验" in key, explain)
             if print_files:
                 import pymupdf
                 for answers in (False, True):
@@ -130,7 +146,20 @@ def verify(work, print_files=False):
                         text = "".join("".join(page.get_text().split()) for page in doc)
                         check.assertIn("单题格式校验", text)
                         check.assertEqual("参考答案与解析" in text, answers)
-                print("原卷题面、解析的 Word 与 PDF 导出通过")
+                for fmt, ext in (("word", "docx"), ("pdf", "pdf")):
+                    with ZipFile(BytesIO(pair(first, fmt, False, session).body)) as docs:
+                        check.assertEqual(len(docs.namelist()), 2)
+                        key = docs.read("单题格式校验_答案." + ext)
+                        if fmt == "word":
+                            with ZipFile(BytesIO(key)) as word:
+                                text = word.read("word/document.xml").decode()
+                                check.assertIn("<w:tbl>", text)
+                        else:
+                            with pymupdf.open(stream=key, filetype="pdf") as doc:
+                                text = "".join("".join(page.get_text().split()) for page in doc)
+                        check.assertLess(text.index("答案速查表"), text.index("【甲】"))
+                        check.assertNotIn("解析分界校验", text)
+                print("原卷试题和答案的 Word、PDF 和 Markdown 导出通过")
     finally:
         db.engine.dispose()
 

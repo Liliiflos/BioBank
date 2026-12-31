@@ -1623,9 +1623,8 @@
         }
         saveMetaToStorage();
 
-        if (key === 'include_explanations') {
-            window.scheduleActiveA4Repagination?.();
-        } else if (key === 'title' || key === 'subtitle') {
+        if (key === 'include_explanations') return;
+        if (key === 'title' || key === 'subtitle') {
             syncCanvasHeaderMeta(key, value);
             if (typeof window.scheduleActiveA4Repagination === 'function') {
                 window.scheduleActiveA4Repagination();
@@ -2465,7 +2464,7 @@
                 </label>`}
             <label class="paper-explanations"><input id="paperIncludeExplanations" type="checkbox"
                 ${meta.include_explanations === true ? 'checked' : ''}
-                onchange="updatePaperMeta('include_explanations',this.checked)">包含解析</label>`;
+                onchange="updatePaperMeta('include_explanations',this.checked)">答案附解析</label>`;
         const locked = hasPaper ? '' : 'disabled';
         container.innerHTML = `
             <div class="flex-1 min-h-0 overflow-y-auto custom-scrollbar pb-10 flex flex-col items-center" id="a4PaperPreviewSheet">
@@ -2482,7 +2481,7 @@
                     <div class="paper-layout-toolbar">
                         <button type="button" onclick="window.BioAnalysis.openPaper('cart')" ${locked} aria-label="考点分析" title="考点分析"
                             class="md-text"><i class="fa-solid fa-chart-column" aria-hidden="true"></i><span>考点分析</span></button>
-                        <button type="button" id="paperExportToggle" class="md-tonal" aria-haspopup="dialog" aria-label="导出" title="导出"
+                        <button type="button" id="paperExportToggle" class="md-tonal" aria-haspopup="dialog" aria-label="导出" title="导出试题和答案"
                             aria-expanded="false" aria-controls="paperExportOptions" ${locked && !readPaperPreflightHistory().length ? 'disabled' : ''}>
                             <span>导出</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
                             <i class="fa-solid fa-download" aria-hidden="true"></i></button>
@@ -2505,7 +2504,9 @@
                             <i class="fa-solid fa-file-lines" aria-hidden="true"></i>答题卡</button>` : ''}
                     <button type="button" class="paper-quick-preview" onclick="exportPaperPdf('paper', true)"
                         title="在新窗口预览 PDF" ${locked}>
-                        <i class="fa-solid fa-eye" aria-hidden="true"></i>预览 PDF</button>
+                        <i class="fa-solid fa-eye" aria-hidden="true"></i>预览试题 PDF</button>
+                    <button type="button" onclick="exportPaperPdf('answers', true)" ${locked}>
+                        <i class="fa-solid fa-eye" aria-hidden="true"></i>预览答案 PDF</button>
                 </dialog>
                 ${aiAnalysisBanner}
             </div>
@@ -3464,7 +3465,7 @@
             section_order: normalizeSectionOrder(meta.section_order),
             show_notice: meta.show_notice !== false,
             include_explanations: meta.include_explanations === true,
-            include_answers: meta.include_explanations === true,
+            include_answers: false,
             show_secret: meta.show_secret !== false,
             layout: readPaperLayout(meta)
         };
@@ -3692,7 +3693,7 @@
             return;
         }
 
-        const targetName = (target === 'sheet') ? '答题卡' : '试卷';
+        const targetName = target === 'sheet' ? '答题卡' : target === 'answers' ? '答案' : '试卷';
         const actionKey = `pdf:${target}`;
         if (!beginPaperAction(actionKey, `导出${targetName} PDF`)) return;
         const expectedCartSignature = getPaperCartSignature();
@@ -3720,17 +3721,19 @@
 
             const payload = {
                 ...paperMetadataPayload(window.PaperStore.meta),
-                target: target,
+                target,
+                preview_answers: preview && target === 'answers',
                 questions: cartQuestions
             };
 
-            const res = await fetch(preview && target === 'paper' ? '/api/paper/preview/pdf' : '/api/paper/export/pdf', {
+            const res = await fetch(preview && target !== 'sheet' ? '/api/paper/preview/pdf' : '/api/paper/export/pdf', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
 
-            if (res.ok && res.headers.get('content-type')?.includes('application/pdf')) {
+            const single = preview || target === 'sheet';
+            if (res.ok && res.headers.get('content-type')?.includes(single ? 'application/pdf' : 'application/zip')) {
                 document.getElementById('paperCompileErrorPanel')?.remove();
                 rememberPaperExportPreflight(res);
                 const blob = await res.blob();
@@ -3741,7 +3744,7 @@
                     }
                 } else {
                     const title = (payload.title || '').trim().replace(/[/\\?%*:|"<>]/g, '_') || '试卷';
-                    if (await downloadPaperArtifact(payload, blob, title+(payload.include_answers?'_含答案与解析':'')+'.pdf', true)) {
+                    if (await downloadPaperArtifact(payload, blob, title + (single ? '_答题卡.pdf' : '_试题与答案_PDF.zip'), single)) {
                         window.showToast?.(`${targetName} PDF 已导出。`, 'success');
                     }
                 }
@@ -4091,13 +4094,13 @@
     async function generateAndDownloadWord(payload) {
         try {
             window.showToast?.('正在生成 Word 试卷…', 'info');
-            payload = {...payload, as_single_docx:true};
+            payload = {...payload, as_single_docx:false};
             const res = await fetch('/api/paper/export/word', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
-            if (!res.ok) {
+            if (!res.ok || !res.headers.get('content-type')?.includes('application/zip')) {
                 let message = 'Word 导出失败';
                 try {
                     const data = await res.json();
@@ -4111,7 +4114,7 @@
             const blob = await res.blob();
             const rawTitle = (payload.title || '试卷').trim();
             const safeTitle = rawTitle.replace(/[/\\?%*:|"<>]/g, '_') || '试卷';
-            const filename = safeTitle + (payload.include_answers ? '_含答案与解析' : '') + '.docx';
+            const filename = safeTitle + '_试题与答案_Word.zip';
             const nativeCount = parseInt(res.headers.get('X-Word-Native-Formulas') || '0', 10);
             const fallbackCount = parseInt(res.headers.get('X-Word-Fallback-Formulas') || '0', 10);
             const failedCount = parseInt(res.headers.get('X-Word-Failed-Formulas') || '0', 10);
@@ -4680,18 +4683,44 @@
                 }));
 
     }
+    function chooseSavedPdfOptions(payload) {
+        const box = document.createElement('dialog');
+        box.className = 'paper-key-options';
+        box.setAttribute('aria-label','导出 PDF');
+        box.innerHTML = `<form method="dialog">
+            <h2>导出试题和答案</h2>
+            <p></p>
+            <label><input type="checkbox" name="explain">答案附解析</label>
+            <footer><button value="cancel" class="md-text">取消</button>
+                <button value="export" class="md-filled" autofocus>导出 PDF</button></footer>
+        </form>`;
+        box.querySelector('p').textContent = payload.title;
+        const option = box.querySelector('input');
+        option.checked = payload.include_explanations;
+        document.body.append(box);
+        return new Promise(resolve => {
+            box.onclose = () => {
+                if (box.returnValue === 'export') payload.include_explanations = option.checked;
+                box.remove();
+                resolve(box.returnValue === 'export');
+            };
+            box.showModal();
+        });
+    }
+
     window.quickExportPaperPdf = async function (paperId) {
         const actionKey = `saved-pdf:${paperId}`;
 
         if (!beginPaperAction(actionKey, '导出 PDF')) return;
         try {
             const payload = await window.savedExportPayload(paperId);
+            if (!await chooseSavedPdfOptions(payload)) return;
             const res = await fetch('/api/paper/export/pdf', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify(payload)
             });
-            if (!res.ok || !res.headers.get('content-type')?.includes('application/pdf')) {
+            if (!res.ok || !res.headers.get('content-type')?.includes('application/zip')) {
                 const detail = await res.json().catch(() => ({}));
                 throw Error(paperExportErrorMessage(res, detail, '导出 PDF 失败'));
             }
@@ -4699,8 +4728,8 @@
             if (!blob.size) throw Error('PDF 文件为空，请重试');
             const title = (payload.title || '').trim().replace(/[/\\?%*:|"<>]/g, '_') || '试卷';
             // The source is already saved. Preserve that record when downloading it again.
-            if (await downloadPaperArtifact(null, blob, title+(payload.include_answers?'_含答案与解析':'')+'.pdf', true)) {
-                window.showToast?.('试卷 PDF 已导出', 'success');
+            if (await downloadPaperArtifact(null, blob, title+'_试题与答案_PDF.zip')) {
+                window.showToast?.('已导出试题和答案 PDF', 'success');
             }
         } catch (error) {
             window.showToast?.(error.message || '导出 PDF 失败', 'error');

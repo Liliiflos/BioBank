@@ -73,14 +73,23 @@ async function main() {
     assert.equal(store.meta.title,'Paper 2');
     assert.equal(events.at(-1)[1],'error');
     const pdf={size:10};
+    const originalCreate=ui.document.createElement;
+    const option={};
+    ui.document.body={append(){}};
+    ui.document.createElement=(name)=>name==='dialog'?{
+        setAttribute(){},querySelector:()=>option,remove(){},
+        showModal(){option.checked=true;this.returnValue='export';this.onclose();}
+    }:originalCreate(name);
     ui.fetch=async (url,options)=>{
         if(url==='/api/papers/2')return reply(data(2));
         assert.equal(url,'/api/paper/export/pdf');
         assert.equal(JSON.parse(options.body).questions[0].id,2);
-        return {ok:true,headers:{get:()=> 'application/pdf'},blob:async()=>pdf};
+        assert.equal(JSON.parse(options.body).include_explanations,true);
+        assert.equal(JSON.parse(options.body).include_answers,false);
+        return {ok:true,headers:{get:()=> 'application/zip'},blob:async()=>pdf};
     };
     await Promise.all([ui.quickExportPaperPdf(2),ui.quickExportPaperPdf(2)]);
-    assert.deepEqual(files,[['Paper 2.pdf',pdf]]);
+    assert.deepEqual(files,[['Paper 2_试题与答案_PDF.zip',pdf]]);
     assert.equal(events.includes('duplicate'),false);
     assert.equal(events.at(-1)[1],'success');
     console.log('Saved paper filters, navigation, confirmation, races, malformed rows and PDF download passed.');

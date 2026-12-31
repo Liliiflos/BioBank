@@ -37,8 +37,9 @@ from docx.shared import Cm, Emu, Inches, Pt, RGBColor
 from docx.text.paragraph import Paragraph
 
 from mathbank.runtime_components import find_usable_pandoc
+from mathbank.paper_answers import answer_columns, answer_note, quick_answer, split_answer
 from mathbank.question_types import (
-    PAPER_TYPE_ORDER, custom_type_labels, display_answer, is_written_question_type, paper_type_order, split_mtf_statements,
+    PAPER_TYPE_ORDER, custom_type_labels, is_written_question_type, paper_type_order, split_mtf_statements,
 )
 from mathbank.bio_group_layout import (
     MATERIAL_GROUP_LABEL, MATERIAL_GROUP_SECTION, format_material_title, paper_question_sections,
@@ -48,7 +49,7 @@ from mathbank.geometry_symbols import normalize_school_math_symbols
 from mathbank.markdown_emphasis import emphasis_runs
 from mathbank.markdown_tables import find_markdown_tables, normalize_table_cell_math
 from mathbank.source_comments import strip_source_attribution_comment
-from mathbank.content_sources import content_source_export_files, content_sources_notice
+from mathbank.content_sources import content_sources_notice
 from mathbank.word_lists import LatexList, find_latex_lists
 from mathbank.word_math import (
     STANDALONE_ENVIRONMENTS, iter_word_math_spans, mask_word_math_literals, word_literal_ranges,
@@ -239,6 +240,7 @@ class PreparedQuestion:
     answer_images: list[Path]
     solution_space: float
     mtf_statements: list[tuple[str, str]] = field(default_factory=list)
+    explanation: str = ""
 
 
 def _should_preserve_inline_image_positions(content: str) -> bool:
@@ -885,6 +887,39 @@ def _prevent_row_split(row) -> None:
     tr_pr = row._tr.get_or_add_trPr()
     if tr_pr.find(qn("w:cantSplit")) is None:
         tr_pr.append(OxmlElement("w:cantSplit"))
+
+
+def _format_answer_grid(table, layout: dict) -> None:
+    """Use the same layout in native DOCX and in Pandoc's archived-paper DOCX."""
+    columns = len(table.columns) - 1
+    table.style = None
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.autofit = False
+    label_width = 840
+    widths = [label_width] + [(Cm(17).twips - label_width) // columns] * columns
+    _set_table_geometry(table, widths)
+    _set_table_borders(table, "9CA4AB", 4)
+    for i, row in enumerate(table.rows):
+        _prevent_row_split(row)
+        # Pandoc marks the first question numbers as a repeating table
+        # header. Repeating it above another set of keys would be ambiguous.
+        for node in row._tr.xpath("./w:trPr/w:tblHeader"):
+            node.getparent().remove(node)
+        header = i % 2 == 0
+        for column, cell in enumerate(row.cells):
+            cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+            _set_cell_margins(cell, top=40, start=24, bottom=40, end=24)
+            if header:
+                shade = OxmlElement("w:shd")
+                shade.set(qn("w:fill"), "EDF0F2")
+                cell._tc.get_or_add_tcPr().append(shade)
+            for p in cell.paragraphs:
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                p.paragraph_format.space_after = Pt(0)
+                p.paragraph_format.keep_with_next = header
+                for run in p.runs:
+                    _set_run_font(run, bold=column == 0, cjk_font=layout["body_font"],
+                                  latin_font=layout["latin_font"])
 
 
 def _repeat_table_header(row) -> None:
@@ -2242,31 +2277,71 @@ class WordExamBuilder:
                 )
         self._separate_table(parent)
 
-    def add_answers(self, questions: list[PreparedQuestion], numbers: list[int | str], title: str | None) -> None:
+    def _answer_heading(self, text: str) -> None:
+        p = self.doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(9)
+        p.paragraph_format.space_after = Pt(5)
+        p.paragraph_format.keep_with_next = True
+        self._style_run(p.add_run(text), 12, bold=True)
+
+    def _answer_table(self, numbers: list[int | str], keys: list[str]) -> None:
+        self._answer_heading("答案速查表")
+        columns = answer_columns(numbers, keys)
+        count = (len(keys) + columns - 1) // columns
+        table = self.doc.add_table(rows=2 * count, cols=columns + 1)
+        for index, row in enumerate(table.rows):
+            start = index // 2 * columns
+            header = index % 2 == 0
+            values = (numbers if header else keys)[start:start + columns]
+            for cell, text in zip(row.cells, ["题号" if header else "答案", *values]):
+                cell.paragraphs[0].add_run(str(text))
+        _format_answer_grid(table, self.layout)
+        if note := answer_note(keys):
+            p = self.doc.add_paragraph()
+            p.paragraph_format.space_before = Pt(4)
+            self._style_run(p.add_run(note), BODY_FONT_SIZE)
+
+    def _answer_part(self, item: PreparedQuestion, label: str, text: str, *, keep_next: bool = False) -> None:
+        p = self.doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(5 if label.endswith("答案") else 1)
+        p.paragraph_format.space_after = Pt(1)
+        self._style_run(p.add_run(label + "　"), BODY_FONT_SIZE, bold=True)
+        first = text.split("\n\n", 1)[0].strip()
+        block = first.startswith(("|", "\\begin{")) or IMAGE_PATTERN.fullmatch(first)
+        p.paragraph_format.keep_with_next = keep_next or bool(block)
+        if IMAGE_PATTERN.fullmatch(first):
+            p = self.doc.add_paragraph()
+        self._add_content_blocks(
+            p, text, images=item.answer_images,
+            image_layouts=item.question.get("image_layouts"),
+        )
+
+    def add_answers(self, questions: list[PreparedQuestion], numbers: list[int | str], title: str | None,
+                    *, include_explanations: bool = True) -> None:
+        if not questions:
+            return
         if title is not None:
             p = self.doc.add_paragraph()
             p.paragraph_format.page_break_before = True
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p.paragraph_format.space_before = Pt(12)
-            p.paragraph_format.space_after = Pt(14)
+            p.paragraph_format.space_after = Pt(5)
             p.paragraph_format.keep_with_next = True
-            run = p.add_run(f"{title} 参考答案与解析")
-            self._style_run(run, 16, bold=self.layout["title_bold"], title=True)
-        for item, number in zip(questions, numbers):
-            p = self.doc.add_paragraph()
-            p.paragraph_format.space_before = Pt(6)
-            p.paragraph_format.space_after = Pt(2)
-            p.paragraph_format.keep_with_next = True
-            run = p.add_run(f"{number}. ")
-            self._style_run(run, BODY_FONT_SIZE)
-            if item.answer.strip():
-                self._add_content_blocks(
-                    p, item.answer, images=item.answer_images,
-                    image_layouts=item.question.get("image_layouts"),
-                )
-            else:
-                run = p.add_run("暂无答案与解析。")
-                self._style_run(run, SMALL_FONT_SIZE, color=RGBColor(127, 127, 127))
+            suffix = "参考答案与解析" if include_explanations else "参考答案"
+            self._style_run(p.add_run(f"{title} {suffix}"), 16, bold=self.layout["title_bold"], title=True)
+        keys = [quick_answer(item.answer) for item in questions]
+        self._answer_table(numbers, keys)
+        if include_explanations or "见下文" in keys:
+            self._answer_heading("答案与解析" if include_explanations else "详细答案")
+        for item, number, key in zip(questions, numbers, keys):
+            if not include_explanations and key != "见下文":
+                continue
+            self.current_question_id = item.question.get("id")
+            has_explanation = include_explanations and bool(item.explanation)
+            self._answer_part(item, f"{number}. 答案", item.answer or key, keep_next=has_explanation)
+            if has_explanation:
+                self._answer_part(item, "解析", item.explanation)
+        self.current_question_id = None
 
     def save_bytes(self) -> bytes:
         properties = self.doc.core_properties
@@ -2314,10 +2389,16 @@ def format_original_word(data: bytes) -> bytes:
         document.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
         for run in document.paragraphs[0].runs:
             run.bold = layout["title_bold"]
+    if any(p.text == "答案速查表" for p in document.paragraphs):
+        for table in document.tables:
+            if (len(table.columns) >= 2 and len(table.rows) >= 2 and len(table.rows) % 2 == 0 and
+                    all(row.cells[0].text == ("题号" if i % 2 == 0 else "答案")
+                        for i, row in enumerate(table.rows))):
+                _format_answer_grid(table, layout)
     for paragraph in document.paragraphs:
         if paragraph.text == "参考答案与解析":
             break
-        if paragraph.text.startswith("题号 "):
+        if paragraph.text.startswith("题号 ") or paragraph.text in ("答案", "解析"):
             paragraph.paragraph_format.keep_with_next = True
             continue
         # Pandoc often splits the separator from "A．" into the next run.
@@ -2353,10 +2434,8 @@ def create_word_bundle_zip(title: str, main_docx_bytes: bytes, ans_docx_bytes: b
     safe_title = re.sub(r'[/\\?%*:|"<>]', "_", title.strip()) or "试卷"
     zip_buffer = BytesIO()
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr(f"{safe_title}.docx", main_docx_bytes)
-        zf.writestr(f"{safe_title}_含答案与解析.docx", ans_docx_bytes)
-        for filename, data in content_source_export_files().items():
-            zf.writestr(filename, data)
+        zf.writestr(f"{safe_title}_试题.docx", main_docx_bytes)
+        zf.writestr(f"{safe_title}_答案.docx", ans_docx_bytes)
     return zip_buffer.getvalue()
 
 
@@ -2500,7 +2579,8 @@ def _tail_has_explicit_width(tail, layouts):
                for match in IMAGE_PATTERN.finditer(tail))
 
 
-def _prepare_question(item: dict, uploads_dir: str | Path | None) -> PreparedQuestion:
+def _prepare_question(item: dict, uploads_dir: str | Path | None, *, answers_only: bool = False,
+                      include_answers: bool = True, include_explanations: bool = True) -> PreparedQuestion:
     question = dict(item.get("question", {}) or {})
     experimental = question.get("question_type") == "experimental"
     question["content"] = strip_source_attribution_comment(question.get("content", "") or "")
@@ -2539,10 +2619,13 @@ def _prepare_question(item: dict, uploads_dir: str | Path | None) -> PreparedQue
                 stem_lines.append(line)
         stem = "\n".join(stem_lines).strip()
     stem = re.sub(r"\\begin\{tikzpicture\}[\s\S]*?\\end\{tikzpicture\}", "", stem).strip()
-    answer = display_answer(question)
-    answer_clean = re.sub(r"\\begin\{tikzpicture\}[\s\S]*?\\end\{tikzpicture\}", "", answer).strip()
+    standard, explanation = split_answer(question) if include_answers or answers_only else ("", "")
+    answer = question.get("answer_markdown") or "\n\n".join((standard, explanation))
+    tikz = r"\\begin\{tikzpicture\}[\s\S]*?\\end\{tikzpicture\}"
+    answer_clean = re.sub(tikz, "", standard).strip()
+    explanation = re.sub(tikz, "", explanation).strip() if include_explanations else ""
     content_images = [match.group("path") for match in IMAGE_PATTERN.finditer(question["content"])]
-    answer_images = [match.group("path") for match in IMAGE_PATTERN.finditer(answer_clean)]
+    answer_images = [match.group("path") for match in IMAGE_PATTERN.finditer(answer_clean + "\n" + explanation)]
     # image_paths also contains answer assets. Only unreferenced legacy assets
     # may fall back to detached question figures; answer-only assets must not.
     content_image_names = {Path(path).name for _, _, path in image_reference_spans(
@@ -2569,7 +2652,8 @@ def _prepare_question(item: dict, uploads_dir: str | Path | None) -> PreparedQue
         stem=stem,
         choices=choices,
         answer=answer_clean,
-        images=_resolve_image_paths(question_images, uploads_dir),
+        explanation=explanation,
+        images=[] if answers_only else _resolve_image_paths(question_images, uploads_dir),
         answer_images=_resolve_image_paths(answer_images, uploads_dir),
         solution_space=solution_space,
         mtf_statements=mtf_statements,
@@ -2591,12 +2675,18 @@ def build_word_document(
     layout: dict | None = None,
     question_numbers: list[str] | None = None,
     answers_only: bool = False,
+    include_explanations: bool = True,
 ) -> tuple[bytes, dict]:
     """Build an A4 editable DOCX and return bytes plus conversion diagnostics."""
     grouped = (fixed_question_sections(questions_data, question_numbers) if question_numbers is not None
                else paper_question_sections(questions_data, paper_type, question_types, section_order))
-    prepared_by_index = {placement.index: _prepare_question(placement.item, uploads_dir)
-                         for section in grouped.values() for placement in section}
+    prepared_by_index = {
+        placement.index: _prepare_question(
+            placement.item, uploads_dir, answers_only=answers_only,
+            include_answers=include_answers, include_explanations=include_explanations,
+        )
+        for section in grouped.values() for placement in section
+    }
     prepared = [prepared_by_index[index] for index in range(len(questions_data))]
     diagnostics = WordExportDiagnostics(answer_card_omitted=(paper_type == "exam_19"))
     if diagnostics.answer_card_omitted:
@@ -2609,6 +2699,8 @@ def build_word_document(
             formula_sources.extend(body for _, body in item.mtf_statements)
         if include_answers or answers_only:
             formula_sources.append(item.answer)
+            if include_explanations:
+                formula_sources.append(item.explanation)
     if not answers_only:
         formula_sources.extend(placement.material["content"] for section in grouped.values()
                                for placement in section if placement.material is not None)
@@ -2626,6 +2718,8 @@ def build_word_document(
     single_form = single_paper_form(questions_data)
     builder = WordExamBuilder(omml_map, diagnostics, normalize_paper_layout(layout, paper_type))
     builder.layout = paper_instructions(builder.layout, questions_data)
+    if answers_only:
+        builder.layout["summary_text"] = ""
     total_score = sum(item.score for item in prepared)
     builder.add_title_block(
         title,
@@ -2634,7 +2728,7 @@ def build_word_document(
         total_score,
         paper_type,
         show_secret,
-        show_notice,
+        show_notice and not answers_only,
     )
 
     number_by_object: dict[int, int | str] = {}
@@ -2665,9 +2759,9 @@ def build_word_document(
 
     if include_answers or answers_only:
         builder.current_question_id = None
-        answer_items = prepared if paper_type == "exam_19" else ordered_items
-        ordered_numbers = [number_by_object.get(id(item), index + 1) for index, item in enumerate(answer_items)]
-        builder.add_answers(answer_items, ordered_numbers, None if answers_only else title)
+        ordered_numbers = [number_by_object[id(item)] for item in ordered_items]
+        builder.add_answers(ordered_items, ordered_numbers, None if answers_only else title,
+                            include_explanations=include_explanations)
 
     output = _with_content_sources_docx_property(builder.save_bytes(), content_sources_notice())
     if diagnostics.fallback_formulas:

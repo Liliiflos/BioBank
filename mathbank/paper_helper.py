@@ -11,6 +11,7 @@ from .content_sources import (
 )
 from .export_preflight import assert_tex_image_files
 from .fillin import normalize_fillin_math_wrappers
+from .paper_answers import answer_columns, answer_note, quick_answer, split_answer
 from .paper_layout import format_paper_score, item_solution_space_cm, normalize_paper_layout, render_paper_summary
 from .content_locks import _reference_literal_ranges
 from .question_assets import image_reference_spans, markdown_literal_ranges
@@ -885,6 +886,9 @@ def clean_content_for_latex(
             text = "\n".join(stem_lines).strip() + "\n" + choices_block
 
     if is_answer:
+        # Keep prose like 50% and R&D printable alongside authored alignment cells.
+        text = _replace_latex_environments(text, lambda value, name: save_format_block(value))
+        text = re.sub(r"(?<!\\)([%&#_])", r"\\\1", text)
         # 解答/解析步骤（is_answer=True）：在带小问/解答步骤前自动补全空行
         text = re.sub(r'([^\n])\n(?=[（(]?[0-9一二三四五六七八九十]+[）\.\)]|解[:：]|证明[:：]|因为|所以|故|又因为|由|综上|因此|得|【)', r'\1\n\n', text)
     else:
@@ -944,6 +948,92 @@ def _paper_header_lines(layout, title, subtitle, count, total_score, show_secret
     return lines
 
 
+_EXAM_19_STARTS = {"single_choice": 1, "multi_choice": 9, "fill_in_blank": 12, "detailed_answer": 15}
+
+
+def _numbered_latex_sections(grouped, order, paper_type):
+    """Use the same grouped placements and printed numbers in both documents."""
+    first = 1
+    for section in order:
+        placements = grouped.get(section)
+        if placements:
+            if paper_type == "exam_19":
+                first = _EXAM_19_STARTS.get(section, first)
+            yield section, placements, first
+            first += len(placements)
+
+
+def _latex_answer_text(question, text):
+    assets = question.get("answer_tikz_assets")
+    return clean_content_for_latex(
+        text, is_answer=True, preserve_image_positions=True, infer_choices=False,
+        image_layouts=_export_image_layouts(question.get("image_layouts", {}), text),
+        tikz_sources=_inline_tikz_sources(text, assets if isinstance(assets, list) else [], ""),
+    )
+
+
+def _latex_answer_lines(sections, include_explanations):
+    numbers, keys, details = [], [], []
+    for _, placements, first in sections:
+        for number, placement in enumerate(placements, first):
+            question = placement.item.get("question", {})
+            answer, explanation = split_answer(question)
+            key = quick_answer(answer)
+            numbers.append(number)
+            keys.append(key)
+            if include_explanations or key == "见下文":
+                details.append((number, question, answer or key, explanation))
+
+    if not numbers:
+        return []
+    # Each number/answer pair stays together. Page breaks are allowed between pairs.
+    columns = answer_columns(numbers, keys)
+    lines = [
+        r"\par\medskip\noindent{\large\bfseries 答案速查表}\par\nobreak",
+        r"\begingroup\setlength{\tabcolsep}{2pt}\renewcommand{\arraystretch}{1.3}",
+    ]
+    for start in range(0, len(numbers), columns):
+        stop = min(start + columns, len(numbers))
+        padding = [""] * (start + columns - stop)
+        labels = [str(n) for n in numbers[start:stop]] + padding
+        values = [_escape_paper_type_label(k) for k in keys[start:stop]] + padding
+        lines.extend([
+            r"\noindent\begin{tabularx}{\linewidth}{@{}c*{" + str(columns) + r"}{>{\centering\arraybackslash}X}@{}}",
+            r"\toprule",
+            r"\textbf{题号} & " + " & ".join(labels) + r" \\",
+            r"\midrule",
+            r"\textbf{答案} & " + " & ".join(values) + r" \\",
+            r"\bottomrule",
+            r"\end{tabularx}\par\smallskip",
+        ])
+    lines.append(r"\endgroup")
+    note = answer_note(keys)
+    if note:
+        lines.append(r"\nobreak\noindent " + _escape_paper_type_label(note) + r"\par")
+    if details:
+        heading = "答案与解析" if include_explanations else "详细答案"
+        lines.append(r"\par\medskip\noindent{\large\bfseries " + heading + r"}\par\nobreak")
+    for number, question, answer, explanation in details:
+        question_id = question.get("id")
+        if question_id is not None:
+            lines.append(f"% MathBank-Question-ID: {question_id}")
+        lines.append(f"% MathBank-Question-Number: {number}")
+        lines.append("% MathBank-Field: answer_markdown")
+        if question_id is not None:
+            lines.append(rf"\typeout{{MathBank-Question-Start: {question_id} {number} answer_markdown}}")
+        lines.extend([
+            rf"\par\medskip\noindent\textbf{{{number}. 答案}}\quad",
+            _latex_answer_text(question, answer),
+            r"\par",
+        ])
+        if include_explanations and explanation:
+            lines.extend([r"\nobreak\noindent\textbf{解析}\quad", _latex_answer_text(question, explanation), r"\par"])
+        if question_id is not None:
+            lines.append(rf"\typeout{{MathBank-Question-Finish: {question_id}}}")
+        lines.append("% MathBank-Question-End")
+    return lines
+
+
 def build_latex_document(
     title: str,
     subtitle: str,
@@ -955,11 +1045,14 @@ def build_latex_document(
     question_types: list | None = None,
     section_order: list | None = None,
     layout: dict | None = None,
+    answers_only: bool = False,
+    include_explanations: bool = True,
 ) -> str:
     """
     Generate LaTeX source code based on exam-zh document class matching 试卷类模板.tex.
     questions_data: list of dicts with keys 'question' (Question dict) and 'score' (number).
     """
+    include_answers = include_answers or answers_only
     single_form = single_paper_form(questions_data)
     layout = paper_instructions(normalize_paper_layout(layout, paper_type), questions_data)
     paper_title = title.strip() or "生物竞赛练习卷"
@@ -1086,15 +1179,17 @@ def build_latex_document(
     lines.append(r"\raggedbottom\fontsize{10.5pt}{14.25pt}\selectfont")
     lines.append(r"\setlength{\parskip}{1pt}\setlength{\parindent}{0pt}")
     lines.extend(_paper_header_lines(layout, paper_title, sub_title, total_q_count, total_score_sum,
-                                     show_secret, show_notice))
+                                     show_secret, show_notice and not answers_only))
+
+    order = paper_type_order(grouped, paper_type, question_types, section_order)
+    sections = _numbered_latex_sections(grouped, order, paper_type)
+    if answers_only:
+        lines.extend(_latex_answer_lines(sections, include_explanations))
+        lines.append(r"\end{document}")
+        return _with_content_source_tex_notice("\n".join(lines))
 
     labels = custom_type_labels(question_types)
-    question_number = 1
-    for section_type in paper_type_order(grouped, paper_type, question_types, section_order):
-        q_type = section_type
-        if q_type not in grouped or not grouped[q_type]:
-            continue
-        placements = grouped[q_type]
+    for q_type, placements, question_number in sections:
         type_label = _escape_paper_type_label(labels.get(q_type, TYPE_LABELS.get(q_type, q_type)))
         count = len(placements)
         scores = [row.item.get("score", 5) for row in placements]
@@ -1103,24 +1198,8 @@ def build_latex_document(
         unit_text = "" if mixed_scores else f"每小题 {format_paper_score(scores[0])} 分，"
         mixed_material = q_type == MATERIAL_GROUP_SECTION
         
-        # For exam_19, set fixed starting question number according to Gaokao layout:
-        # 单选: 1
-        # 多选: 9
-        # 填空: 12
-        # 解答: 15
-        if paper_type == "exam_19":
-            question_number = {
-                "single_choice": 1, "multi_choice": 9,
-                "fill_in_blank": 12, "detailed_answer": 15,
-            }.get(q_type, question_number)
-            if q_type == "single_choice":
-                lines.append(r"\ExplSyntaxOn \int_gset:Nn \g__examzh_question_index_int {1} \ExplSyntaxOff")
-            elif q_type == "multi_choice":
-                lines.append(r"\ExplSyntaxOn \int_gset:Nn \g__examzh_question_index_int {9} \ExplSyntaxOff")
-            elif q_type == "fill_in_blank":
-                lines.append(r"\ExplSyntaxOn \int_gset:Nn \g__examzh_question_index_int {12} \ExplSyntaxOff")
-            elif q_type == "detailed_answer":
-                lines.append(r"\ExplSyntaxOn \int_gset:Nn \g__examzh_question_index_int {15} \ExplSyntaxOff")
+        if paper_type == "exam_19" and q_type in _EXAM_19_STARTS:
+            lines.append(rf"\ExplSyntaxOn \int_gset:Nn \g__examzh_question_index_int {{{question_number}}} \ExplSyntaxOff")
 
         if mixed_material:
             section_header = (MATERIAL_GROUP_LABEL if paper_type == "quiz" else
@@ -1405,7 +1484,7 @@ def build_latex_document(
             lines.append(f"\\end{{{env_name}}}")
 
             if include_answers:
-                ans_text = display_answer(q).strip()
+                ans_text = display_answer(q).strip() if include_explanations else split_answer(q)[0]
                 if ans_text:
                     lines.append("% MathBank-Field: answer_markdown")
                     if question_id is not None:
@@ -2019,7 +2098,7 @@ def create_tex_zip_package(title: str, tex_content: str, ans_tex_content: str, i
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("试卷正文.tex", _with_content_source_tex_notice(tex_content, notice).encode("utf-8"))
         if ans_tex_content:
-            zf.writestr("参考答案与解析.tex", _with_content_source_tex_notice(ans_tex_content, notice).encode("utf-8"))
+            zf.writestr("参考答案.tex", _with_content_source_tex_notice(ans_tex_content, notice).encode("utf-8"))
         if answer_sheet_tex:
             zf.writestr("答题卡.tex", _with_content_source_tex_notice(answer_sheet_tex, notice).encode("utf-8"))
         for filename, data in source_files.items():
@@ -2054,7 +2133,7 @@ def create_full_bundle_zip_package(
         if main_pdf_bytes:
             zf.writestr("试卷正文.pdf", main_pdf_bytes)
         if ans_pdf_bytes:
-            zf.writestr("参考答案与解析.pdf", ans_pdf_bytes)
+            zf.writestr("参考答案.pdf", ans_pdf_bytes)
         if answer_sheet_pdf_bytes:
             zf.writestr("答题卡.pdf", answer_sheet_pdf_bytes)
             

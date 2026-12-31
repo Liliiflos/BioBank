@@ -2527,7 +2527,7 @@
         details.replaceChildren(summary,box);
     }
 
-    async function downloadOriginal(link, format) {
+    async function downloadOriginal(link) {
         if (link.getAttribute('aria-busy') === 'true') return;
         link.setAttribute('aria-busy', 'true');
         const glyph = link.querySelector('i');
@@ -2539,12 +2539,12 @@
                 const data = await response.json().catch(() => null);
                 throw new Error(typeof data?.detail === 'string' ? data.detail : '请重新导出原卷（' + response.status + '）');
             }
-            const type = format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+            const type = 'application/zip';
             const blob = await response.blob();
             if (!blob.size || !blob.type.startsWith(type)) throw new Error('请检查本机排版组件后重新导出。');
             const save = document.createElement('a');
             const filename = response.headers.get('Content-Disposition')?.match(/filename\*=UTF-8''([^;]+)/i);
-            save.download = filename ? decodeURIComponent(filename[1]) : (format === 'pdf' ? '原卷.pdf' : '原卷.docx');
+            save.download = filename ? decodeURIComponent(filename[1]) : '试题与答案.zip';
             save.href = URL.createObjectURL(blob);
             save.click();
             setTimeout(() => URL.revokeObjectURL(save.href), 30000);
@@ -2585,22 +2585,29 @@
         summary.append(icon('angle-down'));
         const links = node('div', '', 'ph-links');
         menu.append(summary, links);
+        const option = node('label', '答案附解析', 'ph-key-option');
+        const explain = document.createElement('input');
+        explain.type = 'checkbox';
+        option.prepend(explain);
+        links.append(option);
         for (const [name, endpoint] of [
-            ['题面 PDF', 'pdf?answers=false'], ['解析 PDF', 'pdf?answers=true'],
-            ['题面 Word', 'word?answers=false'], ['解析 Word', 'word?answers=true'],
-            ['题面 Markdown 与配图', 'archive?answers=false'], ['解析 Markdown 与配图', 'archive?answers=true'],
+            ['PDF 试题与答案', 'export/pdf'], ['Word 试题与答案', 'export/word'],
+            ['Markdown 试题与答案、配图', 'export/markdown'],
             ['试卷 JSON', 'package'],
         ]) {
             const item = node('a', name);
             item.href = '/api/bio/papers/' + encodeURIComponent(id) + '/' + endpoint;
             item.download = '';
             item.prepend(icon('download'));
-            const format = endpoint.split('?')[0];
-            if (format === 'word' || format === 'pdf') {
+            if (endpoint.startsWith('export/')) {
+                const base = item.href;
+                explain.addEventListener('change', () => {
+                    item.href = base + '?include_explanations=' + explain.checked;
+                });
                 item.onclick = event => {
                     event.preventDefault();
                     event.stopPropagation();
-                    downloadOriginal(item, format);
+                    downloadOriginal(item);
                 };
             }
             links.append(item);
@@ -2620,7 +2627,9 @@
         remove.classList.add('bank-remove');
         remove.prepend(icon('trash-can'));
         links.append(remove);
-        links.onclick = () => { menu.open = false; };
+        links.onclick = event => {
+            if (event.target.closest('a,button')) menu.open = false;
+        };
         actions.append(menu);
         const overview = node('details','','ph-structure');
         header.append(label, caption, counts, overview, actions);

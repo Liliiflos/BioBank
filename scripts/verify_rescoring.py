@@ -87,6 +87,42 @@ class Retest(TestCase):
         self.assertEqual(rescoring.review(bid)['version'],2)
         self.assertEqual(len(rescoring.list_reviews(eid)),1)
 
+    def test_legacy_codes_and_printable_codes_are_interchangeable(self):
+        eid = self.commit(self.payload)["examId"]
+        batch = rescoring.create_review(eid, dict(version=1, studentIds=["a", "b"], limit=1))
+        bid = batch["id"]
+        old = {"a":"RABC123DEF456-001", "b":"RABC123DEF456-002"}
+        with scores._connect(True) as db:
+            _, snapshot = rescoring._batch(db, bid)
+            for paper in snapshot["papers"]:
+                paper["paperCode"] = old[paper["studentId"]]
+            db.execute("UPDATE review_batches SET papers=? WHERE id=?",
+                       (zlib.compress(json.dumps(snapshot).encode()), bid))
+        public = rescoring.review(bid)
+        new = {p["studentId"]:p["paperCode"] for p in public["papers"]}
+        self.assertEqual(len(set(new.values())), 2)
+        self.assertTrue(set(new.values()).isdisjoint(old.values()))
+        self.assertEqual(public, rescoring.review(bid))
+        def check(codes):
+            payload = dict(version=1, kind="total", rows=[
+                dict(paperCode=codes["b"], rawScore=2), dict(paperCode=codes["a"], rawScore=1)])
+            report = rescoring.preview(bid, payload)
+            self.assertFalse(report["errors"])
+            self.assertEqual({k:r["paperCode"] for k,r in report["results"].items()},new)
+            return report, payload
+        by_new, payload = check(new)
+        by_old, legacy = check(old)
+        self.assertEqual(by_new["results"], by_old["results"])
+        conflict = rescoring.preview(bid,dict(version=1,kind="total",rows=[
+            dict(paperCode=new["a"],rawScore=2),dict(paperCode=old["a"],rawScore=1)]))
+        self.assertTrue(conflict["errors"])
+        saved = rescoring.save(bid,dict(legacy,token=by_old["token"]))
+        self.assertEqual(saved["results"],by_new["results"])
+        kept = rescoring.delete_personal_papers(bid,dict(version=2,studentIds=["b"]))["group"]
+        self.assertEqual(kept["papers"][0]["paperCode"],new["a"])
+        self.assertFalse(rescoring.preview(bid,dict(version=3,replace=True,kind="total",
+            rows=[dict(paperCode=old["a"],rawScore=2)]))["errors"])
+
     def test_combined_groups_and_grades(self):
         with closing(sqlite3.connect(scores.DATABASE_FILE)) as db, db:
             package=dict(questions=[_question(i+1,key) for i,key in enumerate(["FFTT","FTFT","TTFF"])])

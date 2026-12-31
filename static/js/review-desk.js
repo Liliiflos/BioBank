@@ -156,7 +156,11 @@ async function mount(host,ctx){
     const announce=(t,bad=false)=>{const box=$('retNote');box.textContent=t;box.className=bad?'gb-warning':'gb-meta';};
     const participant=id=>batch.papers.find(p=>p.studentId===id);
     function render(value){
-        pending=null;batch=value;
+        pending=null;
+        const names=new Intl.Collator('zh-CN',{numeric:true});
+        batch={...value,papers:[...value.papers].sort((a,b)=>names.compare(a.name,b.name)
+            ||names.compare(a.studentNo||a.examNo||'',b.studentNo||b.examNo||'')
+            ||a.paperCode.localeCompare(b.paperCode))};
         state.retest=batch.id;
         const results=batch.results;
         const skipped=batch.skipped.map(s=>s.name+' · '+s.reason);
@@ -171,12 +175,12 @@ async function mount(host,ctx){
             (fallback.length?'<p class="gb-warning">'+fallback.length+' 人按个人失分选题 · 逐项作答待补</p>':'')+
             (skipped.length?'<details><summary>跳过 '+skipped.length+' 人</summary>'+H(skipped.join('，'))+'</details>':'')+
             '<input id="retFile" type="file" hidden accept=".xlsx,.xls,.csv,.tsv,.xlsm"><div id="retCheck"></div>'+
-            '<div class="ret-head ret-filter">'+input('retFind','','type="search" placeholder="姓名、个人卷号" aria-label="搜索个人错题卷"')+
+            '<div class="ret-head ret-filter">'+input('retFind','','type="search" placeholder="姓名、考号、个人卷号" aria-label="搜索个人错题卷"')+
             select('retStatus',[['','全部试卷'],['todo','待阅'],['done','已阅']],'','aria-label="阅卷状态"')+
             '<span role="status" id="retFound"></span><div class="collection-actions" id="retPaperActions"></div></div><div id="retPapers"></div>';
         const drawPapers=()=>{
             const query=norm($('retFind').value),status=$('retStatus').value;
-            const papers=batch.papers.filter(p=>(!status||!!results[p.studentId]===(status==='done'))&&norm(p.name+' '+p.paperCode).includes(query));
+            const papers=batch.papers.filter(p=>(!status||!!results[p.studentId]===(status==='done'))&&norm([p.name,p.studentNo,p.examNo,p.paperCode].join(' ')).includes(query));
             $('retFound').textContent=papers.length+' / '+batch.papers.length+' 份';
             $('retPapers').innerHTML=table(['选择','姓名','个人卷号','选题 / 错题','原卷题序','复测分 / 满分','操作'],papers.map(p=>{
                 const r=results[p.studentId],id=p.studentId;
@@ -311,7 +315,9 @@ async function mount(host,ctx){
                 headers:{'Content-Type':'application/json'},body:JSON.stringify({...settings,format:action,studentIds})});
             if(!res.ok)throw Error((await res.json().catch(()=>({}))).detail||'请核对试题与导出环境');
             const a=document.createElement('a');a.href=URL.createObjectURL(await res.blob());
-            a.download='错题卷-'+(id?participant(id).paperCode:batch.id.slice(0,8))+'-'+action+'.zip';
+            const person=studentIds?.length===1?participant(studentIds[0]):null;
+            const label=person?(settings.show_paper_code?person.paperCode+' ':'')+(person.exportName||person.name):batch.id.slice(0,8);
+            a.download='错题卷-'+label+'-'+action+'.zip';
             a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);announce('已生成 '+a.download);
         }
         if(action==='detail')detail(id);

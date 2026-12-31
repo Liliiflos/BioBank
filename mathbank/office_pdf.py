@@ -86,7 +86,8 @@ def _convert_many(office, documents):
         ]
         try:
             result = subprocess.run(
-                command, cwd=work, capture_output=True, timeout=WORD_CONVERSION_TIMEOUT_SECONDS,
+                command, cwd=work, stdin=subprocess.DEVNULL,
+                capture_output=True, timeout=WORD_CONVERSION_TIMEOUT_SECONDS,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 env={**os.environ, "SAL_DISABLE_OPENCL": "1"},
             )
