@@ -83,5 +83,9 @@
         asked=true;paint(last);
     };
     el('liveCancel').onclick=()=>{asked=false;paint(last);};
-    window.addEventListener('DOMContentLoaded',()=>{request();setInterval(()=>request(),1600);});
+    window.addEventListener('DOMContentLoaded',()=>{
+        request();
+        const timer=setInterval(()=>request(),1600);
+        window.addEventListener('biobank-session-ended',()=>clearInterval(timer),{once:true});
+    });
 })();

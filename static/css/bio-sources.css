@@ -1,62 +1,4 @@
 /* Source tags shared by the bank, archives, substitution and automatic paper dialogs. */
-.bio-origin-filter {
-    --exclude-color:#a13d1a;
-    --exclude-bg:#fff0e6;
-    display:flex; align-items:center; flex-wrap:wrap; gap:7px 14px; min-width:0;
-    font-size:13px; line-height:1.45; color:var(--study-ink);
-}
-.dark .bio-origin-filter { --exclude-color:#ffc9a5; --exclude-bg:#492d23 }
-.bio-origin-filter [hidden] { display:none!important }
-.bio-origin-filter .origin-heading {
-    display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; min-width:0;
-}
-.bio-origin-filter strong { font-size:13px; font-weight:600 }
-.bio-origin-filter :is(.origin-summary,.origin-empty) { color:var(--study-muted); font-size:12px }
-.bio-origin-filter .origin-summary { color:var(--study-accent); font-weight:550; font-variant-numeric:tabular-nums }
-.bio-origin-filter .origin-options {
-    display:flex; align-items:center; gap:6px; flex-wrap:wrap; max-width:100%; min-width:0;
-    max-height:162px; overflow:auto; overscroll-behavior:auto; scrollbar-width:thin;
-}
-.bio-origin-filter .origin-tag {
-    display:inline-flex; flex:0 0 auto; max-width:100%; min-width:0; border:1px solid var(--study-line);
-    border-radius:8px; background:var(--study-panel); overflow:hidden;
-}
-.bio-origin-filter .origin-paper-count {
-    padding-inline-start:6px; font-size:12px; white-space:nowrap; font-variant-numeric:tabular-nums;
-}
-.bio-origin-filter [aria-pressed=false] .origin-paper-count {color:var(--study-muted)}
-.bio-origin-filter .origin-tag:has([aria-pressed=true]) { border-color:var(--study-mark) }
-.bio-origin-filter .origin-tag:has([data-mode=exclude]) { border-color:var(--exclude-color) }
-:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter button {
-    display:inline-flex; align-items:center; justify-content:center; min-height:28px; height:auto; width:auto;
-    border:0; border-radius:0; margin:0; padding:4px 10px; line-height:1.4; font-size:13px; font-weight:500;
-    background:transparent; box-shadow:none; color:var(--study-ink); min-width:0; transition:background .12s;
-}
-:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter .origin-reset {
-    color:var(--study-accent); font-size:12px; min-height:24px; border-radius:5px; padding:1px 5px;
-}
-.bio-origin-filter .origin-reset:disabled { opacity:.45; cursor:default }
-:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter .origin-include {
-    white-space:normal; overflow-wrap:anywhere; text-align:left;
-}
-:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter button:enabled:hover {
-    background:var(--study-gentle); color:var(--study-accent)
-}
-:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter .origin-include[aria-pressed=true] {
-    background:var(--study-primary); color:white; font-weight:600;
-}
-.bio-origin-filter button[aria-pressed=true]::before { content:'✓'; margin-right:4px; font-weight:650 }
-:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter .origin-include[data-mode=exclude] {
-    text-decoration:line-through;
-    color:var(--exclude-color); background:var(--exclude-bg); font-weight:600;
-}
-:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter button:focus-visible {
-    outline:2px solid var(--study-mark); outline-offset:-2px;
-}
-.bio-origin-filter:has(.origin-search:not([hidden])) .origin-options { flex-basis:100% }
-:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter .origin-search {
-    flex:1; width:auto; min-width:135px; max-width:245px; font-size:12px; min-height:30px; height:30px;
-}
 #appContentShell .facet-group.facet-provenance { grid-template-columns:minmax(130px,1fr) minmax(0,3.5fr) }
 .facet-origins { grid-column:1/-1; min-width:0 }
 #appContentShell #bioPapersForm { grid-template-columns:minmax(140px,1.65fr) minmax(var(--period-min),1fr) minmax(130px,1fr) auto }
@@ -272,7 +214,6 @@
 .ph-source-list button b {flex:none;white-space:nowrap;font-weight:500;color:var(--ph-muted)}
 :is(#bioPapersForm,.bb-paper-filters) .ph-source-list button:hover {background:var(--ph-bg)}
 :is(#bioPapersForm,.bb-paper-filters) .ph-source-list button[aria-selected=true] {color:var(--ph-accent); background:var(--ph-soft); font-weight:600}
-.bb-source button[data-mode=exclude] span {text-decoration:line-through; text-decoration-thickness:1.5px}
 #originalsWorkspaceSection .ph-kind {padding:1px 7px;color:var(--ph-accent);background:var(--ph-soft);border-radius:6px;font-weight:600}
 #bioPaperDetail .ph-structure {border:1px solid var(--ph-line);border-radius:9px;background:var(--ph-bg)}
 #bioPaperDetail .ph-structure summary {display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;padding:8px 11px;cursor:pointer;list-style:none;font-size:13px}
@@ -298,10 +239,8 @@
     #appContentShell #originalsWorkspaceSection #bioPapersForm {grid-template-columns:minmax(0,1fr)}
     #bioPapersForm .ph-head .archive-filter-actions {display:flex}
 }
-.bio-origin-filter button[data-mode=exclude]::before {content:'−'}
 .bb-source .ph-source-list .ph-institution {padding-left:22px}
 .bb-source .ph-source-list :not(.ph-institution) + .ph-institution {border-top:1px solid var(--ph-line)}
-.bb-source .ph-source-list .ph-institution span::before {content:'培训机构 · ';color:var(--ph-muted);font-size:12px}
 .bb-source .ph-source-list [hidden], .bb-source .ph-source-panel [hidden] {display:none!important}
 .bb-paper-filters {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;margin:12px 0;min-width:0}
 .bb-paper-filters .bb-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr));gap:8px 12px;grid-column:1/-1}

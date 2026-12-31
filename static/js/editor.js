@@ -113,6 +113,13 @@ function switchSidebarTab(tab, focusId = null) {
 
 const MAX_QUESTION_SEARCH_RULES = 8;
 
+// Keep the toolbar footprint fixed when a selection changes the count.
+function updateFilterBadge(label, count) {
+    if (count) label.dataset.count = String(count);
+    else delete label.dataset.count;
+    label.closest('button')?.setAttribute('aria-label', count ? '筛选，已选 ' + count + ' 项' : '筛选');
+}
+
 function fitQuestionFilterPopover(panelId, workspaceId, listSelector) {
     const panel = document.getElementById(panelId);
     if (!panel || panel.hidden || !panel.getClientRects().length) return;
@@ -142,25 +149,6 @@ function bindQuestionFilterPopover(panelId, keepOpenWithin, close, fit) {
     window.addEventListener('resize', fit);
     window.visualViewport?.addEventListener('resize', fit);
     window.visualViewport?.addEventListener('scroll', fit);
-}
-
-function createQuestionFilterChip(title, remove, exclude = false) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'bank-filter-condition';
-    if (exclude) button.classList.add('is-exclusion');
-    button.setAttribute('aria-label', '移除筛选条件 ' + title);
-    button.setAttribute('data-tooltip', title);
-    const label = document.createElement('span');
-    label.className = 'bank-filter-condition-text';
-    label.textContent = title;
-    const close = document.createElement('span');
-    close.className = 'bank-filter-condition-remove';
-    close.textContent = '×';
-    close.setAttribute('aria-hidden', 'true');
-    button.append(label, close);
-    button.addEventListener('click', remove);
-    return button;
 }
 
 function readQuestionSearchRows(host) {
@@ -1465,35 +1453,6 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             hint.classList.toggle('is-complete', missing.length === 0);
         }
         window.refreshEditorFeedback = refreshEditorFeedback;
-        function renderBankFilterConditions(selected, subdivisions, searchRules) {
-            const host = document.getElementById('bankFilterConditions');
-            if (!host) return;
-            host.replaceChildren();
-            function appendCondition(title, remove, exclude = false) {
-                host.append(createQuestionFilterChip(title, remove, exclude));
-            }
-            selected.forEach(input => {
-                const title = input.tagName === 'SELECT' ? input.selectedOptions[0]?.textContent || input.value : input.value;
-                appendCondition(title, () => {
-                    input.value = '';
-                    input.dispatchEvent(new Event('change', {bubbles: true}));
-                });
-            });
-            subdivisions.forEach(path => appendCondition(subKnowledgePathLabel(path), () => {
-                const signature = JSON.stringify(path);
-                renderSubKnowledgeOptions('filter', getFilterSubKnowledge().filter(item => JSON.stringify(item) !== signature));
-                reloadBankKnowledgePointFilters();
-            }));
-            searchRules.forEach(({row, label, operator, keyword}) => {
-                const exclude = operator === 'exclude';
-                appendCondition(`${label}${exclude ? '排除' : '包含'}「${keyword}」`, () => removeBankSearchRule(row), exclude);
-            });
-            window.BioBank?.filterChips('bank', () => {
-                window.BioBank.mountFilters('bank', document.getElementById('bankBioFilters'), window.refreshBankBioFilters);
-                window.refreshBankBioFilters();
-            }).forEach(chip => appendCondition(chip.text, chip.clear));
-            host.hidden = !host.childNodes.length;
-        }
         window.refreshBankBioFilters = function () {
             if (activeSidebarTab !== 'bank') return switchSidebarTab('bank');
             currentBankPage = 1;
@@ -1511,16 +1470,15 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
             const count = selected.length + searchRules.length + (subdivisions.length ? 1 : 0)
                 + (window.BioBank?.filterChips('bank').length || 0)
                 + (pointFilter.knowledge_point_codes.length || pointFilter.knowledge_point_unlabeled ? 1 : 0);
-            label.textContent = count ? `筛选 (${count})` : '筛选';
+            updateFilterBadge(label, count);
             if (count === 0 && document.activeElement === clear) {
                 document.getElementById('bankFilterFields').focus({preventScroll: true});
             }
-            clear.hidden = count === 0 && !document.getElementById('searchInput')?.value.trim();
+            clear.hidden = false;
+            clear.disabled = count === 0 && !document.getElementById('searchInput')?.value.trim();
             const restore = document.getElementById('bankShowAll');
-            if (restore) restore.hidden = activeSidebarTab !== 'bank' || clear.hidden;
-            renderBankFilterConditions(selected, subdivisions, searchRules);
+            if (restore) restore.hidden = activeSidebarTab !== 'bank' || clear.disabled;
             renderBankKnowledgePointConditions();
-            document.getElementById('bankWorkspaceSection')?.classList.toggle('bank-has-filter-summary', count > 0);
             fitBankFilterPopover();
         }
         function clearBankFilters(initialBioFilters, query = '', difficulty = '', focusId = null) {
@@ -1582,7 +1540,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
         }
         window.closeBankFilterPopover = (restoreFocus = true) => setBankFiltersOpen(false, restoreFocus);
         bindQuestionFilterPopover('bankFilterFields',
-            '#bankFilterFields, .bank-filter-toggle, .bank-filter-toolbar, #sidebarTopPanel, #mb-kp-picker-bank',
+            '#bankFilterFields, .bank-filter-toggle, #sidebarTopPanel, #mb-kp-picker-bank',
             restoreFocus => setBankFiltersOpen(false, restoreFocus), fitBankFilterPopover);
         function showBankDetail() {
             if (!window.matchMedia('(max-width: 960px)').matches || document.body.dataset.workspace !== 'bank') return;
@@ -4861,6 +4819,7 @@ window.visualViewport?.addEventListener('scroll', repositionKnowledgePointPicker
 
         // 🟢 智能心跳循环：每 15 秒向后台发送一次轻量级心跳
         // 只要题库页面（有任意标签页）处于打开状态，后台的 1 小时闲置自杀机制就不会被触发
-        setInterval(() => {
+        const heartbeatTimer = setInterval(() => {
             fetch('/api/heartbeat', { method: 'POST' }).catch(() => {});
         }, 15000);
+        window.addEventListener('biobank-session-ended', () => clearInterval(heartbeatTimer), {once:true});

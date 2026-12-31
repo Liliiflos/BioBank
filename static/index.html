@@ -80,6 +80,9 @@
     <link rel="stylesheet" href="/static/css/md-import.css">
     <link rel="stylesheet" href="/static/css/md-palette.css">
     <link rel="stylesheet" href="/static/css/md-motion.css">
+    <link rel="stylesheet" href="/static/css/md-select.css">
+    <link rel="stylesheet" href="/static/css/md-shutdown.css">
+    <link rel="stylesheet" href="/static/css/md-sources.css">
 </head>
 <body class="h-screen overflow-hidden text-slate-800 font-sans antialiased flex">
 
@@ -369,10 +372,6 @@
                             <span>新建试题</span>
                         </button></div>
                 </header>
-
-                <section class="bank-filter-toolbar" aria-label="已生效的筛选">
-                    <div id="bankFilterConditions" class="bank-filter-conditions" aria-label="已生效的筛选条件" aria-live="polite" hidden></div>
-                </section>
 
                 <section id="bankFilterFields" class="question-filter-popover" aria-labelledby="bankFilterHeading" tabindex="-1" hidden>
                     <header class="question-filter-popover-heading">
@@ -1113,7 +1112,7 @@
                     </div>
                     <div id="storageExportStatus" role="status"></div>
                 </section>
-                <section id="githubUpdates" data-ui-version="4.2.0" class="storage-card" aria-labelledby="githubUpdateTitle">
+                <section id="githubUpdates" data-ui-version="4.2.1" class="storage-card" aria-labelledby="githubUpdateTitle">
                     <div class="storage-heading">
                         <h2 id="githubUpdateTitle"><i class="fa-brands fa-github" aria-hidden="true"></i> GitHub 更新</h2>
                         <button id="githubUpdateCheck" type="button" class="primary">检查更新</button>
@@ -1590,9 +1589,11 @@
     <script src="/static/js/palette.js"></script>
     <script src="/static/js/study-export.js"></script>
     <script src="/static/js/md-motion.js"></script>
+    <script src="/static/js/md-select.js"></script>
     <script src="/static/js/workspace.js"></script>
     <script src="/static/js/live-sync.js"></script>
     <script src="/static/js/md-shell.js"></script>
+    <script src="/static/js/md-shutdown.js"></script>
 
 </body>
 </html>

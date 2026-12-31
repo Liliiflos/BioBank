@@ -1,0 +1,127 @@
+/* Shared source filters. The icon slot belongs to the chip in all three states. */
+.bio-origin-filter {
+    display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; min-width:0;
+    font-size:14px; line-height:20px; color:var(--md-sys-color-on-surface);
+}
+.bio-origin-filter [hidden] {display:none!important}
+.bio-origin-filter .origin-heading {
+    display:flex; align-items:center; gap:8px; flex-wrap:nowrap; min-width:0;
+    min-height:36px; white-space:nowrap;
+}
+.bio-origin-filter strong {font-size:14px; font-weight:550}
+.bio-origin-filter :is(.origin-summary,.origin-empty) {
+    color:var(--md-sys-color-on-surface-variant); font-size:13px; font-variant-numeric:tabular-nums;
+}
+.bio-origin-filter .origin-summary {width:9.5em}
+.bio-origin-filter .origin-options {
+    display:flex; align-items:center; flex-wrap:wrap; gap:8px; flex-basis:100%; min-width:0;
+    max-height:164px; overflow:auto; padding:2px; scrollbar-width:thin; scrollbar-gutter:stable;
+}
+.bio-origin-filter .origin-tag {display:inline-flex; flex:0 0 auto; min-width:0; max-width:100%}
+:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter .origin-search {
+    flex:1 1 140px; min-width:0; width:auto; max-width:260px; min-height:36px; height:36px;
+    padding:0 16px; border-radius:24px; background:var(--md-sys-color-surface-container);
+    border:0; font-size:14px; color:var(--md-sys-color-on-surface);
+}
+:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog) .bio-origin-filter .origin-reset,
+:is(#appContentShell,dialog) .bb-source .ph-source-head button {
+    flex:none; display:inline-flex; align-items:center; justify-content:center;
+    min-height:32px; border:0; border-radius:24px; background:transparent;
+    color:var(--md-sys-color-primary); margin:0; width:auto; min-width:48px; padding:0 8px;
+    font-size:14px; font-weight:500; line-height:20px; box-shadow:none;
+}
+:is(.bio-origin-filter .origin-reset,.bb-source .ph-source-head button):disabled {opacity:.45;cursor:default}
+:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog,dialog) :is(.bio-origin-filter .origin-include,.bb-source .ph-source-list button) {
+    --source-ink:var(--md-sys-color-on-surface-variant);
+    --source-base:transparent;
+    --source-stroke:var(--md-sys-color-outline-variant);
+    --source-layer:0%;
+    box-sizing:border-box; display:inline-flex; position:relative; align-items:center;
+    justify-content:center; gap:6px; height:auto; min-height:32px; min-width:0; width:auto;
+    margin:0; padding:5px 20px; border-radius:8px; border:1px solid var(--source-stroke);
+    background:color-mix(in srgb,var(--source-ink) var(--source-layer),var(--source-base))!important;
+    color:var(--source-ink)!important; box-shadow:none; font-size:14px; line-height:20px;
+    font-weight:500; text-align:start; white-space:normal; overflow-wrap:anywhere; cursor:pointer;
+    user-select:none; touch-action:manipulation; text-decoration:none;
+    transition:background-color 140ms ease-out,color 140ms ease-out,border-color 140ms ease-out;
+}
+:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog,dialog) :is(.bio-origin-filter .origin-include,.bb-source .ph-source-list button)[data-mode=include],
+:is(#appContentShell,dialog) .bb-source .ph-source-trigger[data-mode=include] {
+    --source-base:var(--md-sys-color-secondary-container);
+    --source-ink:var(--md-sys-color-on-secondary-container);
+    --source-stroke:transparent;
+}
+:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog,dialog) :is(.bio-origin-filter .origin-include,.bb-source .ph-source-list button)[data-mode=exclude],
+:is(#appContentShell,dialog) .bb-source .ph-source-trigger[data-mode=exclude] {
+    --source-base:var(--md-sys-color-error-container);
+    --source-ink:var(--md-sys-color-on-error-container);
+    --source-stroke:transparent;
+}
+:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog,dialog) :is(.bio-origin-filter .origin-include,.bb-source .ph-source-list button):hover {--source-layer:8%}
+:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog,dialog) :is(.bio-origin-filter .origin-include,.bb-source .ph-source-list button):active {--source-layer:12%}
+:is(#appContentShell,#autoPaperDialog,#paperChoiceDialog,dialog) :is(.bio-origin-filter .origin-include,.bb-source .ph-source-list button):focus-visible {
+    outline:2px solid var(--md-sys-color-primary);outline-offset:-2px;
+}
+:is(.origin-include,.ph-source-list button,.ph-source-trigger)::before {
+    content:""; position:absolute; inset-inline-start:8px; width:18px; height:18px; top:calc(50% - 9px);
+    background:currentColor; opacity:0; transform:scale(.5); pointer-events:none;
+    clip-path:polygon(6% 51%,14% 43%,37% 66%,85% 17%,94% 25%,37% 82%);
+    transition:opacity 110ms ease-out,transform 185ms cubic-bezier(.2,0,0,1);
+}
+:is(.origin-include,.ph-source-list button,.ph-source-trigger):is([data-mode=include],[data-mode=exclude])::before {
+    opacity:1; transform:scale(1);
+}
+:is(.origin-include,.ph-source-list button,.ph-source-trigger)[data-mode=exclude]::before {
+    clip-path:polygon(10% 44%,90% 44%,90% 56%,10% 56%);
+}
+.origin-include>span {pointer-events:none;transition:transform 185ms cubic-bezier(.2,0,0,1)}
+.origin-include[aria-pressed=true]>span {transform:translateX(9px)}
+.origin-include .origin-paper-count,.bb-source .ph-source-list button b {
+    white-space:nowrap; color:inherit; font-size:12px; line-height:18px; font-weight:500;
+    font-variant-numeric:tabular-nums; opacity:.9;
+}
+:is(#appContentShell,dialog) .bb-source .ph-source-trigger {
+    position:relative; min-width:0; justify-content:space-between;
+}
+:is(#appContentShell,dialog) .bb-source .ph-source-trigger>span {flex:1;white-space:nowrap;text-align:start}
+:is(#appContentShell,dialog) .bb-source .ph-source-trigger:is([data-mode=include],[data-mode=exclude]) {
+    background:var(--source-base)!important;color:var(--source-ink)!important;border-color:transparent!important;
+}
+:is(#appContentShell,dialog) .bb-source .ph-source-trigger:is([data-mode=include],[data-mode=exclude]) span {padding-inline-start:20px}
+:is(#appContentShell,dialog) .bb-source .ph-source-trigger[aria-expanded=true] {outline:2px solid var(--md-sys-color-primary);outline-offset:-2px}
+.bb-source .ph-source-panel {
+    background:var(--md-sys-color-surface-container); color:var(--md-sys-color-on-surface);
+    border:0; padding:8px; border-radius:16px;
+    box-shadow:0 2px 6px rgb(0 0 0/.16),0 4px 12px rgb(0 0 0/.08);
+}
+:is(#appContentShell,dialog) .bb-source .ph-source-head {padding:4px}
+:is(#appContentShell,dialog) .bb-source .ph-source-head input.ph-source-search {
+    border-radius:24px; border:0; font-size:14px; padding:0 16px;
+    color:var(--md-sys-color-on-surface); background:var(--md-sys-color-surface-container-highest);
+    min-height:40px;
+}
+:is(#appContentShell,dialog) .bb-source .ph-source-list {gap:2px; grid-template-columns:minmax(0,1fr);overscroll-behavior:contain}
+:is(#appContentShell,dialog) .bb-source .ph-source-list button[data-choice] {
+    display:flex;justify-content:space-between; min-height:42px; padding:8px 14px 8px 40px;
+    border:0; border-radius:10px; color:var(--source-ink); width:100%;
+}
+.bb-source .ph-source-list button[data-choice]::before {inset-inline-start:12px}
+.bb-source .ph-source-list .ph-institution span::before {content:"培训机构 · ";font-size:12px;opacity:.85}
+.bb-source .ph-source-list button:has(+.ph-institution):not(.ph-institution) {margin-bottom:6px}
+@media (prefers-reduced-motion:reduce) {
+    :is(.origin-include,.ph-source-list button,.ph-source-trigger)::before,.origin-include>span {transition:none}
+}
+@media (forced-colors:active) {
+    :is(.origin-include,.ph-source-list button,.ph-source-trigger)::before {forced-color-adjust:none;background:ButtonText}
+}
+
+/* Badge sits above the label, outside the toolbar's intrinsic width. */
+#appContentShell :is(.bank-filter-toggle,#togglePaperFilterBtn) {position:relative; overflow:visible}
+#appContentShell :is(#bankFilterToggleText,#paperFilterToggleTxt)[data-count]::after {
+    content:attr(data-count); display:grid; place-items:center; position:absolute;
+    inset-block-start:-4px; inset-inline-end:-5px; min-width:18px; height:18px;
+    padding:0 4px; border-radius:12px; pointer-events:none;
+    font-size:12px; font-weight:550; line-height:16px; font-variant-numeric:tabular-nums;
+    background:var(--md-sys-color-primary); color:var(--md-sys-color-on-primary);
+}
+#appContentShell #clearBankFiltersBtn:disabled {opacity:.45;cursor:default}

@@ -813,31 +813,8 @@
         const collapsed = window.PaperStore.isFilterCollapsed;
         const label = document.getElementById('paperFilterToggleTxt');
         const button = document.getElementById('togglePaperFilterBtn');
-        if (label) label.textContent = count ? `筛选 (${count})` : '筛选';
+        if (label) updateFilterBadge(label, count);
         if (button) button.setAttribute('aria-expanded', String(!collapsed));
-        const summary = document.getElementById('paperFilterConditions');
-        if (!summary) return;
-        const bioChips = window.BioBank?.filterChips('paper', () => {
-            window.BioBank.mountFilters('paper', document.getElementById('paperBioFilters'), reloadPaperBioFilters);
-            reloadPaperBioFilters();
-        }) || [];
-        const standard = ['paperFilterType', 'paperFilterDifficulty'].map(id => document.getElementById(id)).filter(el => el?.value);
-        summary.hidden = !activePaperSearchRules().length && !bioChips.length && !standard.length;
-        summary.replaceChildren(...bioChips.map(chip => createQuestionFilterChip(chip.text, chip.clear)));
-        for (const field of standard) {
-            summary.append(createQuestionFilterChip(field.selectedOptions[0].textContent, () => {
-                field.value = '';
-                field.dispatchEvent(new Event('change', {bubbles:true}));
-            }));
-        }
-        if (!summary.hidden) {
-            readQuestionSearchRows(document.getElementById('paperSearchRules')).forEach(({row, label, operator, keyword}) => {
-                if (!keyword.trim()) return;
-                const exclude = operator === 'exclude';
-                const title = `${label}${exclude ? '排除' : '包含'}「${keyword.trim()}」`;
-                summary.append(createQuestionFilterChip(title, () => row.querySelector('button').click(), exclude));
-            });
-        }
         fitPaperFilterPopover();
     }
 
@@ -868,7 +845,7 @@
         setPaperFiltersOpen(false, restoreFocus);
     };
     bindQuestionFilterPopover('paperAdvancedFilters',
-        '#paperAdvancedFilters, #togglePaperFilterBtn, #paperFilterConditions, #mb-kp-picker-paper',
+        '#paperAdvancedFilters, #togglePaperFilterBtn, #mb-kp-picker-paper',
         restoreFocus => setPaperFiltersOpen(false, restoreFocus), fitPaperFilterPopover);
     window.togglePaperConfiguration = function () {
         const panel = document.getElementById('paperMetaDetails');
@@ -1361,7 +1338,6 @@
                     <button type="button" id="autoPaperBtn" class="glass-btn-primary" onclick="BioAutoPaper.open()"><i class="fa-solid fa-shuffle" aria-hidden="true"></i>自动组卷</button>
                     <button type="button" id="togglePaperMetaBtn" class="glass-btn" onclick="togglePaperConfiguration()" aria-controls="paperMetaDetails" aria-expanded="${Boolean(window.PaperStore.isMetaExpanded)}"><i class="fa-solid fa-pen-ruler" aria-hidden="true"></i>卷首与字体</button>
                 </div>
-                <div id="paperFilterConditions" class="bank-filter-conditions paper-filter-conditions" role="group" aria-label="组卷关键词条件" hidden></div>
                 <section id="paperAdvancedFilters" class="question-filter-popover" aria-labelledby="paperFilterHeading" tabindex="-1" ${window.PaperStore.isFilterCollapsed ? 'hidden' : ''}>
                     <header class="question-filter-popover-heading">
                         <h2 id="paperFilterHeading">筛选试题</h2>

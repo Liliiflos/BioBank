@@ -13,16 +13,6 @@ html,body,#appNavigation,#workspaceDropdownMenu,#appContentShell,#appContentShel
   left:auto; right:0; transform-origin:top right;
   max-height:calc(100dvh - 78px); overflow-y:auto; overscroll-behavior-y:none;
 }
-#bioPapersForm .ph-source-citation {
-  grid-column:1/-1; min-width:0; overflow-wrap:anywhere;
-  color:var(--ph-ink); font-size:13px; line-height:1.55;
-}
-#appContentShell .bank-filter-condition:is([data-tooltip^="选中来源"],[data-tooltip^="排除来源"]) {
-  max-width:min(48rem,calc(100vw - 48px),100%); height:auto; text-align:left;
-}
-#appContentShell .bank-filter-condition:is([data-tooltip^="选中来源"],[data-tooltip^="排除来源"]) .bank-filter-condition-text {
-  white-space:normal; overflow-wrap:anywhere;
-}
 #appNavigation #appNavPaper .app-nav-badge::before { content:none; }
 @media(min-width:769px) and (max-width:1439px) {
   #appNavigation #appNavPaper:has(.app-nav-badge:not(.hidden)) { gap:7px; padding-right:5px; white-space:nowrap; }

@@ -87,11 +87,88 @@ async function route(r) {
     if (p.startsWith('/api/')) return json({items:[],count:0,total:0});
     return r.fulfill({status:404,body:''});
 }
+// Exercise the real toolbar and result refresh between two clicks at the exact same coordinates.
+async function fixedSourceClicks(browser, errors, width) {
+    const page = await browser.newPage({viewport:{width,height:940}});
+    page.setDefaultTimeout(6500);
+    const snap=async name=>{
+        if(process.env.BIOBANK_SOURCE_SHOTS)await page.screenshot({path:process.env.BIOBANK_SOURCE_SHOTS+'/'+width+'-'+name+'.png'});
+    };
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/*',route);
+    try {
+        await page.goto(origin);
+        for(const [scope,nav,toggle,panel] of [
+            ['bank','#appNavBank','.bank-filter-toggle','#bankFilterFields'],
+            ['paper','#appNavPaper','#togglePaperFilterBtn','#paperAdvancedFilters']
+        ]){
+            await page.locator(nav).evaluate(b=>b.click());
+            const box=page.locator(panel);
+            if (!await box.isVisible()) await page.locator(toggle).click();
+            await box.locator('.facet-tab').nth(1).click();
+            await box.locator('.origin-institution').first().waitFor();
+            await page.evaluate(()=>document.fonts.ready);
+            await page.waitForTimeout(280);
+            const register=mode=>page.evaluate(({scope,mode})=>{
+                const p=new URLSearchParams();
+                BioBank.appendParams(p,scope);
+                return p.getAll(mode==='exclude'?'bio_exclude_source':'bio_source');
+            },{scope,mode});
+            const choices=box.locator('.origin-include');
+            const positions=()=>choices.evaluateAll(buttons=>buttons.map(b=>{
+                const r=b.getBoundingClientRect();return [r.left,r.top,r.width,r.height];
+            }));
+            const item=choices.nth(3);
+            await item.scrollIntoViewIfNeeded();
+            const pos=await positions();
+            const [left,top,w,h]=pos[3],x=left+w/2,y=top+h/2;
+            await page.mouse.click(x,y);
+            await page.waitForTimeout(135);
+            assert.equal(await item.getAttribute('data-mode'),'include');
+            assert.deepEqual(await register('include'),['category:培训机构']);
+            assert.deepEqual(await positions(),pos);
+            await page.mouse.click(x,y,{clickCount:2});
+            await page.waitForTimeout(200);
+            assert.deepEqual(await register('exclude'),['category:培训机构']);
+            assert.deepEqual(await register('include'),[]);
+            assert.equal(await item.getAttribute('data-mode'),'exclude');
+            assert.deepEqual(await positions(),pos);
+            await choices.first().click();
+            await page.waitForTimeout(180);
+            await snap(scope);
+            await page.mouse.click(x,y);
+            assert.deepEqual(await register('exclude'),[]);
+            await item.focus();
+            await page.keyboard.press('Shift+Enter');
+            assert.deepEqual(await register('exclude'),['category:培训机构']);
+            await box.locator('.origin-reset').click();
+            assert.deepEqual(await register('exclude'),[]);
+            assert.deepEqual(await register('include'),[]);
+            assert.equal(await page.locator('#paperFilterConditions,#bankFilterConditions').count(),0);
+            await choices.last().dblclick();
+            assert.equal(await choices.last().getAttribute('data-mode'),'exclude');
+            await box.locator('.question-filter-dismiss').click();
+            await page.evaluate(()=>document.documentElement.classList.add('dark'));
+        }
+        await page.locator('#appNavOriginals').evaluate(b=>b.click());
+        await page.locator('#bioPapersSource .ph-source-trigger').click();
+        const options=page.locator('#phSourceList [role=option]');
+        await options.first().waitFor();
+        await options.first().click();
+        await options.nth(3).dblclick();
+        await page.waitForTimeout(325);
+        assert.equal(await options.nth(3).getAttribute('data-mode'),'exclude');
+        await snap('archive');
+    } catch(err) {await snap('fail'); console.error(errors); throw err;}
+    finally {await page.close();}
+}
+
 (async()=>{
     const executablePath=process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
     const browser=await chromium.launch({executablePath,headless:true});
     const errors=[];
     try {
+        for(const width of [1440,390]) await fixedSourceClicks(browser, errors, width);
         const page=await browser.newPage({viewport:{width:1350,height:960}});
         page.setDefaultTimeout(5000);
         page.on('pageerror',e=>errors.push(e.message));

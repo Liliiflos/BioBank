@@ -109,6 +109,14 @@
     }
     function sourceAction(button,name,current,change) {
         let before;
+        button.setAttribute('aria-keyshortcuts','Shift+Enter Shift+Space');
+        button.onkeydown = event => {
+            if (event.shiftKey && ['Enter', ' '].includes(event.key)) {
+                event.preventDefault();
+                event.stopPropagation();
+                if (!event.repeat) change(name, 'exclude', current());
+            }
+        };
         button.onclick = event => {
             if (event.detail===2) return;
             before = current();
@@ -156,9 +164,10 @@
         function update() {
             const {include, exclude} = selection;
             for (const [name, row] of controls) {
-                row.include.setAttribute('aria-pressed',String(include.includes(name) || exclude.includes(name)));
-                row.include.dataset.mode = exclude.includes(name) ? 'exclude' : '';
-                row.include.setAttribute('aria-label', (exclude.includes(name) ? '已排除 ' : '来源 ') + displayName(name));
+                const mode = exclude.includes(name) ? 'exclude' : include.includes(name) ? 'include' : '';
+                row.include.setAttribute('aria-pressed', String(!!mode));
+                row.include.dataset.mode = mode;
+                row.include.setAttribute('aria-label', (mode === 'exclude' ? '已排除 ' : mode ? '已选 ' : '来源 ') + displayName(name));
             }
             const count = include.length + exclude.length;
             summary.textContent = count ? `已选 ${include.length} · 排除 ${exclude.length}` : '全部来源';
@@ -180,8 +189,12 @@
             list.scrollTop = 0;
             update();
         }
+        let catalog;
         function setSources(items, initial=false) {
             const options = directory(items);
+            const signature = JSON.stringify(options);
+            if (!initial && catalog === signature) return;
+            catalog = signature;
             const fragment = document.createDocumentFragment();
             controls.clear();
             for (const {key,name,terms,count} of options) {
@@ -190,14 +203,17 @@
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.className = 'origin-include';
-                button.textContent = name;
-                button.title = name + ' · 单击选中，双击排除，再次单击复原';
+                const label = document.createElement('span');
+                label.textContent = name;
+                button.append(label);
+                button.dataset.choice = key;
+                button.title = name + (isInstitution(key) ? ' · ' + count + ' 份原卷' : '') +
+                    ' · 单击选中，双击排除，再次单击复原';
                 if (isInstitution(key)) {
                     const total = document.createElement('span');
                     total.className = 'origin-paper-count';
                     total.textContent = count+' 卷';
                     button.append(total);
-                    button.title = name + ' · ' + count + ' 份原卷';
                     tag.classList.add('origin-institution');
                 }
                 sourceAction(button,key,current,toggle);
@@ -251,16 +267,6 @@
             </div>`;
         const trigger = host.querySelector('.ph-source-trigger');
         const summary = trigger.firstElementChild;
-        // A long source can be a full citation. Keep the filter row aligned
-        // and show the complete selection across the form when it overflows.
-        const citation = document.createElement('div');
-        citation.className = 'ph-source-citation';
-        citation.hidden = true;
-        host.closest('#bioPapersForm')?.append(citation);
-        function fitCitation() {
-            citation.hidden = !citation.textContent || !summary.clientWidth || summary.scrollWidth <= summary.clientWidth + 1;
-        }
-        if (typeof ResizeObserver === 'function') new ResizeObserver(fitCitation).observe(summary);
         const popup = host.querySelector('.ph-source-panel');
         const search = popup.querySelector('input');
         const reset = popup.querySelector('button');
@@ -281,11 +287,10 @@
             const count = include.length + exclude.length;
             summary.textContent = count === 0 ? '全部来源' : count === 1 ? displayName(include[0] || exclude[0]) :
                 [include.length && '选中 ' + include.length, exclude.length && '排除 ' + exclude.length].filter(Boolean).join(' · ');
-            trigger.dataset.mode = count === 1 && exclude.length ? 'exclude' : count ? 'include' : '';
+            trigger.dataset.mode = !include.length && exclude.length ? 'exclude' : count ? 'include' : '';
             trigger.setAttribute('aria-label', '来源 · ' + (count === 1 && exclude.length ? '已排除 ' : '') + summary.textContent);
-            trigger.title = count === 1 ? summary.textContent : '';
-            citation.textContent = count === 1 ? (include.length ? '已选来源 · ' : '排除来源 · ') + summary.textContent : '';
-            fitCitation();
+            trigger.title = [...include.map(name => '已选 ' + displayName(name)),
+                             ...exclude.map(name => '已排除 ' + displayName(name))].join(' · ');
             reset.disabled = !count && !search.value;
         }
         function filter() {
@@ -320,11 +325,16 @@
             update();
             onChange?.();
         }
+        let catalog;
         function setSources(rows, counts) {
+            const options = directory(rows, counts);
+            const signature = JSON.stringify(options);
+            if (signature === catalog) return;
+            catalog = signature;
             controls.clear();
             searchTerms.clear();
             const fragment = document.createDocumentFragment();
-            for (const {key,name,terms,count} of directory(rows,counts)) {
+            for (const {key,name,terms,count} of options) {
                 const item = document.createElement('button');
                 item.type = 'button';
                 item.setAttribute('role','option');
@@ -334,7 +344,7 @@
                 text.textContent = name;
                 const n = document.createElement('b');
                 n.textContent = String(count);
-                item.title = name+' · '+count+' 份原卷';
+                item.title = name+' · '+count+' 份原卷 · 单击选中，双击排除，再次单击复原';
                 item.append(text,n);
                 sourceAction(item,key,current,change);
                 searchTerms.set(key,terms);
@@ -404,10 +414,6 @@
             if (event.key==='Enter' && event.target===search) {
                 event.preventDefault();
                 if (entries.length) change(entries[0].dataset.choice, event.shiftKey ? 'exclude' : 'include');
-            }
-            if (event.shiftKey && (event.key === 'Enter' || event.key === ' ') && entries.includes(event.target)) {
-                event.preventDefault();
-                change(event.target.dataset.choice, 'exclude');
             }
             if (event.key==='ArrowDown' || event.key==='ArrowUp') {
                 event.preventDefault();

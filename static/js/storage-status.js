@@ -31,5 +31,6 @@
         } catch (_error) { /* Existing connectivity handling owns service loss. */ }
     }
     refreshStorageNotice();
-    window.setInterval(refreshStorageNotice, 60000);
+    var statusTimer = window.setInterval(refreshStorageNotice, 60000);
+    window.addEventListener('biobank-session-ended', () => clearInterval(statusTimer), {once:true});
 }());
