@@ -23,6 +23,13 @@ assert.equal(draw(pool,3,[rule('1')],everything).items.length,2);
 assert.equal(draw([{id:5,primary:null},...pool],2,[rule('1')],everything).items.length,2);
 assert.equal(draw(pool.concat(pool),5,everything,everything).items.length,4);
 assert.equal(draw(pool,2,scopes,[rule('hard')]).complete,false);
+const shared = pool.map((q,i) => ({...q, group: i<2 ? 1 : 2}));
+assert.deepEqual(draw(shared,1,everything,everything).items,[]);
+assert.equal(draw(shared.slice(1),2,[rule('1')],everything,shared).complete,false);
+assert.equal(draw(shared,2,everything,[rule('easy')]).complete,false);
+assert.equal(draw(shared,2,scopes,levels).complete,false);
+assert.deepEqual(draw(shared,2,[rule('1')],levels).items.map(q=>q.id),[1,2]);
+assert.equal(draw([...shared,{id:5}],3,everything,everything).items.length,3);
 if (process.argv[2]) {
     const {items} = JSON.parse(require('node:fs').readFileSync(process.argv[2],'utf8'));
     assert.equal(new Set(items.map(q=>q.id)).size,items.length);

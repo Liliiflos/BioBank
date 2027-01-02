@@ -1387,8 +1387,12 @@
                     box.type='checkbox';
                     box.setAttribute('aria-label','第 '+q.number+' 题');
                     box.onchange=()=>{
-                        if (box.checked) e.picked.add(position);
-                        else e.picked.delete(position);
+                        questions.forEach((other, j) => {
+                            if (e.archived.has(j+1)) return;
+                            if (i !== j && (!q.material_id || other.material_id !== q.material_id)) return;
+                            if (box.checked) e.picked.add(j+1);
+                            else e.picked.delete(j+1);
+                        });
                         sync(e);
                     };
                     const meta=[q.section,'第 '+q.number+' 题',getTypeText(q.question_type),
@@ -2460,7 +2464,8 @@
             });
         }
         if (q.id) {
-            const add = button(isInCart(q.id) ? '已加入试题篮' : '加入试题篮', () => {
+            const size = window.paperGroupSize?.(q.id) ?? 1;
+            const add = button(isInCart(q.id) ? '已加入试题篮' : size > 1 ? '整组加入 · ' + size + ' 题' : '加入试题篮', () => {
                 if (!window.addQuestionsToCart([{id: q.id, score: q.score, question_type:q.question_type}])) return;
                 add.disabled = true;
                 add.textContent = '已加入试题篮';
@@ -2700,7 +2705,12 @@
                 host.replaceChildren(node('p','在库试题 0 题'));
                 return;
             }
-            const rows = matchesOnly && matches ? questions.filter(q => matches.has(q.id)) : questions;
+            const related = new Set();
+            if (matches) {
+                for (const q of questions) if (matches.has(q.id) && q.bio_group?.id) related.add(q.bio_group.id);
+            }
+            const rows = matchesOnly && matches
+                ? questions.filter(q => matches.has(q.id) || related.has(q.bio_group?.id)) : questions;
             const sections = [];
             const byQuestion = new Map();
             setOptions(jump, '原题号定位', rows.map(q => [String(q.id),
@@ -2714,7 +2724,8 @@
             }
             page = byQuestion.get(target) ?? Math.max(0, Math.min(index, sections.length-1));
             toggle.hidden = !matches;
-            toggle.textContent = matchesOnly ? '显示全卷' : '只看匹配 ' + (matches?.size || 0) + ' 题';
+            toggle.textContent = matchesOnly ? '显示全卷' :
+                (related.size ? '匹配题及同组题' : '只看匹配 ' + (matches?.size || 0) + ' 题');
             toggle.setAttribute('aria-pressed', String(matchesOnly));
             previous.disabled = page === 0;
             next.disabled = page === sections.length-1;

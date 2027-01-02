@@ -137,6 +137,8 @@
                 }
                 render(window.BioBank.withoutGroupMaterial(question));
                 detail = question;
+                const from = window.paperGroupSize(id), to = window.paperGroupSize(q.id);
+                apply.textContent = from + to === 2 ? '确认换题' : '替换 ' + from + ' 题为 ' + to + ' 题';
                 apply.disabled = false;
             } catch (error) {
                 if (!request.signal.aborted) preview.textContent = error.message;
@@ -208,7 +210,8 @@
                 return;
             }
             dialog.close();
-            window.showToast(`已将 #${origin.seq_num} 换为 #${detail.seq_num ?? detail.id}，沿用原分值`, 'success');
+            window.showToast(window.paperGroupSize(id) + window.paperGroupSize(detail.id) > 2
+                ? '已整组换题，使用新题原分值' : '已换题，沿用原分值', 'success');
         };
         filter.oninput = scope.onchange = kind.onchange = level.onchange = refresh;
         document.body.append(dialog);

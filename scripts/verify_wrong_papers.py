@@ -62,8 +62,13 @@ class WrongPapers(TestCase):
     def test_priorities_and_partial_results(self):
         def select(kind):
             return wrong_papers.build_batch(self.details, ["one"], limit=1, priority=kind)["papers"][0]
-        self.assertEqual(select("errors")["items"][0]["position"], 2)
-        self.assertEqual(select("loss")["items"][0]["position"], 1)
+        errors = select("errors")
+        self.assertEqual([item["position"] for item in errors["items"]], [1, 2])
+        self.assertTrue(errors["items"][0]["groupSupplement"])
+        self.assertFalse(errors["items"][1].get("groupSupplement"))
+        loss = select("loss")
+        self.assertFalse(loss["items"][0].get("groupSupplement"))
+        self.assertTrue(loss["items"][1]["groupSupplement"])
         item = select("class")["items"][0]
         self.assertEqual((item["position"], item["rate"]), (3, 16.6667))
         self.details["scores"][0]["scan"]["errorsPerItem"][0] = None
@@ -75,6 +80,22 @@ class WrongPapers(TestCase):
         self.assertEqual(part["skipped"][0]["studentId"], "full")
         self.assertEqual(part["papers"][0]["count"], 1)
         self.assertEqual(part["papers"][0]["items"][0]["position"], 3)
+
+    def test_group_completion_before_grading(self):
+        self.details["exam"].update(hasItems=True, date="2026-01-01", version=1)
+        # Deliberately answered correctly on the second member. It must still
+        # have its own answer, full mark and original column on the retest.
+        person = wrong_papers.build_batch(self.details, ["other"], limit=1)["papers"][0]
+        self.assertEqual((person["count"], person["available"], person["totalScore"]), (2, 1, 4))
+        self.assertEqual([q["mark"] for q in person["items"]], [0, 2])
+        self.assertEqual([q["key"] for q in person["items"]], self.keys[:2])
+        second = dict(self.details, exam=dict(self.details["exam"], id="other"))
+        combined = wrong_papers.build_combined([self.details, second], ["other"], limit=1, numbering="original")
+        result = combined["papers"][0]
+        self.assertEqual([q["number"] for q in result["items"]], ["卷1·11", "卷1·13"])
+        self.assertEqual([q["snapshot"] for q in result["items"]], ["1:1", "1:2"])
+        self.assertEqual([q["key"] for q in result["items"]], self.keys[:2])
+        self.assertEqual(result["totalScore"], 4)
 
     def test_numbering_and_snapshot(self):
         first = wrong_papers.build_batch(self.details, ["one", "two"], numbering="original", keys=self.keys)

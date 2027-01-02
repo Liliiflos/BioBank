@@ -97,6 +97,38 @@ def verify(project):
               DELETE FROM questions WHERE id=3;
               INSERT INTO questions(id,content) VALUES (4,'local only');""")
     original = loc._check_clean(root)
+    # A new identifier alone grants no permission. Even an approved block
+    # remains protected against changes to a sibling's answer or image.
+    import hashlib
+    from mathbank import reviewed_groups
+    change("""INSERT INTO questions(id,content,created_at) VALUES (6,'sibling /static/uploads/figure.png','2026-01-10');
+              INSERT INTO bio_question_origins(question_id,paper_id,position,number,section)
+                      VALUES (6,'abc',2,'2','');
+              INSERT INTO bio_question_profiles(question_id,has_visual) VALUES (1,1),(6,1);""")
+    with closing(loc._read(paths.DATABASE_FILE)) as db:
+        old = rel._migration_rows(db,[1,6])
+    change("""INSERT INTO bio_question_groups(id,paper_id,material_id,title,content,expected_count)
+                      VALUES (1,'abc','bb43-linked-1-2','group','material',2);
+              UPDATE bio_question_profiles SET group_id=1, group_position=CASE WHEN question_id=1 THEN 1 ELSE 2 END;""")
+    sample = rel.create_release(releases / "shared")
+    with closing(loc._read(paths.DATABASE_FILE)) as db:
+        new = rel._migration_rows(db,[1,6])
+    change("""UPDATE bio_question_profiles SET group_id=NULL,group_position=NULL;
+              DELETE FROM bio_question_groups;""")
+    check.assertFalse(rel.preview(sample)["can_apply"])
+    token = hashlib.sha256(repr([(old[i],new[i]) for i in (1,6)]).encode()).hexdigest()
+    with patch.object(reviewed_groups, "REVIEWED", {token}):
+        check.assertTrue(rel.preview(sample)["can_apply"])
+        change("UPDATE questions SET answer_markdown='changed' WHERE id=6")
+        check.assertFalse(rel.preview(sample)["can_apply"])
+        change("UPDATE questions SET answer_markdown=NULL WHERE id=6")
+        change("UPDATE bio_question_origins SET score=4 WHERE question_id=1")
+        check.assertFalse(rel.preview(sample)["can_apply"])
+    change("""DELETE FROM bio_question_profiles;
+              DELETE FROM bio_question_origins WHERE question_id=6;
+              DELETE FROM questions WHERE id=6;
+              UPDATE bio_question_origins SET score=NULL WHERE question_id=1;""")
+    original = loc._check_clean(root)
     corrupt = releases / "tampered.zip"
     with ZipFile(package) as source, ZipFile(corrupt, "w") as dest:
         for name in source.namelist():

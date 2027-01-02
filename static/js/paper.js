@@ -148,12 +148,55 @@
     window.applyPaperPreviewZoom = applyPaperPreviewZoom;
 
     // Load the cart and layout from the active library
+    // Ordered IDs and fallback scores only. Stems and figures stay in the existing paged cache.
+    const groupMembers = new Map();
+    const memberIds = id => groupMembers.get(+id)?.map(item => item.id) ?? [+id];
+    window.paperGroupSize = id => groupMembers.get(+id)?.length ?? 1;
+    window.paperMemberIds = memberIds;
+
+    function wholeGroups(items) {
+        const explicit = new Map(items.map(item => [Number(item.id), item]));
+        const seen = new Set(), result = [];
+        for (const item of items) {
+            const group = groupMembers.get(Number(item.id));
+            if (!group) result.push(item);
+            else if (!seen.has(group)) {
+                seen.add(group);
+                for (const member of group) result.push(explicit.get(member.id) ?? {...member});
+            }
+        }
+        return result;
+    }
+    window.setPaperGroups = blocks => {
+        if (!Array.isArray(blocks)) return;
+        groupMembers.clear();
+        for (const block of blocks) {
+            const members = block.map(([id,score]) => ({id,score}));
+            for (const {id} of members) groupMembers.set(id, members);
+        }
+        const store = window.PaperStore;
+        if (!store.cart.length || !groupMembers.size) return;
+        const items = wholeGroups(store.cart);
+        if (items.length === store.cart.length && items.every((item, i) => item === store.cart[i])) return;
+        store.cart = items;
+        saveCartToStorage();
+        refreshPaperCartAfterChange();
+    };
+    let refreshIndex = 0;
+    window.refreshPaperGroups = async () => {
+        const ticket = ++refreshIndex;
+        const response = await fetch('/api/config/metadata', {cache: 'no-store'});
+        if (!response.ok) throw Error('请刷新题组目录');
+        const meta = await response.json();
+        if (ticket === refreshIndex) window.setPaperGroups(meta.paper_groups);
+    };
+
     function loadStateFromStorage() {
         paperRemovalIds.clear();
         try {
             const rawCart = BioPreferences.getItem(STORAGE_KEY_CART);
             if (rawCart) {
-                window.PaperStore.cart = JSON.parse(rawCart);
+                window.PaperStore.cart = wholeGroups(JSON.parse(rawCart));
             }
         } catch (e) {
             window.PaperStore.cart = [];
@@ -365,7 +408,9 @@
     }
 
     function sourcePaperScore(question) {
-        return normalizePaperScore(question?.score, ['detailed_answer', 'experimental'].includes(question?.question_type) ? 12 : 5);
+        const original = groupMembers.get(Number(question?.id))?.find(m => m.id === Number(question.id));
+        return normalizePaperScore(question?.score, original?.score ??
+            (['detailed_answer', 'experimental'].includes(question?.question_type) ? 12 : 5));
     }
 
     function formatPaperScore(score) {
@@ -375,17 +420,8 @@
     window.addToCart = function (qid, score = null) {
         qid = parseInt(qid, 10);
         if (qid > 0 && !window.isInCart(qid)) {
-            const limit = window.systemMetadata?.cart_limit;
-            if (limit && window.PaperStore.cart.length >= limit) {
-                window.showToast?.(`试题篮已达到 ${limit} 道题，可先移出部分试题或换题。`, 'info');
-                return;
-            }
-            const q = window.PaperStore.questionsMap[qid];
-            window.PaperStore.cart.push({ id: qid, score: normalizePaperScore(score, sourcePaperScore(q)) });
-            saveCartToStorage();
-            const seqNum = (q && q.seq_num !== undefined) ? q.seq_num : qid;
-            if (window.showToast) window.showToast(`已将试题 #${seqNum} 加入试题篮`, 'success');
-            refreshPaperCartAfterChange(false, qid);
+            const q = window.PaperStore.questionsMap[qid] || groupMembers.get(qid)?.find(item => item.id === qid);
+            return window.addQuestionsToCart([{id:qid, score:normalizePaperScore(score, sourcePaperScore(q))}]);
         }
     };
 
@@ -394,7 +430,8 @@
         const existing = new Set(store.cart.map(item => Number(item.id)));
         const additions = [];
         const hydrated = [];
-        for (const item of items) {
+        const expanded = wholeGroups(items);
+        for (const item of expanded) {
             const id = Number(item.id);
             if (!Number.isSafeInteger(id) || id <= 0 || existing.has(id)) continue;
             existing.add(id);
@@ -412,9 +449,14 @@
             for (const item of hydrated) store.questionsMap[item.id] = item;
             store.cart.push(...additions);
             saveCartToStorage();
-            refreshPaperCartAfterChange(additions.length > 1);
+            refreshPaperCartAfterChange(additions.length > 1, additions.length === 1 ? additions[0].id : null);
+            for (const button of document.querySelectorAll('[data-archive-add]')) {
+                if (!existing.has(Number(button.dataset.archiveAdd))) continue;
+                button.textContent = '已加入试题篮';
+                button.disabled = true;
+            }
         }
-        const skipped = items.length - additions.length;
+        const skipped = expanded.length - additions.length;
         const message = additions.length
             ? `已加入 ${additions.length} 题${skipped ? '，跳过已选 ' + skipped + ' 题' : ''}，试题篮共 ${store.cart.length} 题`
             : `这 ${items.length} 道题均已在试题篮中`;
@@ -514,15 +556,21 @@
         const index = store.cart.findIndex(item => item.id === qid);
         if (index < 0 || !question?.content?.trim() || !Number.isSafeInteger(question.id)
                 || question.id <= 0 || window.isInCart(question.id)) return false;
+        const removed = new Set(memberIds(qid));
+        const block = wholeGroups([{id:question.id,score:sourcePaperScore(question)}]);
+        if (block.some(row => window.isInCart(row.id))) return false;
+        if (store.cart.length - removed.size + block.length > (window.systemMetadata?.cart_limit || 2000)) return false;
         const old = store.cart[index];
         const item = {id: question.id, score: old.score};
         if (isWrittenQuestionType(question.question_type) && old.solution_space != null) {
             item.solution_space = old.solution_space;
         }
         // Image keys belong to the original question. Rebuild group material and layouts from the new detail.
-        store.cart[index] = item;
+        const first = store.cart.findIndex(row => removed.has(row.id));
+        store.cart = store.cart.filter(row => !removed.has(row.id));
+        store.cart.splice(first, 0, ...(removed.size === 1 && block.length === 1 ? [item] : block));
         store.questionsMap[question.id] = question;
-        store.expandedAnswerIds.delete(qid);
+        for (const id of removed) store.expandedAnswerIds.delete(id);
         seedPaperAnswerCache(question);
         saveCartToStorage();
         refreshPaperCartAfterChange();
@@ -552,15 +600,11 @@
 
     window.removeFromCart = function (qid) {
         qid = parseInt(qid, 10);
-        window.PaperStore.cart = window.PaperStore.cart.filter(item => item.id !== qid);
+        const ids = new Set(memberIds(qid));
+        window.PaperStore.cart = window.PaperStore.cart.filter(item => !ids.has(item.id));
         saveCartToStorage();
-        if (window.PaperStore.activeWorkspace === 'paper') {
-            if (!patchPaperCartAction(qid)) renderPart3QuestionStream();
-            window.renderPaperCanvas();
-        }
-        const q = window.PaperStore.questionsMap[qid];
-        const seqNum = (q && q.seq_num !== undefined) ? q.seq_num : qid;
-        if (window.showToast) window.showToast(`已将试题 #${seqNum} 移出试题篮`, 'info');
+        refreshPaperCartAfterChange(false, ids.size === 1 ? qid : null);
+        window.showToast?.('已移出 ' + ids.size + ' 题', 'info');
     };
 
     window.toggleCart = function (qid, score = null) {
@@ -574,14 +618,14 @@
 
     window.applyAutomaticPaper = function (items, replace, limit) {
         const store = window.PaperStore;
+        items = wholeGroups(items);
         if (!items.length || items.length + (replace ? 0 : store.cart.length) > limit) return false;
         if (replace && store.cart.length && !window.confirm(`用新选的 ${items.length} 题替换试题篮中的 ${store.cart.length} 题？已保存的试卷会保留。`)) return false;
         if (replace) {
             paperRemovalIds.clear();
             store.cart = [];
         }
-        window.addQuestionsToCart(items, limit);
-        return true;
+        return window.addQuestionsToCart(items, limit);
     };
 
     function updateRemovalControls() {
@@ -605,7 +649,7 @@
             for (const item of window.PaperStore.cart) paperRemovalIds.add(Number(item.id));
         } else if (action === 'page') {
             for (const box of document.querySelectorAll('#paperQuestionStream [data-paper-mark]')) {
-                paperRemovalIds.add(Number(box.dataset.paperMark));
+                for (const id of memberIds(box.dataset.paperMark)) paperRemovalIds.add(id);
             }
         } else if (action === 'clear') {
             paperRemovalIds.clear();
@@ -613,9 +657,10 @@
             requestCartRemoval(new Set(paperRemovalIds));
             return;
         } else {
-            const id = Number(action.dataset.paperMark);
-            if (action.checked) paperRemovalIds.add(id);
-            else paperRemovalIds.delete(id);
+            for (const id of memberIds(action.dataset.paperMark)) {
+                if (action.checked) paperRemovalIds.add(id);
+                else paperRemovalIds.delete(id);
+            }
         }
         updateRemovalControls();
     };
@@ -882,37 +927,23 @@
     // Move Question Order
     window.movePaperQuestion = function (index, direction) {
         const cart = window.PaperStore.cart;
-        let newIndex = index;
-        const previousSelectedPage = window.PaperStore.streamPagination.selected.page;
-        if (direction === 'up' && index > 0) {
-            const temp = cart[index];
-            cart[index] = cart[index - 1];
-            cart[index - 1] = temp;
-            newIndex = index - 1;
-            if (window.PaperStore.filters.tab === 'selected') {
-                window.PaperStore.streamPagination.selected.page = Math.floor(newIndex / PAPER_STREAM_PAGE_SIZE) + 1;
-            }
-            saveCartToStorage();
-            renderPart3QuestionStream();
-            window.renderPaperCanvas();
-            if (window.PaperStore.streamPagination.selected.page !== previousSelectedPage) {
-                scrollPaperQuestionStreamToTop();
-            }
-        } else if (direction === 'down' && index < cart.length - 1) {
-            const temp = cart[index];
-            cart[index] = cart[index + 1];
-            cart[index + 1] = temp;
-            newIndex = index + 1;
-            if (window.PaperStore.filters.tab === 'selected') {
-                window.PaperStore.streamPagination.selected.page = Math.floor(newIndex / PAPER_STREAM_PAGE_SIZE) + 1;
-            }
-            saveCartToStorage();
-            renderPart3QuestionStream();
-            window.renderPaperCanvas();
-            if (window.PaperStore.streamPagination.selected.page !== previousSelectedPage) {
-                scrollPaperQuestionStreamToTop();
-            }
+        if (!cart[index]) return;
+        const origin = cart[index].id;
+        const block = memberIds(origin);
+        const from = index - block.indexOf(origin);
+        const target = direction === 'up' ? from - 1 : from + block.length;
+        if (!cart[target]) return;
+        const shift = window.paperGroupSize(cart[target].id) * (direction === 'up' ? -1 : 1);
+        const previous = window.PaperStore.streamPagination.selected.page;
+        const moved = cart.splice(from, block.length);
+        cart.splice(from + shift, 0, ...moved);
+        if (window.PaperStore.filters.tab === 'selected') {
+            window.PaperStore.streamPagination.selected.page = Math.floor((index + shift) / PAPER_STREAM_PAGE_SIZE) + 1;
         }
+        saveCartToStorage();
+        renderPart3QuestionStream();
+        window.renderPaperCanvas();
+        if (window.PaperStore.streamPagination.selected.page !== previous) scrollPaperQuestionStreamToTop();
     };
 
     // Update Score
@@ -2031,14 +2062,14 @@
                     <button onclick="window.removeFromCart(${q.id})"
                         class="paper-cart-action is-selected" title="移出试题篮" aria-label="移出试题篮">
                         <i class="fa-solid fa-minus text-xs" aria-hidden="true"></i>
-                        <span>移出试题篮</span>
+                        <span>${groupMembers.has(q.id) ? '移出整组' : '移出试题篮'}</span>
                     </button>
                 ` : `
                     <!-- Add Button -->
                     <button onclick="window.addToCart(${q.id})"
                         class="paper-cart-action">
                         <i class="fa-solid fa-plus text-xs"></i>
-                        <span>加入试题篮</span>
+                        <span>${groupMembers.has(q.id) ? '整组加入 · ' + window.paperGroupSize(q.id) + ' 题' : '加入试题篮'}</span>
                     </button>
                 `}
             </div>
@@ -2219,6 +2250,8 @@
         displayEntries.forEach((entry) => {
             const q = entry.question;
             const cartIndex = entry.cartIndex;
+            const members = memberIds(q.id);
+            const blockStart = cartIndex - members.indexOf(q.id);
             const inCart = window.isInCart(q.id);
             const cartItem = cart.find(it => it.id === q.id);
             const qTypeLabel = getQuestionTypeCn(q.question_type);
@@ -2242,11 +2275,11 @@
                             <span class="paper-question-type">${escapeHtml(qTypeLabel)}</span>
                             ${diffTag}
                                 ${inCart && currentTab === 'selected' ? `
-                                    <button onclick="window.movePaperQuestion(${cartIndex}, 'up')" ${cartIndex === 0 ? 'disabled' : ''}
+                                    <button onclick="window.movePaperQuestion(${cartIndex}, 'up')" ${blockStart === 0 ? 'disabled' : ''}
                                         class="paper-resource-reorder" title="上移" aria-label="上移本题">
                                         <i class="fa-solid fa-arrow-up text-xs"></i>
                                     </button>
-                                    <button onclick="window.movePaperQuestion(${cartIndex}, 'down')" ${cartIndex === cart.length - 1 ? 'disabled' : ''}
+                                    <button onclick="window.movePaperQuestion(${cartIndex}, 'down')" ${blockStart + members.length === cart.length ? 'disabled' : ''}
                                         class="paper-resource-reorder" title="下移" aria-label="下移本题">
                                         <i class="fa-solid fa-arrow-down text-xs"></i>
                                     </button>
@@ -2671,9 +2704,9 @@
         const groupedKeys = new Map();
         const validItems = cart.filter(item => questionsMap[item.id]?.content?.trim());
         const groupSection = singlePaperForm(validItems, questionsMap) || 'material_group';
-        for (const item of paperType === 'exam_19' ? [] : validItems) {
-            if (questionsMap[item.id].question_type === 'experimental') continue;
+        for (const item of validItems) {
             const data = questionsMap[item.id].bio_group;
+            if (questionsMap[item.id].question_type === 'experimental' && !String(data?.id).startsWith('bb43-linked-')) continue;
             if (!data?.id || !data.source_paper_id) continue;
             const key = JSON.stringify([data.source_paper_id, data.id]);
             groupedKeys.set(item.id, key);
@@ -2693,8 +2726,9 @@
                 if (seenGroups.has(key)) continue;
                 seenGroups.add(key);
                 group.sort((a, b) => questionsMap[a.id].bio_group.position - questionsMap[b.id].bio_group.position);
+                const target = paperType === 'exam_19' ? singlePaperForm(group, questionsMap) || 'material_group' : groupSection;
                 for (const [index, member] of group.entries()) {
-                    add(groupSection, {...member, firstInGroup: index === 0, groupSize: group.length, groupIndex: index});
+                    add(target, {...member, firstInGroup: index === 0, groupSize: group.length, groupIndex: index});
                 }
             } else {
                 add(data.question_type || 'single_choice', group?.length === 1 ? {...item, firstInGroup: true} : item);
@@ -2715,6 +2749,23 @@
 
     // Match bio_group_layout._once_per_group. Keep choice panels and solutions
     // independent, even if different questions reuse the same source image.
+    function paperSecondaryBody(body, key, group, previous) {
+        if (!/^bb43-(shared|linked)-/.test(group.id)) return body;
+        const parts = body.split('\n\n'), prior = previous.get(key) || [];
+        const lead = (group.material || '').split('\n\n',1)[0];
+        if (parts.length > 1 && [...lead].length >= 20 &&
+            parts[0].replace(/绘图见Q\d+(?:\.\d+)*。$/, '绘图如下。') === lead) parts.shift();
+        previous.set(key, parts);
+        let n = 0;
+        if ([...parts[0]].length >= 20) {
+            while (n+1 < Math.min(parts.length,prior.length) && parts[n] === prior[n]
+                && !/^[ \t]*(?:\\begin\{choices\}|\\item\b|\*\*[A-H][.．、）)])/m.test(parts[n])) n++;
+        }
+        if (n && /^[ \t]*(?:\\begin\{choices\}|\\item\b|\*\*[A-H][.．、）)])/.test(parts[n])
+                && /[？?：:]\s*$/.test(parts[n-1])) n--;
+        return parts.slice(n).join('\n\n');
+    }
+
     function paperGroupFigures(body, material, seen) {
         const figure = /^[ \t]*!\[[^\]\r\n]*\]\((\/?static\/(?:uploads|test_uploads)\/[^)\s]+)\)[ \t]*(?:\r?\n|$)/gm;
         for (const m of material.matchAll(figure)) seen.add(m[1]);
@@ -2734,10 +2785,14 @@
     }
 
     // Resolve only members of this source and group, after final section ordering.
-    function paperGroupAssignments(sections, order, questions) {
+    function paperGroupAssignments(sections, order, questions, paperType) {
+        const previous = new Map();
         const assignments = new Map(), byGroup = new Map(), figures = new Map();
         let printed = 0;
         for (const section of order) {
+            if (paperType === 'exam_19' && sections.has(section)) {
+                printed = ({single_choice:0, multi_choice:8, fill_in_blank:11, detailed_answer:14})[section] ?? printed;
+            }
             for (const item of sections.get(section) || []) {
                 printed++;
                 const q = questions[item.id], group = q?.bio_group;
@@ -2752,7 +2807,8 @@
                 if (grouped) {
                     if (!figures.has(key)) figures.set(key,new Set());
                     const material = item.firstInGroup ? group.paper_material ?? group.material ?? '' : '';
-                    content = paperGroupFigures(group.paper_body ?? window.BioBank.withoutGroupMaterial(q), material, figures.get(key));
+                    const body = group.paper_body ?? window.BioBank.withoutGroupMaterial(q);
+                    content = paperGroupFigures(paperSecondaryBody(body, key, group, previous), material, figures.get(key));
                 }
                 assignments.set(item.id, {numbers:assigned,content});
             }
@@ -2820,7 +2876,22 @@
         const grouped = buildPaperDraftSections(cart, window.PaperStore.questionsMap, meta.paper_type);
         const singleForm = singlePaperForm([...grouped.values()].flat(), window.PaperStore.questionsMap);
         const typeOrder = getPaperTypeOrder([...grouped.keys()], meta.paper_type, meta.section_order).filter(type => grouped.has(type));
-        const assignments = paperGroupAssignments(grouped, typeOrder, window.PaperStore.questionsMap);
+        const assignments = paperGroupAssignments(grouped, typeOrder, window.PaperStore.questionsMap, meta.paper_type);
+        const paperViews = new Map();
+        for (const type of typeOrder) {
+            for (const item of grouped.get(type)) {
+                const q = window.PaperStore.questionsMap[item.id];
+                const view = paperGroupView(q, assignments.get(item.id));
+                if (!item.firstInGroup) {
+                    delete view.material;
+                    delete view.title;
+                }
+                view.scope = q.bio_group && (item.firstInGroup || item.groupSize > 1)
+                    ? JSON.stringify([q.bio_group.source_paper_id, q.bio_group.id]) : String(item.id);
+                paperViews.set(item.id, view);
+            }
+        }
+        window.BioPaperFigures.number([...paperViews.values()]);
         const blocks = [];
         const secNums = [...'一二三四五六七八九十'];
         // Match Word's section labels and scoring text for each paper type.
@@ -2859,7 +2930,7 @@
             const secScore = formatPaperScore(scores.reduce((sum, score) => sum + score, 0));
             const mixedScores = new Set(scores).size > 1;
             const unitText = mixedScores ? '' : `每小题 ${scores[0]} 分，`;
-            const materialSection = qType === 'material_group';
+            const materialSection = qType === 'material_group' && items.length === items[0]?.groupSize;
 
             let secHeaderText = typeLabel;
             if (meta.paper_type !== 'quiz') {
@@ -2891,7 +2962,7 @@
                 const imageLayouts = effectivePaperImages(item, q);
                 const startIndex = subIdx - (item.groupIndex || 0);
                 const endIndex = startIndex + (item.groupSize || 1) - 1;
-                const groupView = paperGroupView(q, assignments.get(item.id));
+                const groupView = paperViews.get(item.id);
                 const rawContent = groupView.content;
                 const questionType = q.question_type || 'single_choice';
                 const writtenType = isWrittenQuestionType(questionType);
@@ -3057,7 +3128,7 @@
                 blocks.push({
                     type: 'question',
                     qType: qType,
-                    html: itemHtml
+                    html: groupView._printed_labels ? window.BioPaperFigures.images(itemHtml, groupView) : itemHtml
                 });
 
                 globalQIndex++;
@@ -3114,7 +3185,6 @@
 
     // Reorder Items strictly within the same Question Type section
     function reorderItemsWithinType(cart, qType, fromSubIdx, toSubIdx) {
-        if (qType === 'material_group') return cart;
         const itemsOfType = buildPaperDraftSections(cart, window.PaperStore.questionsMap, window.PaperStore.meta.paper_type).get(qType) || [];
 
         if (fromSubIdx < 0 || fromSubIdx >= itemsOfType.length || toSubIdx < 0 || toSubIdx >= itemsOfType.length) {
@@ -4575,7 +4645,7 @@
             }));
             store.meta = meta;
             paperRemovalIds.clear();
-            store.cart = cart;
+            store.cart = wholeGroups(cart);
             for (const {question} of paper.questions) store.questionsMap[question.id] = question;
             store.expandedAnswerIds.clear();
             store.filters.tab = 'selected';
@@ -4729,7 +4799,7 @@
 
     function getPaperTypeOrder(presentTypes, paperType, sectionOrder = []) {
         const legacyOrder = ['single_choice', 'multi_choice', 'fill_in_blank', 'detailed_answer', 'experimental'];
-        if (paperType === 'exam_19' && !presentTypes.includes('mtf') && !presentTypes.includes('material_group')) return legacyOrder;
+        if (paperType === 'exam_19') return legacyOrder.concat(presentTypes.filter(t => !legacyOrder.includes(t)));
         const order = ['single_choice', 'multi_choice', 'mtf', 'fill_in_blank', 'detailed_answer', 'experimental', 'material_group'];
         const configured = window.systemMetadata && Array.isArray(window.systemMetadata.question_types)
             ? window.systemMetadata.question_types : [];

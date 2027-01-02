@@ -8,6 +8,8 @@ fallbacks instead of being silently dropped.
 
 from __future__ import annotations
 
+from .printed_figures import word_source
+
 import copy
 import os
 import posixpath
@@ -1205,6 +1207,7 @@ class WordExamBuilder:
         self.omml_map = omml_map
         self.diagnostics = diagnostics
         self.current_question_id = None
+        self.printed_labels = {}
         self.math_font = self.layout["math_font"]
         self.fallback_cache: dict[str, bytes | None] = {}
         self.doc = Document()
@@ -1632,7 +1635,7 @@ class WordExamBuilder:
             )
             run = paragraph.add_run()
             shape = run.add_picture(
-                str(path),
+                word_source(path, self.printed_labels),
                 width=Inches(width),
                 height=Inches(height),
             )
@@ -1796,7 +1799,10 @@ class WordExamBuilder:
         segments = _split_content_segments(content)
         paragraph = first_paragraph
         has_output = False
+        figure_paragraph = None
         for kind, first_value, second_value in segments:
+            if kind != "text":
+                figure_paragraph = None
             if kind == "list":
                 self._add_latex_list(
                     first_value, parent=parent, depth=list_depth,
@@ -1843,6 +1849,17 @@ class WordExamBuilder:
             if IMAGE_PATTERN.fullmatch(part.strip()):
                 paragraph.paragraph_format.first_line_indent = Cm(0)
                 paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                figure_paragraph = paragraph
+            elif figure_paragraph is not None and re.match(
+                r"^[\s*_#【（(\[]*(?:[图圖]|fig(?:ure)?s?\.?)\s*\d", part, re.I
+            ):
+                # One bitmap can carry several numbered or bilingual captions.
+                if figure_paragraph is not paragraph:
+                    figure_paragraph.paragraph_format.keep_with_next = True
+                paragraph.paragraph_format.keep_together = True
+                figure_paragraph = paragraph
+            else:
+                figure_paragraph = None
             self.add_mixed(paragraph, part, images=images, image_layouts=image_layouts)
             has_output = True
 
@@ -1962,9 +1979,9 @@ class WordExamBuilder:
                     max_height=max_height,
                 )
             if height is None:
-                run.add_picture(str(path), width=Inches(width))
+                run.add_picture(word_source(path, self.printed_labels), width=Inches(width))
             else:
-                run.add_picture(str(path), width=Inches(width), height=Inches(height))
+                run.add_picture(word_source(path, self.printed_labels), width=Inches(width), height=Inches(height))
             self._record_image_width(path, width)
         except Exception:
             self.diagnostics.missing_images += 1
@@ -2337,6 +2354,7 @@ class WordExamBuilder:
             if not include_explanations and key != "见下文":
                 continue
             self.current_question_id = item.question.get("id")
+            self.printed_labels = item.question.get("_printed_labels", {})
             has_explanation = include_explanations and bool(item.explanation)
             self._answer_part(item, f"{number}. 答案", item.answer or key, keep_next=has_explanation)
             if has_explanation:
@@ -2751,6 +2769,7 @@ def build_word_document(
             number_by_object[id(item)] = number
             if not answers_only:
                 builder.current_question_id = item.question.get("id")
+                builder.printed_labels = item.question.get("_printed_labels", {})
                 if placement.material is not None:
                     builder.add_shared_material(placement.material, uploads_dir, number)
                 builder.add_question(item, number)

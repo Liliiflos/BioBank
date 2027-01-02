@@ -9,6 +9,7 @@ from mathbank.paper_layout import format_paper_score, normalize_paper_score
 from mathbank.bio_group_text import (clean_title, clean_material, clean_child, clean_standalone,
                                     clean_answer, bind_references, bind_group_answer, local_figure_numbers)
 from mathbank.question_types import paper_type_order
+from mathbank.paper_figures import number as number_figures
 
 
 MATERIAL_GROUP_SECTION = "material_group"
@@ -71,10 +72,10 @@ class PaperPlacement:
 
 
 def _group_key(question):
-    if question.get("question_type") == "experimental":
-        return None
     group = question.get("bio_group")
     if isinstance(group, dict) and group.get("id"):
+        if question.get("question_type") == "experimental" and not str(group["id"]).startswith("bb43-linked-"):
+            return None
         return str(group.get("source_paper_id") or ""), str(group["id"])
     return None
 
@@ -138,6 +139,28 @@ _FIGURE = re.compile(r"(?m)^[ \t]*!\[[^\]\r\n]*\]\((/?static/(?:uploads|test_upl
 _OPTION = re.compile(r"(?m)^[ \t]*(?:\\begin\{choices\}|\\item\b|\*\*[A-H][.．、）)])")
 
 
+def _secondary_body(body, group, previous, material):
+    """Some subgroups share a second introduction as well as the main one."""
+    if not group[1].startswith(("bb43-shared-", "bb43-linked-")):
+        return body
+    parts = body.split("\n\n")
+    lead = (material or "").partition("\n\n")[0]
+    if (len(parts) > 1 and len(lead) >= 20 and
+            re.sub(r"绘图见Q\d+(?:\.\d+)*。$", "绘图如下。", parts[0]) == lead):
+        parts = parts[1:]
+    prior = previous.get(group, [])
+    previous[group] = parts
+    n = 0
+    if len(parts[0]) >= 20:
+        for first, second in zip(prior[:-1], parts[:-1]):
+            if first != second or _OPTION.search(first):
+                break
+            n += 1
+    if n and _OPTION.match(parts[n]) and re.search(r"[？?：:]\s*$", parts[n-1]):
+        n -= 1
+    return "\n\n".join(parts[n:])
+
+
 def _once_per_group(body, seen):
     """Share only repeated, standalone stem figures in one selected group.
 
@@ -196,7 +219,7 @@ def _material_block(question, member_count):
 def paper_question_sections(questions_data, paper_type, question_types=None, section_order=None):
     """Build section membership while retaining original per-child question forms."""
     members = {}
-    if paper_type in {"exam", "quiz"}:
+    if paper_type in {"exam", "quiz", "exam_19"}:
         for index, item in enumerate(questions_data):
             key = _group_key(item.get("question", {}))
             if key is not None:
@@ -225,12 +248,28 @@ def paper_question_sections(questions_data, paper_type, question_types=None, sec
         shared_question = next((row["question"] for _, row in ordered
                                 if row["question"]["bio_group"].get("material")), ordered[0][1]["question"])
         intro = _material_block(shared_question, len(ordered))
-        target = sections.setdefault(group_section, [])
+        target_type = group_section
+        if paper_type == "exam_19":
+            target_type = single_paper_form([member for _, member in ordered]) or MATERIAL_GROUP_SECTION
+        target = sections.setdefault(target_type, [])
         for offset, (member_index, member) in enumerate(ordered):
             placed_item = _strip_material(member, intro["content"])
             target.append(PaperPlacement(member_index, placed_item, intro if offset == 0 else None))
-    if members or (paper_type in {"exam", "quiz"} and any(_standalone_key(item["question"]) for item in questions_data)):
-        _renumber_groups(sections, paper_type_order(sections, paper_type, question_types, section_order))
+    order = paper_type_order(sections, paper_type, question_types, section_order)
+    if members or (paper_type in {"exam", "quiz", "exam_19"} and any(_standalone_key(item["question"]) for item in questions_data)):
+        labels = None
+        if paper_type == "exam_19":
+            first = 1
+            labels = [None] * len(questions_data)
+            for key in order:
+                if sections.get(key):
+                    first = {"single_choice": 1, "multi_choice": 9, "fill_in_blank": 12,
+                             "detailed_answer": 15}.get(key, first)
+                    for row in sections[key]:
+                        labels[row.index] = first
+                        first += 1
+        _renumber_groups(sections, order, labels)
+    _number_paper_figures(sections, order)
     return sections
 
 
@@ -259,7 +298,30 @@ def fixed_question_sections(questions_data, numbers):
         start = end
     sections = {"assigned": placements}
     _renumber_groups(sections, ["assigned"], labels)
+    _number_paper_figures(sections, ["assigned"])
     return sections
+
+
+def _number_paper_figures(sections, order):
+    placed = [(key, i, row) for key in order for i, row in enumerate(sections.get(key, []))]
+    views = []
+    fields = ("content", "answer_markdown", "analysis", "explanation", "_answer_lines")
+    for _, _, row in placed:
+        q = row.item["question"]
+        intro = row.material or {}
+        views.append(dict(scope=_group_key(q) or row.index,
+                          title=intro.get("title"), material=intro.get("content"),
+                          **{name: q[name] for name in fields if name in q}))
+    number_figures(views)
+    for (key, i, row), view in zip(placed, views):
+        q = dict(row.item["question"], **{k: view[k] for k in fields if k in view})
+        q.pop("_printed_labels", None)
+        if view.get("_printed_labels"):
+            q["_printed_labels"] = view["_printed_labels"]
+        intro = row.material
+        if intro:
+            intro = dict(intro, title=view["title"], content=view["material"])
+        sections[key][i] = PaperPlacement(row.index, dict(row.item, question=q), intro)
 
 
 def _renumber_groups(sections, order, labels=None):
@@ -274,6 +336,7 @@ def _renumber_groups(sections, order, labels=None):
             number = _source_number(q)
             assigned[number] = None if number in assigned else (labels[entry.index] if labels else printed)
     figures = {}
+    previous = {}
     for section, i, entry in positions:
         q = entry.item["question"]
         group = _group_key(q)
@@ -288,7 +351,7 @@ def _renumber_groups(sections, order, labels=None):
             seen = figures.setdefault(key, set())
             if entry.material:
                 seen.update(m[1] for m in _FIGURE.finditer(entry.material["content"]))
-            body = _once_per_group(body, seen)
+            body = _once_per_group(_secondary_body(body, group, previous, q["bio_group"].get("material")), seen)
         answer = clean_answer(q.get("answer_markdown"))
         copy = dict(q, content=bind_references(body, assigned, local_figures=None if group else local_figure_numbers(content)),
                     answer_markdown=bind_group_answer(answer, assigned) if group else answer)

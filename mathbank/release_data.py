@@ -108,7 +108,52 @@ def _score_questions(db, ids):
             if paper in ids}
 
 
-def _fingerprints(db, protected, files, *, local):
+def _migration_rows(db, ids):
+    rows = {}
+    for start in range(0, len(ids), 400):
+        chunk = ids[start:start + 400]
+        sql = """SELECT q.id,q.question_type,q.content,q.answer_markdown,q.image_paths,q.tikz_code,
+                    q.tikz_reference_image_path,q.content_tikz_assets,q.answer_tikz_assets,
+                    o.paper_id,o.position,o.number,o.section,o.score,s.digest,
+                    g.paper_id,g.material_id,g.title,g.content,g.expected_count,p.group_position
+                 FROM questions q JOIN bio_question_origins o ON o.question_id=q.id
+                 JOIN bio_source_papers s ON s.id=o.paper_id
+                 JOIN bio_question_profiles p ON p.question_id=q.id
+                 LEFT JOIN bio_question_groups g ON g.id=p.group_id
+                 WHERE q.id IN (""" + ",".join("?" for _ in chunk) + ")"
+        for row in db.execute(sql, chunk):
+            rows[row[0]] = tuple(row)
+    return rows
+
+
+def _reviewed_blocks(old, new, protected):
+    """Accept only exact, one-way transitions at the complete block level.
+
+    A matching name alone is never an approval. The digest includes both
+    versions of each member, its source revision, marks, text, image paths
+    and old/new shared material. Image bytes are compared independently.
+    """
+    from .reviewed_groups import REVIEWED
+    blocks = {}
+    for gid, qid in new.execute("""
+        SELECT g.id, p.question_id FROM bio_question_groups g
+        JOIN bio_question_profiles p ON p.group_id=g.id
+        WHERE g.material_id GLOB 'bb43-*' ORDER BY g.id,p.group_position,p.question_id"""):
+        blocks.setdefault(gid, []).append(qid)
+    blocks = [ids for ids in blocks.values() if protected.intersection(ids)]
+    ids = [qid for block in blocks for qid in block]
+    before, after = _migration_rows(old, ids), _migration_rows(new, ids)
+    for block in blocks:
+        if any(qid not in before or qid not in after or before[qid][:15] != after[qid][:15]
+               for qid in block):
+            continue
+        pairs = [(before[qid], after[qid]) for qid in block]
+        token = hashlib.sha256(repr(pairs).encode("utf-8")).hexdigest()
+        if token in REVIEWED:
+            yield set(block)
+
+
+def _fingerprints(db, protected, files, *, local, regrouped=()):
     """Compare stable ids together with the actual task, shared materials and origin."""
     all_items, linked, images = {}, {}, {}
     topics = {}
@@ -129,7 +174,9 @@ def _fingerprints(db, protected, files, *, local):
         all_items[qid] = hashlib.sha256(repr((row, topics.get(qid))).encode()).digest()
         if qid not in protected:
             continue
-        task = repr(row[:16])
+        # The full before/after transition already authenticated shared material
+        # for this block. Compare original task bytes and every member's images.
+        task = repr(row[:14] if qid in regrouped else row[:16])
         digest = hashlib.sha256(task.encode())
         # Equal paths can point at different image bytes in two releases.
         for ref in sorted(set(backup._UPLOAD_URL_PATTERN.findall(task))):
@@ -207,11 +254,17 @@ def _assess(archive: Path, tmp: Path, *, installing=False):
         receipts = {q[0] for q in old.execute(
             "SELECT question_id FROM document_import_receipts WHERE question_id IS NOT NULL")}
         protected = saved | cart | editing | receipts | old_ids
-        current, a = _fingerprints(old, protected, manifest["files"], local=True)
-        incoming, b = _fingerprints(new, protected, manifest["files"], local=False)
+        reviewed = list(_reviewed_blocks(old, new, protected))
+        regrouped = set().union(*reviewed)
+        checked = protected | regrouped
+        current, a = _fingerprints(old, checked, manifest["files"], local=True, regrouped=regrouped)
+        incoming, b = _fingerprints(new, checked, manifest["files"], local=False, regrouped=regrouped)
         if not incoming:
             blockers.append("请选择含有试题的完整题库更新包")
-        conflict = {i for i in protected if a.get(i) != b.get(i)}
+        conflict = {i for i in checked if a.get(i) != b.get(i)}
+        for block in reviewed:
+            if conflict.intersection(block):
+                conflict.update(block)
         for label, ids in (("个人组卷", saved), ("试题篮", cart), ("编辑草稿", editing),
                            ("文档导入记录", receipts), ("考试成绩", old_ids)):
             hits = ids & conflict

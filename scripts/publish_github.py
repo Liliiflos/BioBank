@@ -35,7 +35,12 @@ def signed_parts(source, dest, kind, version, notes):
     sha=hashlib.sha256()
     dest.mkdir(exist_ok=True,parents=True)
     with source.open("rb") as stream:
-        for block in iter(lambda:stream.read(CHUNK if kind=='program' else 32*gh.BLOCK),b""):
+        # Reserve space for the signed descriptor and the Windows installer
+        # within the release API's first 100 assets, even for large libraries.
+        unit = 32 * gh.BLOCK
+        while 80 * unit < source.stat().st_size:
+            unit *= 2
+        for block in iter(lambda:stream.read(CHUNK if kind=='program' else unit),b""):
             name=f"biobank-{kind}.zip.{len(parts)+1:03d}"
             sha.update(block)
             digest=hashlib.sha256(block).hexdigest()

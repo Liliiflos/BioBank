@@ -141,6 +141,28 @@ def check(work):
                 archive=filter_source_labels(db.query(database.BioSourcePaper),
                     database.BioSourcePaper.source,include,exclude)
                 test.assertEqual(archive.count(),expected)
+            from fastapi import BackgroundTasks
+            sample = trial_package("group")
+            sample["materials"] = [{"id": "m", "markdown": "共用材料"}]
+            sample["questions"] = [dict(sample["questions"][0], material_id="m", number=str(n),
+                question_type="detailed_answer", score=n, stem=f"小题文字 {n}。") for n in (1, 2, 3)]
+            test.assertEqual(import_package(db, package(sample), main.UPLOAD_DIR, main.UPLOAD_DIR_REL,
+                                            lambda *a: None, positions="[2]")[0], 3)
+            [members] = main.browser_metadata(db)["paper_groups"]
+            test.assertEqual([score for _,score in members], [1, 2, 3])
+            ids = [qid for qid,_ in members]
+            payload = dict(title="整组选题", questions=[dict(id=ids[2], score=7, solution_space=4)])
+            prepared = main._prepare_paper_export_questions(payload["questions"], db)
+            test.assertEqual([row["question"]["id"] for row in prepared], ids)
+            test.assertEqual([row["score"] for row in prepared], [1, 2, 7])
+            test.assertEqual(prepared[-1]["solution_space"], 4)
+            db.rollback()
+            saved = main.save_paper(payload, BackgroundTasks(), db)
+            test.assertIsInstance(saved, dict)
+            written = db.query(database.PaperQuestion).filter_by(paper_id=saved["paper_id"]).order_by(
+                database.PaperQuestion.order_index).all()
+            test.assertEqual([row.question_id for row in written], ids)
+            test.assertEqual([row.score for row in written], [1,2,7])
         print("整项实验入库、重复导入、组卷、考点分析、归档和来源勾选排除校验通过")
     finally:
         database.engine.dispose()

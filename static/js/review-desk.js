@@ -102,7 +102,7 @@ async function mount(host,ctx){
         '<div class="ret-head"><h2>个人错题卷</h2>'+pill(students.size+' 人')+
         '<span class="gb-meta">'+H(names.slice(0,6).join('、'))+(names.length>6?' 等':'')+'</span>'+tag('tab','选择学生','rank','link')+'</div>')+
         '<div class="ret-form">'+field('批次名称',input('retTitle',state.reviewTitle||'','maxlength="120" placeholder="错题复测"'))+
-        field('每人最多题数',input('retLimit',state.reviewLimit||Math.min(10,count),'type="number" min="1" max="2000" required'))+
+        field('每人优先错题数（整组补齐）',input('retLimit',state.reviewLimit||Math.min(10,count),'type="number" min="1" max="2000" required'))+
         field('优先选题',select('retOrder',priorities,state.reviewOrder||'loss'))+
         field('卷面题号',select('retNumber',[['new','重新编号'],['original','保留原题号']],state.reviewNumber||'new'))+
         act('create','生成错题卷','prime')+'</div>';
@@ -152,7 +152,7 @@ async function mount(host,ctx){
         };
         draw();
     }
-    const sourcePos=q=>q.sourceIndex?'卷'+q.sourceIndex+'·'+q.position:q.position;
+    const sourcePos=q=>(q.sourceIndex?'卷'+q.sourceIndex+'·':'')+(q.outsideExam?'补题':q.position);
     const announce=(t,bad=false)=>{const box=$('retNote');box.textContent=t;box.className=bad?'gb-warning':'gb-meta';};
     const participant=id=>batch.papers.find(p=>p.studentId===id);
     function render(value){
@@ -182,9 +182,9 @@ async function mount(host,ctx){
             const query=norm($('retFind').value),status=$('retStatus').value;
             const papers=batch.papers.filter(p=>(!status||!!results[p.studentId]===(status==='done'))&&norm([p.name,p.studentNo,p.examNo,p.paperCode].join(' ')).includes(query));
             $('retFound').textContent=papers.length+' / '+batch.papers.length+' 份';
-            $('retPapers').innerHTML=table(['选择','姓名','个人卷号','选题 / 错题','原卷题序','复测分 / 满分','操作'],papers.map(p=>{
+            $('retPapers').innerHTML=table(['选择','姓名','个人卷号','选中 / 错题','卷面题量','原卷题序','复测分 / 满分','操作'],papers.map(p=>{
                 const r=results[p.studentId],id=p.studentId;
-                return line(pickBox(id,p.name+' '+p.paperCode),H(p.name),H(p.paperCode),p.count+' / '+p.available,
+                return line(pickBox(id,p.name+' '+p.paperCode),H(p.name),H(p.paperCode),(p.selectedCount??p.count)+' / '+p.available,p.count+' 题',
                     '<span class="ret-nums">'+p.items.map(sourcePos).join('、')+'</span>',
                     (r?'<b>'+points(r.rawScore)+'</b>':'待阅')+' / '+points(p.totalScore),
                     act('detail','试题与作答','link',id)+act('word','导出 Word','link',id)+act('pdf','导出 PDF','link',id)+

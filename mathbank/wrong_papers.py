@@ -128,7 +128,8 @@ def _source(bank, key, revision):
     if not data or data[0] != revision:
         raise ValueError("请恢复与成绩对应的原卷版本。")
     try:
-        return json.loads(zlib.decompress(data[1]))
+        from .bio_groups import hydrate_package
+        return hydrate_package(json.loads(zlib.decompress(data[1])), bank)
     except (ValueError, zlib.error, TypeError) as error:
         raise ValueError("请核对原卷存档。") from error
 
@@ -173,14 +174,15 @@ def _saved_questions(bank, ids):
     return result
 
 
-def _snapshots(exam, items, positions, keys):
+def _snapshots(exam, items, positions, keys, *, package=None):
     from .scanner import question_key
     source = exam["paperKey"].startswith("source:")
     identifier, revision = exam["paperKey"].partition(":")[2], exam["paperRevision"]
     questions = {}
     with closing(scores._bank()) as bank:
         if source:
-            package = _source(bank, identifier, revision)
+            if package is None:
+                package = _source(bank, identifier, revision)
             rows = package["questions"]
             materials = {m["id"]: m for m in package.get("materials", [])}
             if len(rows) != len(items):
@@ -199,12 +201,111 @@ def _snapshots(exam, items, positions, keys):
                 key = question_key(row, original=source)
             except (ValueError, KeyError, TypeError):
                 key = ""  # Retain the written solution for manually marked items.
-            supplied = keys[pos-1] if keys else None
+            supplied = keys[pos-1] if keys and pos <= len(keys) else None
             if supplied and key and key != supplied:
                 raise ValueError(f"第 {pos} 题标准答案已更新，请核对原成绩。")
             q["key"] = supplied or key
             questions[str(pos)] = q
     return questions
+
+
+def _material_context(exam, items, rows, rates):
+    """Resolve once per sitting. Never change the historical exam or its item positions."""
+    expanded = list(items)
+    groups = defaultdict(list)
+    package = None
+    with closing(scores._bank()) as bank:
+        if exam["paperKey"].startswith("source:"):
+            package = _source(bank, exam["paperKey"][7:], exam["paperRevision"])
+            # Keep the verified text for the answer snapshot, release embedded image bytes.
+            package.pop("assets", None)
+            if len(package["questions"]) != len(items):
+                raise ValueError("请核对原卷题量。")
+            for pos, row in enumerate(package["questions"], 1):
+                if row.get("material_id"):
+                    groups[row["material_id"]].append(pos)
+        else:
+            # Older saved papers may contain just one member. Give extra siblings
+            # their own snapshot slots, explicitly distinct from original scan columns.
+            index = {item.get("questionId"): pos for pos, item in enumerate(items, 1)}
+            ids = list(index)
+            for i in range(0, len(ids), 500):
+                chunk = ids[i:i+500]
+                sql = """SELECT p.group_id, p.question_id, q.question_type, o.number, o.score
+                           FROM bio_question_profiles p JOIN questions q ON q.id=p.question_id
+                      LEFT JOIN bio_question_origins o ON o.question_id=q.id
+                          WHERE p.group_id IN (SELECT group_id FROM bio_question_profiles WHERE question_id
+                                  IN (""" + ",".join("?" for _ in chunk) + ")) ORDER BY p.group_id, p.group_position"
+                for group, qid, kind, number, score in bank.execute(sql, chunk):
+                    if qid not in index:
+                        if score is None:
+                            score = 12 if kind in ("experimental", "detailed_answer") else 5
+                        expanded.append(dict(questionId=qid, questionType=kind, score=score, number=number))
+                        index[qid] = len(expanded)
+                    if index[qid] not in groups[group]:
+                        groups[group].append(index[qid])
+    return dict(exam=exam, items=expanded, size=len(items), rates=rates, package=package,
+                students={s["studentId"]: s for s in rows},
+                members={pos: block for block in groups.values() if len(block) > 1 for pos in block})
+
+
+def _whole_materials(chosen, contexts, student, numbering):
+    """Rank mistakes first. Insert related items in reading order before freezing keys/marks."""
+    result, seen = [], set()
+    seeds = {(item.get("sourceIndex", 1), item["position"]): item for item in chosen}
+    for seed in chosen:
+        seq = seed.get("sourceIndex", 1)
+        context = contexts[seq-1]
+        row = context["students"][student]
+        rates = context["rates"][row.get("competitionClass", "")]
+        marks = row.get("marks") or []
+        errors = (row.get("scan") or {}).get("errorsPerItem") or []
+        start = seed["position"]
+        origin = context["exam"]
+        def identity(pos):
+            return context["items"][pos-1].get("questionId") or (origin["paperKey"], origin["paperRevision"], pos)
+        if identity(start) in seen:
+            continue
+        for pos in context["members"].get(start, [start]):
+            key = identity(pos)
+            if key in seen:
+                continue
+            seen.add(key)
+            original = context["items"][pos-1]
+            if (seq, pos) in seeds:
+                item = dict(seeds[seq, pos])
+            else:
+                i = pos - 1
+                mark = marks[i] if i < len(marks) else None
+                maximum = scores._units(original.get("score"))
+                if maximum is None:
+                    raise ValueError(f"请补齐「{origin['name']}」第 {pos} 题的满分。")
+                item = dict(position=pos, questionId=original.get("questionId"),
+                            originalNumber=str(original.get("number") or pos),
+                            questionType=original["questionType"], section=original.get("section", ""),
+                            score=original["score"], mark=mark, rate=rates[i] if i < len(rates) else None,
+                            loss=scores._points(maximum-scores._units(mark)) if mark is not None else None,
+                            errors=errors[i] if i < len(errors) else None, groupSupplement=True)
+                if pos > context["size"]:
+                    item["outsideExam"] = True
+                if "sourceIndex" in seed:
+                    item.update(sourceIndex=seq, snapshot=f"{seq}:{pos}", examId=seed["examId"])
+            result.append(item)
+    if len(result) > MAX_PAPER_QUESTIONS:
+        raise ValueError(f"整组加入后超过 {MAX_PAPER_QUESTIONS} 题，请调低错题数。")
+    repeats = Counter((q.get("sourceIndex"), q["originalNumber"]) for q in result)
+    for index, item in enumerate(result, 1):
+        seq, n = item.get("sourceIndex"), item["originalNumber"]
+        if numbering == "new":
+            item["number"] = str(index)
+        else:
+            if item.get("outsideExam"):
+                n = f"补题 {n}"
+            elif repeats[seq, n] > 1:
+                section = item["section"] or f"题序 {item['position']}"
+                n = f"{section} · {n}"
+            item["number"] = f"卷{seq}·{n}" if seq else n
+    return result
 
 
 def build_batch(details, student_ids, limit=10, priority="loss", numbering="new", wrong_counts=None, keys=None):
@@ -225,6 +326,7 @@ def build_batch(details, student_ids, limit=10, priority="loss", numbering="new"
         raise ValueError("请选择本场考试中的学生，每名学生勾选一次。")
     maxima = [scores._units(i.get("score")) for i in items]
     rates = _rates(rows, maxima)
+    context = _material_context(exam, items, rows, rates)
     papers, skipped = [], []
     prefix = "R" + secrets.token_hex(6).upper()
     for sid in student_ids:
@@ -235,11 +337,14 @@ def build_batch(details, student_ids, limit=10, priority="loss", numbering="new"
             skipped.append(dict(studentId=sid, name=row["name"], reason="本场可用小题分中失分题为 0 道"
                                 if row.get("marks") else "待录入小题分"))
             continue
+        result = _whole_materials(chosen["items"], [context], sid, numbering)
+        chosen.update(items=result, selectedCount=chosen["count"], count=len(result),
+                      totalScore=scores._points(sum(scores._units(q["score"]) for q in result)))
         papers.append(dict(studentId=sid, name=row["name"], studentNo=row.get("studentNo", ""),
                            examNo=row.get("examNo") or (row.get("scan") or {}).get("examNo", ""),
                            paperCode=_paper_code(prefix, sid), **chosen))
     positions = {x["position"] for p in papers for x in p["items"]}
-    questions = _snapshots(exam, items, positions, keys) if positions else {}
+    questions = _snapshots(exam, context["items"], positions, keys, package=context["package"]) if positions else {}
     for paper in papers:
         recorded = (by_id[paper["studentId"]].get("scan") or {}).get("keys") or []
         for item in paper["items"]:
@@ -259,7 +364,7 @@ def build_combined(sittings, student_ids, limit=10, priority="loss", numbering="
         raise ValueError(f"每份错题卷题数应在 1 到 {MAX_PAPER_QUESTIONS} 之间。")
     if priority not in ("loss", "errors", "class") or numbering not in ("new", "original"):
         raise ValueError("请选择选题优先级和题号格式。")
-    pool, participants, sources = defaultdict(list), {}, []
+    pool, participants, sources, contexts = defaultdict(list), {}, [], []
     chosen_ids = set(student_ids)
     for seq, details in enumerate(sittings, 1):
         exam, items, rows = details["exam"], details["items"], details["scores"]
@@ -268,6 +373,7 @@ def build_combined(sittings, student_ids, limit=10, priority="loss", numbering="
         sources.append({k: exam[k] for k in ("id","name","date","paperKey","paperRevision","version")})
         maxima = [scores._units(i.get("score")) for i in items]
         rates = _rates(rows, maxima)
+        contexts.append(_material_context(exam, items, rows, rates))
         for row in rows:
             sid = row["studentId"]
             if sid not in chosen_ids:
@@ -307,23 +413,26 @@ def build_combined(sittings, student_ids, limit=10, priority="loss", numbering="
             identity = ("q", q["questionId"]) if q.get("questionId") else (
                 origin["paperKey"],origin["paperRevision"],q["position"])
             distinct.setdefault(identity,q)
-        chosen = sorted(list(distinct.values())[:limit], key=lambda q:(q["sourceIndex"],q["position"]))
-        for n,q in enumerate(chosen,1):
+        seeds = list(distinct.values())[:limit]
+        chosen = _whole_materials(seeds, contexts, sid, numbering)
+        # Keep blocks contiguous even if an old saved paper interleaved its members.
+        chosen.sort(key=lambda q: (q["sourceIndex"], min(contexts[q["sourceIndex"]-1]["members"].get(
+            q["position"], [q["position"]]))))
+        for n, q in enumerate(chosen, 1):
             if numbering == "new":
-                q["number"]=str(n)
-            else:
-                q["number"]=f"卷{q['sourceIndex']}·{q['number']}"
+                q["number"] = str(n)
             positions[q["sourceIndex"]].add(q["position"])
         papers.append(dict(studentId=sid,name=row["name"],studentNo=row.get("studentNo",""),
             examNo=row.get("studentNo") or row.get("examNo",""),paperCode=_paper_code(prefix, sid),
-            items=chosen,available=len(distinct),count=len(chosen),effectivePriority=effective,
+            items=chosen,available=len(distinct),selectedCount=len(seeds),count=len(chosen),effectivePriority=effective,
             warning="逐项作答记录待补齐，本卷按个人失分优先。" if fallback else "",
             totalScore=scores._points(sum(scores._units(q["score"]) for q in chosen))))
     questions = {}
     recorded = {}
     for seq,indices in positions.items():
         details = sittings[seq-1]
-        snaps = _snapshots(details["exam"],details["items"],indices,None)
+        context = contexts[seq-1]
+        snaps = _snapshots(details["exam"], context["items"], indices, None, package=context["package"])
         questions.update({f"{seq}:{pos}":q for pos,q in snaps.items()})
         recorded[seq] = {s["studentId"]:(s.get("scan") or {}).get("keys") or [] for s in details["scores"]}
     for paper in papers:
@@ -386,8 +495,9 @@ def _print_questions(batch, papers):
             package = dict(paper={},assets={key:assets[key] for key in ids})
             images = read_paper_package(json.dumps(package).encode(),validate=False).images
             urls = {}
+            from .printed_figures import archived_name
             for n,(key,image) in enumerate(images.items()):
-                name = f"review-{seq}-{n}{image.extension}"
+                name = archived_name(image.data, f"review-{seq}-{n}{image.extension}")
                 (root/name).write_bytes(image.data)
                 urls[key] = "/static/uploads/"+name
             for pos,q in subset.items():
@@ -448,7 +558,8 @@ def _spreadsheet(papers, answers=False, sources=None, show_paper_code=False):
             values = identity
             if answers:
                 values = values + [f"t{index}", item["number"], item["originalNumber"],
-                                   item["position"], item["key"] or "人工评阅", item["score"]]
+                                   "同组补题" if item.get("outsideExam") else item["position"],
+                                   item["key"] or "人工评阅", item["score"]]
                 if combined:
                     seq = item["sourceIndex"]
                     values.extend([seq,sources[seq-1]["name"] if sources else item["examId"]])

@@ -25,6 +25,9 @@ from . import blocks, data_location as loc
 FOLDER = "changes"
 VERSION = 1
 LIMIT = 256 * 1024 * 1024
+# An indivisible original can contain a 266 MB package, represented as
+# two hex characters/byte in protocol v1. Keep normal packets at their old cap.
+ORIGINAL_LIMIT = 544 * 1024 * 1024
 PART_TARGET = 24 * 1024 * 1024
 NAME = re.compile(r"([a-f0-9]{32})-(\d{12})-([a-f0-9]{64})\.bbx")
 # Database names and columns always come from a trusted local schema.
@@ -247,17 +250,28 @@ def _merge(name, base, here, there):
     return merged, overlap
 
 
+def _packet_size(obj, size):
+    if size <= LIMIT:
+        return
+    rows = obj.get("rows") if isinstance(obj, dict) else None
+    _check(size <= ORIGINAL_LIMIT and isinstance(rows, list) and len(rows) == 1
+           and isinstance(rows[0], list) and len(rows[0]) == 4 and rows[0][0] == "bio_source_papers",
+           "同步文件超过容量，请按试卷分批导入")
+
+
 def _compress(obj):
-    raw=_json(obj).encode()
-    _check(len(raw)<=LIMIT,"单次同步内容超过 256 MiB，请分批导入")
+    raw = _json(obj).encode()
+    _packet_size(obj, len(raw))
     return zlib.compress(raw,3)
 
 
 def _unpack(data):
-    d=zlib.decompressobj()
-    raw=d.decompress(data,LIMIT+1)
-    _check(d.eof and not d.unused_data and len(raw)<=LIMIT)
-    return json.loads(raw)
+    d = zlib.decompressobj()
+    raw = d.decompress(data, ORIGINAL_LIMIT + 1)
+    _check(d.eof and not d.unused_data and len(raw) <= ORIGINAL_LIMIT)
+    packet = json.loads(raw)
+    _packet_size(packet, len(raw))
+    return packet
 
 
 class LiveSync:
@@ -445,7 +459,7 @@ class LiveSync:
             if n<=known.get(actor,0):
                 continue
             loc._check_path(self.root,file)
-            _check(file.stat().st_size<=LIMIT+1024*1024)
+            _check(file.stat().st_size<=ORIGINAL_LIMIT+1024*1024)
             data=file.read_bytes()
             _check(blocks.sha(data)==digest,"正在等待完整的同步文件 "+file.name[:12])
             packet=_unpack(data)

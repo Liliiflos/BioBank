@@ -30,7 +30,7 @@ async function verify() {
         await page.goto('http://127.0.0.1:9991/');
         for (const path of ['lib/katex/katex.min.js','lib/katex/contrib/auto-render.min.js',
             'lib/marked/marked.min.js','lib/dompurify/purify.min.js','js/api.js','js/editor.js',
-            'js/paper.js','js/paper-choices.js']) await page.addScriptTag({url:'/static/'+path});
+            'js/paper-figures.js','js/paper.js','js/paper-choices.js']) await page.addScriptTag({url:'/static/'+path});
         await page.evaluate(content => {
             window.PrintProof = {editing:true, detach(){}, mount(){}, toolbar(){return ''}, measuredWidth(){}};
             window.BioPreferences = {getItem(){}, setItem(){}};

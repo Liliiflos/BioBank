@@ -22,11 +22,14 @@
         return list;
     }
     // Each item belongs to exactly one cell; the primary topic fixes the row.
-    function draw(pool, count, scopes, levels) {
+    function draw(pool, count, scopes, levels, all = pool) {
         if (!Number.isInteger(count) || count < 1) throw Error('请填写正整数题量。');
         const rows = allocate(count, scopes.map(x => x.weight));
         const cols = allocate(count, levels.map(x => x.weight));
         const buckets = rows.map(() => cols.map(() => []));
+        const blocks = new Map();
+        const sizes = new Map();
+        for (const q of all) if (q.group) sizes.set(q.group, (sizes.get(q.group) || 0) + 1);
         const seen = new Set();
         for (const q of pool) {
             if (seen.has(q.id)) continue;
@@ -34,8 +37,66 @@
             const primary = String(q.primary ?? '');
             const i = scopes.findIndex(s => !s.code || primary === s.code || primary.startsWith(s.code + '.'));
             const j = levels.findIndex(s => !s.code || s.code === q.difficulty);
-            if (i>=0 && j>=0) buckets[i][j].push(q);
+            if (i < 0 || j < 0) continue;
+            if (q.group && sizes.get(q.group) > 1) {
+                if (!blocks.has(q.group)) blocks.set(q.group, []);
+                blocks.get(q.group).push({q, i, j});
+            } else buckets[i][j].push(q);
         }
+        // A complete block must match every filter, including subject, usage and year.
+        const groups = [...blocks].filter(([id, block]) => block.length === sizes.get(id) && block.length <= count)
+            .map(([, block]) => block);
+        if (!groups.length) return fill(buckets, rows, cols, scopes, levels);
+
+        // Group seats consume both quotas at once. Equal quota vectors are
+        // interchangeable for the residual single-question flow.
+        const empty = {left:[...rows, ...cols], picked:0};
+        const states = new Map([[empty.left.join(','), empty]]);
+        const singles = buckets.flat(2).length;
+        const grouped = groups.reduce((n, b) => n + b.length, 0);
+        const preferred = count * grouped / (singles + grouped);
+        const available = [...rows, ...cols].map(() => 0);
+        for (const block of groups) for (const {i, j} of block) {
+            available[i]++; available[rows.length + j]++;
+        }
+        // Bound multi-axis search for large collections. A one-dimensional
+        // paper has at most 2001 states and uses exact subset-sum selection.
+        const maxStates = 4096;
+        for (const block of shuffle(groups)) {
+            if (states.size >= maxStates) break;
+            for (const previous of [...states.values()]) {
+                const left = [...previous.left];
+                if (block.some(({i, j}) => --left[i] < 0 || --left[rows.length+j] < 0)) continue;
+                const key = left.join(',');
+                if (states.has(key)) continue;
+                states.set(key, {left, previous, block, picked: previous.picked + block.length});
+                if (states.size >= maxStates) break;
+            }
+            if (states.has(empty.left.map(() => 0).join(',')) && !singles) break;
+        }
+        const options = [...states.values()].sort((a,b) => Math.abs(a.picked-preferred) - Math.abs(b.picked-preferred));
+        // Try representative allocations first, then the all-single fallback.
+        let best;
+        for (const state of [...options.slice(0, 48), empty]) {
+            const plan = fill(buckets, state.left.slice(0, rows.length), state.left.slice(rows.length), scopes, levels);
+            const used = state.picked + plan.items.length;
+            if (best && best.used >= used) continue;
+            best = {used, plan, state};
+            if (plan.complete) break;
+        }
+        const {plan, state} = best;
+        const selected = [];
+        for (let step = state; step.block; step = step.previous) selected.push(step.block);
+        selected.sort((a,b) => a[0].i - b[0].i);
+        plan.items = [...selected.flatMap(block => block.map(item => item.q)), ...plan.items];
+        for (const [index, row] of [...plan.byScope, ...plan.byLevel].entries()) {
+            row.actual += empty.left[index] - state.left[index];
+            row.target = empty.left[index];
+            row.available += available[index];
+        }
+        return plan;
+    }
+    function fill(buckets, rows, cols, scopes, levels) {
         const offset = 1+rows.length, sink = offset+cols.length;
         const graph = Array.from({length:sink+1}, () => []);
         function edge(u,v,cap) {
@@ -58,7 +119,7 @@
                 }
             }
             if (!prev[sink]) break;
-            let amount = count;
+            let amount = Infinity;
             for (let v=sink;v;v=prev[v].back.v) amount = Math.min(amount,prev[v].cap);
             for (let v=sink;v;v=prev[v].back.v) {
                 prev[v].cap -= amount; prev[v].back.cap += amount;
@@ -66,7 +127,15 @@
         }
         const items=[], byScope=[], byLevel=[];
         buckets.forEach((row,i) => {
-            const group = row.flatMap((b,j) => shuffle(b).slice(0,cells[i][j].back.cap));
+            const group = row.flatMap((b,j) => {
+                // Sample just the required seats from very large buckets.
+                const k = cells[i][j].back.cap;
+                for (let n = 0; n < k; n++) {
+                    const p = n + Math.floor(Math.random() * (b.length - n));
+                    [b[n], b[p]] = [b[p], b[n]];
+                }
+                return b.slice(0, k);
+            });
             items.push(...shuffle(group));
             byScope.push({...scopes[i], target:rows[i], actual:group.length, available:row.reduce((n,b) => n+b.length,0)});
         });
@@ -159,9 +228,23 @@
                 (!id('type').value || q.question_type===id('type').value) &&
                 (!id('visual').value || q.visual===(id('visual').value==='yes')) &&
                 (!year1 || q.year && q.year>=year1) && (!year2 || q.year && q.year<=year2));
-            plan=draw(source,count,scopes,levels);
+            plan=draw(source,count,scopes,levels,pool);
             activeCart=currentCart();
-            if (id('order').value==='shuffle') shuffle(plan.items);
+            // Shuffle whole passages only and use the same member order as the cart.
+            const units = new Map();
+            for (const q of plan.items) {
+                const key = q.group ? 'g'+q.group : q.id;
+                if (!units.has(key)) units.set(key, []);
+                units.get(key).push(q);
+            }
+            const ordered = [...units.values()];
+            for (const block of ordered) block.sort((a,b) => a.group_position - b.group_position);
+            if (id('order').value==='shuffle') shuffle(ordered);
+            else {
+                const scope = q => scopes.findIndex(s => !s.code || q.primary === s.code || q.primary?.startsWith(s.code+'.'));
+                ordered.sort((a,b) => scope(a[0])-scope(b[0]));
+            }
+            plan.items = ordered.flat();
             if (id('points').value) plan.items=plan.items.map(q=>({...q,score:Number(id('points').value)}));
             const report=id('report');
             report.replaceChildren();

@@ -105,6 +105,7 @@ def editor_check(cases):
     const src = fs.readFileSync('static/js/paper.js','utf8'), bio = fs.readFileSync('static/js/bio.js','utf8');
     const cut = (text,start,end) => text.slice(text.indexOf(start),text.indexOf(end,text.indexOf(start)));
     const window = {BioBank:{}};
+    window.BioPaperFigures = require('./static/js/paper-figures.js');
     eval(cut(bio,'function withoutGroupMaterial(', 'function difficultyText(')
         + 'window.BioBank.withoutGroupMaterial = withoutGroupMaterial;'
         + cut(src,'function singlePaperForm(', 'function paperInstructions(')
@@ -117,8 +118,16 @@ def editor_check(cases):
         const sections=h.buildPaperDraftSections(qs.map(q=>({id:q.id})),byId,'exam');
         const types=h.getPaperTypeOrder([...sections.keys()],'exam',order);
         const assigned=h.paperGroupAssignments(sections,types,byId);
-        const actual=types.flatMap(k => sections.get(k)||[]).map((item,i)=>{
+        const seq=types.flatMap(k => sections.get(k)||[]);
+        const views=seq.map(item=>{
             const view=h.paperGroupView(byId[item.id],assigned.get(item.id));
+            if (!item.firstInGroup) { delete view.title; delete view.material; }
+            const group=byId[item.id].bio_group;
+            return {...view,scope:group ? JSON.stringify([group.source_paper_id, group.id]) : item.id};
+        });
+        window.BioPaperFigures.number(views);
+        const actual=seq.map((item,i)=>{
+            const view=views[i];
             return [item.id,view.content,item.firstInGroup ? h.paperGroupTitle(view.title,i+1,item.groupSize) : '',
                     item.firstInGroup ? view.material : ''];
         });
@@ -161,10 +170,11 @@ def check_layout():
     a = question(6, "76", "multi_choice", table + "\n\n甲", data, 1, section="第十八部分 调研考试")
     b = question(7, "79", "single_choice", table + "\n\n乙", data, 4, "见第76题。", "第十八部分 调研考试")
     before = deepcopy([a, b])
-    assert render([b])[0][2:4] == ["第 1 题材料", table]
+    # Captions in alt text now survive printing as editable labels.
+    assert render([b])[0][2:4] == ["第 1 题材料", table + "\n\n图1"]
     reordered = [b, isolated, a]
     printed = render(reordered, order)
-    assert printed[1][2:4] == ["第 2–3 题共用材料", table]
+    assert printed[1][2:4] == ["第 2–3 题共用材料", table + "\n\n图1"]
     assert printed[2][2:] == ["", "", "见第2题。"]
     assert [a, b] == before
     # An image required by either single child appears once when both are selected.

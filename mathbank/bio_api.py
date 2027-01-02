@@ -111,6 +111,15 @@ def _selection(raw, count):
     raise HTTPException(422, "请选择卷内有效的题目序号。")
 
 
+def _selected_members(package, raw):
+    selected = _selection(raw, len(package.questions))
+    if raw is not None:
+        for block in manifest_groups(package.data).values():
+            if selected.intersection(block["positions"]):
+                selected.update(block["positions"])
+    return selected
+
+
 def package_digest(package):
     """Identify the complete previewed edition, including materials, images and answer keys."""
     data = {**package.data, "paper": normalized_paper(package.paper)}
@@ -201,6 +210,7 @@ def summary(package):
         {"number": q["number"], "section": q.get("section", ""), "question_type": q["question_type"],
          "has_visual": package_has_visual(q, material.get(q.get("material_id"), "")),
          "difficulty_estimate": estimate_for_item(q),
+         "material_id": q.get("material_id"),
          "group_title": groups.get(q.get("material_id"), {}).get("title")}
         for q in package.questions
     ]}
@@ -208,7 +218,7 @@ def summary(package):
 
 def import_package(db, package, uploads_dir, uploads_prefix, index_question, *,
                    positions=None, raw=None, edition_digest=None):
-    selected = _selection(positions, len(package.questions))
+    selected = _selected_members(package, positions)
     raw = raw if raw is not None else _canonical(package.data)
     digest = hashlib.sha256(raw).hexdigest()
     archive = zlib.compress(raw, 1)
@@ -506,6 +516,14 @@ def download(content, media_type, filename):
     })
 
 
+def _printable_original(db, paper):
+    """Use the corrected shared passages for print while preserving the stored JSON and digest."""
+    from .bio_groups import hydrate_package
+    package = read_paper_package(zlib.decompress(paper.package), validate=False)
+    package.data = hydrate_package(package.data, db.connection().connection.driver_connection)
+    return package
+
+
 def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_export):
     router = APIRouter(prefix="/api/bio")
 
@@ -625,7 +643,7 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
             schedule_export(background_tasks, operation="bio_paper_import")
         result = {**summary(package), "imported": imported, "existing": existing, "duplicate_questions": duplicates}
         if stage or positions is not None:
-            result["selected_positions"] = sorted(_selection(positions, len(package.questions)))
+            result["selected_positions"] = sorted(_selected_members(package, positions))
             if source_id != package.paper["id"]:
                 result["original_id"] = source_id
         return result
@@ -815,13 +833,13 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
     @router.get("/papers/{paper_id}/markdown")
     def source_markdown(paper_id: str, answers: bool = False, db: Session = Depends(get_db)):
         paper = get_source_paper(db, paper_id)
-        content, _ = original_markdown(read_paper_package(zlib.decompress(paper.package), validate=False), answers=answers)
+        content, _ = original_markdown(_printable_original(db, paper), answers=answers)
         return download(content, "text/markdown", f"{paper.id}.md")
 
     @router.get("/papers/{paper_id}/archive")
     def source_archive(paper_id: str, answers: bool = False, db: Session = Depends(get_db)):
         paper = get_source_paper(db, paper_id)
-        package = read_paper_package(zlib.decompress(paper.package), validate=False)
+        package = _printable_original(db, paper)
         content, paths = original_markdown(package, answers=answers)
         output = io.BytesIO()
         with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -852,7 +870,7 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
         if not ext:
             raise HTTPException(422, "请选择 Word、PDF 或 Markdown。")
         paper = get_source_paper(db, paper_id)
-        package = read_paper_package(zlib.decompress(paper.package), validate=False)
+        package = _printable_original(db, paper)
         name = re.sub(r'[/\\?%*:|"<>\x00-\x1f]', '_', package.paper["title"].strip())[:90] or "试卷"
         output = io.BytesIO()
         assets = {}
@@ -876,7 +894,7 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
     @router.get("/papers/{paper_id}/word")
     def source_word(paper_id: str, answers: bool = False, db: Session = Depends(get_db)):
         paper = get_source_paper(db, paper_id)
-        package = read_paper_package(zlib.decompress(paper.package), validate=False)
+        package = _printable_original(db, paper)
         suffix = "-answers" if answers else ""
         return download(original_word(package, answers=answers),
                         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -886,7 +904,7 @@ def create_bio_router(*, uploads_dir, uploads_prefix, index_question, schedule_e
     def source_pdf(paper_id: str, answers: bool = False, db: Session = Depends(get_db)):
         from .office_pdf import original_pdf, PdfRenderError
         paper = get_source_paper(db, paper_id)
-        package = read_paper_package(zlib.decompress(paper.package), validate=False)
+        package = _printable_original(db, paper)
         try:
             content = original_pdf(original_word(package, answers=answers))
         except PdfRenderError as exc:

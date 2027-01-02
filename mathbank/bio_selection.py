@@ -31,7 +31,7 @@ def selection_pool(db: Session = Depends(get_db)):
     rows = (db.query(Question.id, Question.question_type, Question.source, func.substr(Question.content, 1, 500),
                      BioQuestionOrigin.score, func.coalesce(BioQuestionCitation.year, Catalog.year),
                      func.coalesce(BioQuestionCitation.number, BioQuestionOrigin.number),
-                     BioQuestionProfile.has_visual, BioQuestionProfile.group_id,
+                     BioQuestionProfile.has_visual, BioQuestionProfile.group_id, BioQuestionProfile.group_position,
                      BioQuestionProfile.difficulty_estimate["level"].as_string(),
                      Catalog.source, Catalog.source_category, Catalog.institution,
                      BioQuestionCitation.source_category, BioQuestionCitation.institution)
@@ -41,7 +41,7 @@ def selection_pool(db: Session = Depends(get_db)):
             .outerjoin(BioQuestionProfile, BioQuestionProfile.question_id == Question.id)
             .order_by(*sequence_order()))
     items = []
-    for seq, (qid, kind, source, content, score, year, number, visual, group, level,
+    for seq, (qid, kind, source, content, score, year, number, visual, group, group_position, level,
               original, category, institution, shared_category, shared_institution) in enumerate(rows, 1):
         excerpt = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"[\1]", content or "")
         excerpt = " ".join(excerpt.split(r"\begin{choices}")[0].replace("**", "").split())
@@ -49,7 +49,7 @@ def selection_pool(db: Session = Depends(get_db)):
             category, institution = shared_category, shared_institution
         items.append(dict(id=qid, seq_num=seq, question_type=kind, source=source, score=score,
                           **source_fields(source, category, institution),
-                          year=year, number=number, visual=bool(visual), group=group, used=qid in used,
+                          year=year, number=number, visual=bool(visual), group=group, group_position=group_position, used=qid in used,
                           difficulty=level or "unrated", excerpt=excerpt[:180],
                           primary=next((code for code, role in tags[qid] if role == "primary"), ""),
                           secondary=[code for code, role in tags[qid] if role == "secondary"]))

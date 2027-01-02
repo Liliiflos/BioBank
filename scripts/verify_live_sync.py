@@ -260,6 +260,25 @@ def exercise(tmp):
     print("删除与编辑冲突保留本机通过")
 
 
+def large_original():
+    import zlib
+    from unittest import TestCase
+    check = TestCase()
+    sample = {"rows":[["bio_source_papers",["p"],None,{"package":{"hex":"A0"*200}}]]}
+    ls._packet_size(sample, 2*266377483 + 4096)
+    with patch.object(ls, "LIMIT", 256), patch.object(ls, "ORIGINAL_LIMIT", 600):
+        assert ls._unpack(ls._compress(sample)) == sample
+        with check.assertRaises(loc.LocationError):
+            ls._unpack(zlib.compress(b"x"*601))
+        sample["rows"][0][0] = "questions"
+        with check.assertRaises(loc.LocationError):
+            ls._compress(sample)
+        with check.assertRaises(loc.LocationError):
+            ls._unpack(zlib.compress(json.dumps(sample).encode()))
+    print("单份大原卷同步与普通记录容量校验通过")
+
+
 if __name__=="__main__":
+    large_original()
     with tempfile.TemporaryDirectory() as folder,patch.dict(os.environ,LOCALAPPDATA=folder):
         exercise(Path(folder))

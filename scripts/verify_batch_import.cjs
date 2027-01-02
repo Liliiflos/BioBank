@@ -115,7 +115,7 @@ async function fetch(url, options) {
         (write && options.body.get('expected_digest') !== f.digest && '内容已变化');
     const result = {paper:{id:f.id,title:f.id,source:'联赛题目',year:2026},
         questions:Array.from({length:f.qty||1},(_,i)=>({number:String(i+7),question_type:'mtf',position:i+1,
-            excerpt:'题干 '+(i+1)})), question_count:f.qty||1,
+            material_id:f.groups?.[i], excerpt:'题干 '+(i+1)})), question_count:f.qty||1,
         staged:!f.legacy,existing_positions:f.existing||[]};
     if (write && !detail) {
         result.selected_positions=JSON.parse(options.body.get('positions')||'null') || result.questions.map(q=>q.position);
@@ -262,6 +262,16 @@ mount();
     assert.deepEqual(submitted.at(-1),['partial',[3]]);
     assert.deepEqual(states(),['added','existing']);
 
+    clear();
+    choose({...file('shared'),qty:5,groups:['a','a','b','b',null]});
+    await settle();
+    box(1).checked=false; box(1).onchange();
+    assert(!box(0).checked && !box(1).checked && box(2).checked);
+    box(2).checked=false; box(2).onchange();
+    box(0).checked=true; box(0).onchange();
+    assert(box(1).checked && !box(2).checked && !box(3).checked && box(4).checked);
+    confirm.click();await settle();
+    assert.deepEqual(submitted.at(-1),['shared',[1,2,5]]);
     clear();
     choose(...Array.from({length:591},(_,i)=>file('test-'+i)));
     for(let i=0;i<300&&active();i++)await new Promise(r=>setImmediate(r));

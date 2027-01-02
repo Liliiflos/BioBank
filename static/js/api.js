@@ -1105,6 +1105,7 @@
                 .then(meta => {
                     systemMetadata = meta;
                     window.systemMetadata = meta; // Global export
+                    window.setPaperGroups?.(meta.paper_groups);
                     populateMetadataDropdowns();
                     
                     return fetch('/api/categories');
@@ -2085,6 +2086,7 @@
             // or the paper cart. Stats are fetched afresh when their dialog opens.
             globalStatsData = null;
             const refreshes = [
+                () => window.refreshPaperGroups?.(),
                 () => loadLibraryExportPage(),
                 () => {
                     if (typeof loadQuestions === 'function' && (typeof activeSidebarTab === 'undefined' || activeSidebarTab === 'bank')) {

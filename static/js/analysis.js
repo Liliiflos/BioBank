@@ -504,12 +504,13 @@
     }
     function updateCartButtons() {
         const basket = new Set((window.PaperStore?.cart || []).map(q=>Number(q.id)));
-        const needed = new Set(questionMatches.filter(q=>!basket.has(q.id)).map(q=>q.id));
+        const needed = new Set(questionMatches.flatMap(q=>window.paperMemberIds?.(q.id) ?? [q.id]).filter(id=>!basket.has(id)));
         el('anQAdd').disabled = !needed.size;
         el('anQAdd').textContent = needed.size ? '全部加入试题篮（'+needed.size+'）' : questionMatches.length ? '已加入试题篮' : '全部加入试题篮';
         for (const button of el('anQList').querySelectorAll('[data-add-id]')) {
             button.disabled = basket.has(Number(button.dataset.addId));
-            button.textContent = button.disabled ? '已加入试题篮' : '加入试题篮';
+            const size = window.paperGroupSize?.(button.dataset.addId) ?? 1;
+            button.textContent = button.disabled ? '已加入试题篮' : size > 1 ? '整组加入 · ' + size + ' 题' : '加入试题篮';
         }
     }
     function addMatches(questions) {

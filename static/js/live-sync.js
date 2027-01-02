@@ -38,6 +38,7 @@
     async function refresh(){
         const response=await fetch('/api/storage/live/preferences',{cache:'no-store'});
         if(!response.ok) throw Error('正在读取同步设置');
+        await window.refreshPaperGroups?.();
         window.BioPreferences?.receive(await response.json());
         manual=await window.Campus.refreshSynced() ? '' : '有更新 · 刷新';
     }

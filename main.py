@@ -795,6 +795,23 @@ def upload_image(file: UploadFile = File(...)):
             status_code=500
         )
 
+@app.get("/api/printed-figure/{name}/{numbers}", include_in_schema=False)
+def printed_figure(name: str, numbers: str):
+    from mathbank.printed_figures import render, replacements
+    values = numbers.split(",")
+    if not replacements(name, values):
+        raise HTTPException(404)
+    try:
+        path = resolve_upload_asset("/" + UPLOAD_DIR_REL + "/" + name,
+                                    uploads_dir=UPLOAD_DIR, url_prefix=UPLOAD_DIR_REL)
+        data = render(path, {name: values})
+        if data is None:
+            data = path.read_bytes()
+    except (OSError, AssetSecurityError):
+        raise HTTPException(404)
+    return Response(data, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+
 @app.get("/api/version")
 def get_version_info():
     """Return local version info."""
@@ -2961,6 +2978,11 @@ def get_active_version_code() -> str:
     return detect_curriculum_version(METADATA_CACHE)
 
 @app.get("/api/config/metadata")
+def browser_metadata(db: Session = Depends(get_db)):
+    from mathbank.bio_groups import member_blocks
+    return dict(get_metadata_config(), paper_groups=member_blocks(db))
+
+
 def get_metadata_config():
     result = dict(METADATA_CACHE)
     result["cart_limit"] = MAX_PAPER_QUESTIONS
@@ -3652,6 +3674,11 @@ def save_paper(payload: dict, background_tasks: BackgroundTasks, db: Session = D
 
         # An export and a save of the same draft can finish concurrently.
         db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        from mathbank.bio_groups import complete_groups
+        expanded = complete_groups(db, [(item, qid) for item, (qid, _) in zip(questions_payload, normalized_items)])
+        questions_payload = [item for item, _ in expanded]
+        normalized_items = [(qid, normalize_paper_score(item.get("score", 5))) for item, qid in expanded]
+        seen_question_ids = {qid for _, qid in expanded}
         questions = _paper_questions_by_id(db, seen_question_ids)
         question_map = {question.id: question for question in questions}
         missing_ids = sorted(seen_question_ids - set(question_map))
@@ -3933,6 +3960,12 @@ def _prepare_paper_export_questions(questions_input, db: Session) -> list[dict]:
         seen_question_ids.add(question_id)
         normalized_items.append((item, question_id))
 
+    from mathbank.bio_groups import complete_groups
+    try:
+        normalized_items = complete_groups(db, normalized_items)
+    except ValueError as exc:
+        raise PaperExportValidationError(str(exc)) from exc
+    seen_question_ids = {qid for _, qid in normalized_items}
     questions_db = _paper_questions_by_id(db, seen_question_ids)
     version = get_active_version_code()
     question_map = {question.id: question.to_dict(version) for question in questions_db}

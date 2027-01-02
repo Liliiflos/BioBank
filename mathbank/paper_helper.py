@@ -10,6 +10,7 @@ from .content_sources import (
     content_sources_notice,
 )
 from .export_preflight import assert_tex_image_files
+from . import printed_figures
 from .fillin import normalize_fillin_math_wrappers
 from .paper_answers import answer_columns, answer_note, quick_answer, split_answer
 from .paper_layout import format_paper_score, item_solution_space_cm, normalize_paper_layout, render_paper_summary
@@ -1064,7 +1065,7 @@ def build_latex_document(
     materials = [placement.material for section in grouped.values() for placement in section
                  if placement.material is not None]
     
-    lines = []
+    lines = printed_figures.tex_comments(grouped)
     lines.append(r"\let\stop\empty")
     lines.append(r"\tracinglostchars=3")
     # Fandol ships with TeX Live and avoids platform-specific ctex font names
@@ -1661,9 +1662,15 @@ def compile_tex_to_pdf(tex_content: str, image_paths: list = None) -> tuple:
     with tempfile.TemporaryDirectory() as temp_dir:
         tex_path = os.path.join(temp_dir, "paper.tex")
         # Copy images into temp_dir
+        labels = printed_figures.tex_labels(tex_content)
         for img_p in image_paths:
             try:
-                shutil.copy(img_p, temp_dir)
+                data = printed_figures.render(img_p, labels)
+                if data:
+                    with open(os.path.join(temp_dir, os.path.basename(img_p)), "wb") as handle:
+                        handle.write(data)
+                else:
+                    shutil.copy(img_p, temp_dir)
             except OSError:
                 return None, "导出图片复制失败：" + os.path.basename(img_p)
 
@@ -2107,9 +2114,14 @@ def create_tex_zip_package(title: str, tex_content: str, ans_tex_content: str, i
         if preflight_report is not None:
             import json
             zf.writestr("export-preflight.json", json.dumps(preflight_report, ensure_ascii=False, indent=2))
+        labels = printed_figures.tex_labels(tex_content, ans_tex_content)
         for img_p in image_paths:
             fname = os.path.basename(img_p)
-            zf.write(img_p, arcname=f"images/{fname}")
+            data = printed_figures.render(img_p, labels)
+            if data:
+                zf.writestr(f"images/{fname}", data)
+            else:
+                zf.write(img_p, arcname=f"images/{fname}")
 
     return zip_buffer.getvalue()
 
